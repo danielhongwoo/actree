@@ -1,0 +1,25 @@
+{
+  "root": {
+    "type": "Sequence",
+    "name": "main",
+    "children": [
+      { "type": "SaySomething", "ports": { "message": "starting up" } },
+      { "type": "IsBatteryOk" },
+      {
+        "type": "RetryUntilSuccessful",
+        "ports": { "num_attempts": 3 },
+        "children": [
+          { "type": "ApproachObject" }
+        ]
+      },
+      {
+        "type": "SequenceWithMemory",
+        "children": [
+          { "type": "OpenGripper" },
+          { "type": "CloseGripper" }
+        ]
+      },
+      { "type": "SaySomething", "ports": { "message": "done" } }
+    ]
+  }
+}

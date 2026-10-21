@@ -1,0 +1,265 @@
+#pragma once
+
+#include <chrono>
+
+#include "actree/tree_node.h"
+
+namespace actree
+{
+/// Base class for nodes with exactly one child.
+class DecoratorNode : public TreeNode
+{
+public:
+  using TreeNode::TreeNode;
+
+  NodeCategory category() const override { return NodeCategory::Decorator; }
+
+  void setChild(TreeNode* child) { child_ = child; }
+  TreeNode* child() const { return child_; }
+
+  void halt() override
+  {
+    resetChild();
+    resetStatus();
+  }
+
+protected:
+  TreeNode* child_ = nullptr;
+
+  void resetChild()
+  {
+    if (child_ && child_->status() != Status::Idle)
+    {
+      child_->halt();
+    }
+  }
+};
+
+/// Inverts Success <-> Failure. Running passes through.
+class InverterNode : public DecoratorNode
+{
+public:
+  using DecoratorNode::DecoratorNode;
+
+protected:
+  Status tick() override
+  {
+    Status child = child_->executeTick();
+    switch (child)
+    {
+      case Status::Success:
+        resetChild();
+        return Status::Failure;
+      case Status::Failure:
+        resetChild();
+        return Status::Success;
+      case Status::Running:
+        return Status::Running;
+      case Status::Idle:
+        throw LogicError("A child must never return Idle");
+    }
+    return Status::Idle;   // unreachable
+  }
+};
+
+/// Always returns Success (unless the child is Running).
+class ForceSuccessNode : public DecoratorNode
+{
+public:
+  using DecoratorNode::DecoratorNode;
+
+protected:
+  Status tick() override
+  {
+    Status child = child_->executeTick();
+    if (child == Status::Running)
+    {
+      return Status::Running;
+    }
+    resetChild();
+    return Status::Success;
+  }
+};
+
+/// Always returns Failure (unless the child is Running).
+class ForceFailureNode : public DecoratorNode
+{
+public:
+  using DecoratorNode::DecoratorNode;
+
+protected:
+  Status tick() override
+  {
+    Status child = child_->executeTick();
+    if (child == Status::Running)
+    {
+      return Status::Running;
+    }
+    resetChild();
+    return Status::Failure;
+  }
+};
+
+/// Keeps ticking the child while it succeeds; returns Failure when it fails.
+class KeepRunningUntilFailureNode : public DecoratorNode
+{
+public:
+  using DecoratorNode::DecoratorNode;
+
+protected:
+  Status tick() override
+  {
+    Status child = child_->executeTick();
+    if (child == Status::Failure)
+    {
+      resetChild();
+      return Status::Failure;
+    }
+    if (child == Status::Success)
+    {
+      resetChild();
+    }
+    return Status::Running;
+  }
+};
+
+/// Repeats the child until it succeeds `num_cycles` times. If the child fails,
+/// returns Failure immediately. num_cycles == -1 means forever.
+/// Reads the count from port "num_cycles" when present.
+class RepeatNode : public DecoratorNode
+{
+public:
+  using DecoratorNode::DecoratorNode;
+
+  void halt() override
+  {
+    repeat_count_ = 0;
+    DecoratorNode::halt();
+  }
+
+protected:
+  Status tick() override
+  {
+    if (auto v = getInput<int>("num_cycles"))
+    {
+      num_cycles_ = *v;
+    }
+    while (repeat_count_ < num_cycles_ || num_cycles_ == -1)
+    {
+      Status child = child_->executeTick();
+      if (child == Status::Running)
+      {
+        return Status::Running;
+      }
+      if (child == Status::Failure)
+      {
+        repeat_count_ = 0;
+        resetChild();
+        return Status::Failure;
+      }
+      // Success
+      ++repeat_count_;
+      resetChild();
+    }
+    repeat_count_ = 0;
+    return Status::Success;
+  }
+
+private:
+  int num_cycles_ = 1;
+  int repeat_count_ = 0;
+};
+
+/// Retries the child on failure up to `num_attempts` times. num_attempts == -1
+/// means forever. Reads the count from port "num_attempts" when present.
+class RetryNode : public DecoratorNode
+{
+public:
+  using DecoratorNode::DecoratorNode;
+
+  void halt() override
+  {
+    try_count_ = 0;
+    DecoratorNode::halt();
+  }
+
+protected:
+  Status tick() override
+  {
+    if (auto v = getInput<int>("num_attempts"))
+    {
+      max_attempts_ = *v;
+    }
+    while (try_count_ < max_attempts_ || max_attempts_ == -1)
+    {
+      Status child = child_->executeTick();
+      if (child == Status::Running)
+      {
+        return Status::Running;
+      }
+      if (child == Status::Success)
+      {
+        try_count_ = 0;
+        resetChild();
+        return Status::Success;
+      }
+      // Failure
+      ++try_count_;
+      resetChild();
+    }
+    try_count_ = 0;
+    return Status::Failure;
+  }
+
+private:
+  int max_attempts_ = 1;
+  int try_count_ = 0;
+};
+
+/// Fails (and halts the child) if the child does not complete within `msec`.
+/// Reads the timeout from port "msec" when present.
+class TimeoutNode : public DecoratorNode
+{
+public:
+  using DecoratorNode::DecoratorNode;
+
+  void halt() override
+  {
+    started_ = false;
+    DecoratorNode::halt();
+  }
+
+protected:
+  Status tick() override
+  {
+    if (auto v = getInput<int>("msec"))
+    {
+      msec_ = *v;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    if (!started_)
+    {
+      started_ = true;
+      deadline_ = now + std::chrono::milliseconds(msec_);
+    }
+    if (now >= deadline_)
+    {
+      resetChild();
+      started_ = false;
+      return Status::Failure;
+    }
+    Status child = child_->executeTick();
+    if (child != Status::Running)
+    {
+      started_ = false;
+    }
+    return child;
+  }
+
+private:
+  int msec_ = 0;
+  bool started_ = false;
+  std::chrono::steady_clock::time_point deadline_;
+};
+
+}   // namespace actree
