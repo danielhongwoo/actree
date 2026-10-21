@@ -1,0 +1,69 @@
+# Project instructions (Actree)
+
+This file holds the working rules and process for this repository. It is
+committed to the repo so it **applies identically on any machine**. This file,
+not a personal directory (`~/.claude`), is the authoritative source of project
+decisions.
+
+## Spec-driven development (SDD)
+
+- **Requirements analysis**: every new or changed requirement must get a
+  **(at least shallow) feasibility check**. Even without deep design, confirm
+  "is it implementable, and what are the key risks/constraints?"; record any
+  constraints in `docs/prd.md` (adjust requirement scope) or
+  `docs/design-backlog.md` (design challenges).
+- The specs under `docs/spec/` are the **single source of truth**.
+  Implementation follows the spec.
+- **Change procedure**:
+  1. When a requirement or behavior changes, **edit/write the relevant spec
+     first** (spec before code).
+  2. Confirm the change scope and contract (interface) impact, and agree with
+     the user.
+  3. Then update the implementation and tests to match the spec.
+  4. If implementation and spec diverge, align to the spec (or re-run the
+     procedure to change the spec).
+- A new spec follows the common template: Purpose / Scope and non-goals /
+  Core concepts / Normative behavior / Interface / Open questions.
+- Contract documents (tree-format, protocol) are the interfaces that connect
+  components, so agree especially carefully when changing them.
+
+## Documentation rules
+
+- **Language/characters**: all docs are written in English and use **ASCII
+  characters only**. Non-ASCII punctuation (em dash, arrows, bullets, ellipsis,
+  check marks, smart quotes, etc.) is not allowed. Use instead: `-`, `->`,
+  `<->`, `*`, `...`, plain quotes.
+- **Check**: the rule above is enforced by a single script,
+  `scripts/check_docs_ascii.py`. The `doc-check` skill (`/doc-check`) calls it,
+  and the PostToolUse hook (`.claude/hooks/sdd_checks.py`) calls the same
+  script. So the skill, the hook, manual runs, and CI share the same logic.
+- **Terminology**: use the standard terms widely used in the behavior tree
+  domain (overlap with BehaviorTree.CPP is fine). Always append "node" to node
+  categories: Leaf node, Control node, Decorator node, Action node, Condition
+  node.
+- **Document layers (abstraction)**: requirements > design > implementation.
+  Higher-layer docs do not reference lower-layer docs/artifacts. In particular,
+  **design docs (specs) do not mention implementation** (no implementation
+  status, code file paths, build/test results, or links to implementation
+  notes). Cross-references between peer (design) docs are allowed.
+- **Document status**: mark the authoring status (written / draft / scaffold)
+  near the top of each doc's body. A higher-layer doc does not track the status
+  of a lower-layer doc.
+- README is a "whole-project description" doc, so it is not a higher-layer doc
+  under this layering rule (free to reference anything; but if requirement-like
+  content creeps in, split it out).
+
+## Build and test
+
+- Build: `cmake -S . -B build && cmake --build build`
+- Test: `ctest --test-dir build --output-on-failure`
+- Example: `./build/actree_example trees/sample.json`
+- The core library is written in C++17 with no external dependencies. Only the
+  tests use GoogleTest (FetchContent).
+
+## Coding rules
+
+- The baseline is the C++ Core Guidelines; project-specific rules follow
+  [docs/coding-guidelines.md](docs/coding-guidelines.md).
+- Prefer **return-based error handling** (`Result<T>`) over exceptions for
+  expected failures.

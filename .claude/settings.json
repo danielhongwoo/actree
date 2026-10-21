@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 .claude/hooks/sdd_checks.py 2>/dev/null || true",
+            "timeout": 15,
+            "statusMessage": "SDD advisory checks"
+          }
+        ]
+      }
+    ]
+  }
+}
