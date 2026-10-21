@@ -1,0 +1,478 @@
+# Actree - Features
+
+Describes the features that the C++17 behavior tree (BT) core engine `actree`
+provides **today (P1)**. It runs with no external dependencies and aims for a
+simple execution model with a single, unified way of handling async actions (no
+coroutine/thread variants).
+
+- Public header: `#include "actree/actree.h"` (individual headers also work)
+- Namespace: `actree`
+- Build: C++17, CMake static library target `actree`
+
+New to BTs? Start with "0. Core concepts" below.
+
+---
+
+## 0. Core concepts
+
+If this is your first behavior tree, read this section top to bottom; later
+parts build on earlier ones.
+
+### What is a behavior tree
+
+A behavior tree (BT) expresses **"what to do right now" as a tree structure**
+for a robot or game AI. It lets you assemble decision-making like modules, while
+avoiding tangled if/else and the transition explosion of a state machine (FSM).
+
+### Tick: how a tree runs
+
+A tree is not a static data structure; it is **run periodically**. When you
+"tick" the root of the tree at a fixed rate, that signal flows down to the
+children and the nodes execute. One tick is one top-to-bottom sweep of the tree.
+"Ticking a node" = "running a node once".
+
+### The value a node returns
+
+When ticked, a node **returns** one of:
+
+- `SUCCESS` : finished its work successfully
+- `FAILURE` : failed
+- `RUNNING` : still in progress; means "please continue evaluating me on the
+  next tick" (e.g. "still moving")
+
+(The initial state before being ticked is `IDLE`, which is never used as a
+return value.)
+
+`RUNNING` is the important one. Even long-running work does not block a single
+tick: it returns `RUNNING` and resumes a little on each subsequent tick, so the
+whole tree stays responsive (this is the basic way a BT handles async work).
+
+A parent node **looks at the value its child returned** to decide what to do
+next. So values flow up from child to parent, and the value returned by the
+topmost root is the whole tree's result for that tick.
+
+### Kinds of nodes (by child count)
+
+Nodes split into three kinds by how many children they can have.
+
+- **Leaf node** : a terminal node with no children. It does the actual work.
+  - **Action node** : a real action (move, grasp, etc.)
+  - **Condition node** : a true/false check (battery OK? etc.)
+- **Control node** : has multiple children and decides **execution order and
+  conditions**.
+  - **Sequence** : run children in order; succeeds only if **all succeed**
+    (logical AND)
+  - **Fallback** : run children in order; succeeds if **any succeeds** (logical
+    OR). Also called a Selector.
+- **Decorator node** : has exactly **one** child and transforms/repeats/limits
+  its result (e.g. an Inverter that flips success and failure, a Repeat that
+  loops).
+
+### A small example
+
+Writing "if the battery is OK, approach the object and grasp it" as a tree:
+
+```
+Sequence
+  - IsBatteryOk     (Condition node)
+  - ApproachObject  (Action node)
+  - Grasp           (Action node)
+```
+
+On a tick, `Sequence` runs its children from the top.
+
+- If `IsBatteryOk` is `FAILURE`, `Sequence` is immediately `FAILURE` (low
+  battery, so stop).
+- If it succeeds, move on to `ApproachObject`. If the motion is not finished it
+  returns `RUNNING`, and `Sequence` returns `RUNNING` too, ending this tick. On
+  the **next tick** it resumes from `ApproachObject`.
+- Once approaching succeeds, `Grasp` must also succeed for `Sequence` to end in
+  `SUCCESS`.
+
+### Passing data: blackboard and ports
+
+To share values between nodes, use a shared whiteboard (key-value store) called
+the **Blackboard**. A node reads (input port) and writes (output port) the
+blackboard through **ports**. For example, when one node writes a measured
+battery value to the blackboard via an output port, another node reads it via an
+input port.
+
+### A few more terms
+
+The three below come up often later. For now just skim them.
+
+- **halt / preemption** : stopping a `RUNNING` node mid-way. Happens when the
+  situation changes and you switch to another branch.
+- **reactive** : re-evaluating from the start on every tick so you react
+  immediately to condition changes (ReactiveSequence, etc.).
+- **memory** : remembering the progress position up to the previous tick and
+  resuming from there (SequenceWithMemory).
+
+> Note: these are standard terms widely used in the behavior tree domain. The
+> same concepts also go by other names: a **Fallback node** is also a
+> **Selector node**; a **Control node** is also a **Composite node**.
+
+---
+
+## 1. Status (`Status`)
+
+```cpp
+enum class Status { Idle, Running, Success, Failure };
+```
+
+`Status` is **the value a node returns when ticked**. `tick()` returns it, and a
+parent node uses the value its child returned (`Success`/`Failure`/`Running`) to
+decide what to do next. So `Status` is a result signal that flows up from child
+to parent. The return value of `tree.tickOnce()` is the value returned by the
+root node, and by convention that is taken as the whole tree's result. (A node
+also keeps the last value it returned, available via `status()`.)
+
+| Value | Meaning | Note |
+|---|---|---|
+| `Success` | the node finished its work successfully | |
+| `Failure` | the node failed | |
+| `Running` | still in progress; please continue on the next tick | returned by async/long-running actions |
+| `Idle` | not yet ticked, or reset to this by halt | **not used as a return value; `tick()` must not return Idle** |
+
+Helpers: `toString(Status)` (e.g. "SUCCESS"), `isCompleted(Status)` (whether it
+is Success or Failure).
+
+---
+
+## 2. Node model
+
+Every node inherits from `TreeNode`. You usually only implement `tick()`.
+
+```cpp
+class TreeNode {
+ public:
+  Status executeTick();          // calls tick() and records the resulting status
+  virtual void halt();           // stops a RUNNING node (and its subtree), resetting to Idle
+  Status status() const;         // current status
+  const std::string& name() const;
+  uint16_t uid() const;
+  const std::string& registrationId() const;   // the type ID registered with the factory
+  template<class T> std::optional<T> getInput(const std::string& key) const;  // read an input port
+  template<class T> bool setOutput(const std::string& key, const T& value);   // write an output port
+ protected:
+  virtual Status tick() = 0;     // the actual behavior each node implements
+};
+```
+
+Nodes fall into three structural categories (`NodeCategory`). The factory uses
+the category to check that children are wired up correctly.
+
+- **Leaf node**: 0 children (Action node, Condition node)
+- **Control node (Composite node)**: 1 or more children (Sequence, Fallback,
+  Parallel, etc.)
+- **Decorator node**: exactly 1 child (Inverter, Repeat, etc.)
+
+### Class hierarchy
+
+Every node starts from the common abstract base `TreeNode`. `TreeNode` provides
+the shared functionality (tick handling via `executeTick`, stopping via `halt`,
+port read/write), while the actual behavior `tick()` is implemented by derived
+classes. Below it the three category bases (`LeafNode` / `ControlNode` /
+`DecoratorNode`) branch off, and concrete nodes attach under each category.
+(BehaviorTree.CPP also uses the same structure rooted at `TreeNode`.)
+
+```mermaid
+classDiagram
+    class TreeNode {
+      <<abstract>>
+      +executeTick() Status
+      +halt()
+      +status() Status
+      #tick() Status*
+    }
+    class LeafNode { <<abstract>> }
+    class ControlNode { <<abstract>> }
+    class DecoratorNode { <<abstract>> }
+    class ActionNode { <<abstract>> }
+    class ConditionNode { <<abstract>> }
+
+    TreeNode <|-- LeafNode
+    TreeNode <|-- ControlNode
+    TreeNode <|-- DecoratorNode
+
+    LeafNode <|-- ActionNode
+    LeafNode <|-- ConditionNode
+    ActionNode <|-- StatefulActionNode
+    ActionNode <|-- SimpleActionNode
+    ConditionNode <|-- SimpleConditionNode
+
+    ControlNode <|-- SequenceNode
+    ControlNode <|-- SequenceWithMemoryNode
+    ControlNode <|-- FallbackNode
+    ControlNode <|-- ReactiveSequenceNode
+    ControlNode <|-- ReactiveFallbackNode
+    ControlNode <|-- ParallelNode
+
+    DecoratorNode <|-- InverterNode
+    DecoratorNode <|-- ForceSuccessNode
+    DecoratorNode <|-- ForceFailureNode
+    DecoratorNode <|-- KeepRunningUntilFailureNode
+    DecoratorNode <|-- RepeatNode
+    DecoratorNode <|-- RetryNode
+    DecoratorNode <|-- TimeoutNode
+```
+
+- **`TreeNode`**: the abstract base of every node. Provides the common interface
+  (`executeTick`, `halt`, `status`, port access); `tick()` is pure virtual.
+- **`LeafNode` / `ControlNode` / `DecoratorNode`**: the abstract bases of the
+  three categories. They define the child-count rule (0 / 1 or more / exactly 1)
+  and the common halt behavior.
+- **`ActionNode` / `ConditionNode`**: the two kinds of leaf node. Below them are
+  `StatefulActionNode` (the async standard) and `SimpleActionNode` /
+  `SimpleConditionNode` (lambda wrappers).
+- **Concrete Control / Decorator nodes**: the built-in nodes in sections 4 and
+  5.
+- To write a custom node you usually inherit one of `ActionNode`,
+  `ConditionNode`, or `StatefulActionNode` (see section 3).
+
+---
+
+## 3. Leaf nodes (the behavior you implement)
+
+The actual "work" and "conditions" are built by inheriting the bases below.
+
+| Class | Role | What to implement |
+|---|---|---|
+| `ActionNode` | an action; synchronous or asynchronous (may return `RUNNING`) | `Status tick()` |
+| `ConditionNode` | a condition; a true/false check, so always `SUCCESS`/`FAILURE` | `Status tick()` |
+| `StatefulActionNode` | **the standard way to write a multi-tick async action** | `onStart()`, `onRunning()`, `onHalted()` |
+| `SimpleActionNode` | an action made on the fly from a lambda/function | a `std::function<Status(TreeNode&)>` at construction |
+| `SimpleConditionNode` | a condition made on the fly from a lambda/function | same |
+
+### Async action: `StatefulActionNode`
+
+The standard pattern to express long-running work (like "send a request to a
+server and wait for the response") by **making a little progress each tick**,
+without coroutines or a separate thread. (The async-action convention from the
+BT literature.)
+
+Lifecycle:
+
+- First tick (status Idle) : calls `onStart()`. Returning `RUNNING` switches to
+  async.
+- Subsequent ticks (status Running) : calls `onRunning()`. When done,
+  `SUCCESS`/`FAILURE`; if more time is needed, `RUNNING`.
+- If halted (preempted) while in progress : calls `onHalted()` (clean up
+  resources here if needed).
+
+```cpp
+class ApproachObject : public actree::StatefulActionNode {
+ public:
+  using StatefulActionNode::StatefulActionNode;
+  Status onStart() override   { sendGoal(); return Status::Running; }  // send request, start waiting
+  Status onRunning() override { return arrived() ? Status::Success : Status::Running; }
+  void   onHalted() override  { cancelGoal(); }   // cancel if stopped mid-way
+};
+```
+
+---
+
+## 4. Control nodes (Control node / Composite node)
+
+Have multiple children and control the execution flow. The name in parentheses
+is the registration ID (the name used in JSON `type`).
+
+### Sequential execution
+
+- **`Sequence`** - "all must succeed" (logical AND). Ticks children from the
+  front, and **the moment one fails it is immediately `FAILURE`** and returns to
+  the start. If all succeed, `SUCCESS`. Remembers the position of a `RUNNING`
+  child.
+- **`SequenceWithMemory`** - like `Sequence` but **does not reset its progress
+  on failure**. On the next tick it retries from the failed child, and does not
+  re-tick the already-succeeded earlier children. (The "memory" sequence from
+  the BT literature / BehaviorTree.CPP, formerly named SequenceStar.)
+
+### Selection (Fallback = Selector)
+
+- **`Fallback`** - "any success means success" (logical OR, also called a
+  Selector). Ticks children from the front, and **the moment one succeeds it is
+  immediately `SUCCESS`**. If all fail, `FAILURE`. Remembers the position of a
+  `RUNNING` child.
+
+### Reactive (react immediately to condition changes)
+
+- **`ReactiveSequence`** - a Sequence that **re-evaluates from the start every
+  tick**. If some child is `RUNNING`, the other children are halted (preempted).
+  Use it when an earlier condition must react immediately when it changes.
+- **`ReactiveFallback`** - the reactive version of Fallback. Also re-evaluates
+  from the start every tick.
+
+### Parallel
+
+- **`Parallel`** - **evaluates all children** within one tick. When the number
+  of succeeded children reaches the **success threshold**, `SUCCESS`; when
+  failures reach the **failure threshold** (or the success threshold can no
+  longer be met), `FAILURE`; otherwise `RUNNING`.
+
+The Parallel thresholds are tuned by input ports (optional):
+
+- `success_count` : default `-1` (= all children must succeed)
+- `failure_count` : default `1` (= any one failure fails)
+- A negative value is relative to the child count (`-1` is all, `-2` is one
+  fewer than all).
+
+---
+
+## 5. Decorator nodes (Decorator node)
+
+Wrap a **single** child to change its result or repeat/limit it.
+
+| Registration ID | Behavior | Input ports |
+|---|---|---|
+| `Inverter` | flips success and failure (`SUCCESS` <-> `FAILURE`). `RUNNING` passes through. | - |
+| `ForceSuccess` | `RUNNING` if the child is `RUNNING`, otherwise always `SUCCESS`. | - |
+| `ForceFailure` | `RUNNING` if the child is `RUNNING`, otherwise always `FAILURE`. | - |
+| `KeepRunningUntilFailure` | stays `RUNNING` while the child keeps succeeding, and `FAILURE` once the child fails. | - |
+| `Repeat` | repeats until the child succeeds `num_cycles` times. If the child fails mid-way, immediately `FAILURE`. | `num_cycles` (default 1, `-1` is infinite) |
+| `RetryUntilSuccessful` | retries up to `num_attempts` times when the child fails. `SUCCESS` on success, `FAILURE` when all attempts are used up. | `num_attempts` (default 1, `-1` is infinite) |
+| `Timeout` | if the child does not finish within `msec` milliseconds, halts the child and returns `FAILURE`. | `msec` |
+
+---
+
+## 6. Blackboard and ports (passing data between nodes)
+
+### Blackboard
+
+A shared key-value store through which nodes exchange values.
+
+```cpp
+auto bb = actree::Blackboard::create();
+bb->set<int>("battery", 87);
+```
+
+API: `set<T>(key, value)`, `setAny(key, std::any)`, `getAny(key)`,
+`contains(key)`, `clear()`. Internally it stores `std::any` and is thread-safe
+(mutex).
+
+### Port
+
+Each entry in a node's configuration (`NodeConfig::ports`) is either a
+**literal value** or a **`{key}` that refers to a blackboard key**. This is the
+standard way BTs connect nodes to the blackboard (port remapping).
+
+```cpp
+template<class T> std::optional<T> getInput(key);   // input port: nullopt if missing or conversion fails
+template<class T> bool setOutput(key, value);        // output port: writes to the blackboard
+```
+
+- `"message": "hello"` : a literal value. `getInput<std::string>("message")` is
+  `"hello"`.
+- `"level": "{battery}"` : refers to the `battery` entry in the blackboard. If
+  stored as type `T` it is read directly; if stored as a `std::string` it is
+  converted via `convertFromString<T>`.
+
+### String conversion (`convertFromString<T>`)
+
+Used to turn a value that arrived at a port as a string into a type. Built-in
+support: `std::string`, `int`, `long`, `unsigned`, `unsigned long`, `float`,
+`double`, `bool` (`true/false/1/0`). For a user type, add a `convertFromString<T>`
+specialization.
+
+---
+
+## 7. Tree definition (JSON)
+
+A tree is declared in JSON. Each node is an object with the following fields.
+
+| Field | Required | Description |
+|---|---|---|
+| `type` | yes | registration ID. A built-in node name (Sequence, etc.) or a user-registered action/condition name. |
+| `name` | - | instance name (defaults to `type` if omitted). |
+| `ports` | - | port names and values (string/number/boolean, kept internally as strings). |
+| `children` | - | array of child nodes. Control node 1 or more, Decorator node exactly 1, Leaf node 0. |
+
+The top level allows either `{"root": <node>}` or a node object itself.
+
+```json
+{
+  "root": {
+    "type": "Sequence",
+    "children": [
+      { "type": "SaySomething", "ports": { "message": "hi" } },
+      { "type": "RetryUntilSuccessful", "ports": { "num_attempts": 3 },
+        "children": [ { "type": "ApproachObject" } ] }
+    ]
+  }
+}
+```
+
+> The JSON parser is self-implemented (`actree/json.h`), so there are no
+> external dependencies. It supports object/array/string/number/boolean/null and
+> the `\n \t \" \\ \uXXXX` escapes.
+
+---
+
+## 8. Factory and tree execution
+
+### Registering nodes
+
+Register your actions/conditions under a **string ID equal to the JSON `type`**.
+Built-in nodes are registered automatically.
+
+```cpp
+actree::ActionTreeFactory factory;
+factory.registerNodeType<MyAction>("MyAction");
+factory.registerSimpleAction("Ok", [](actree::TreeNode&){ return Status::Success; });
+factory.registerSimpleCondition("IsBatteryOk", [](actree::TreeNode&){ return Status::Success; });
+```
+
+Also: `registerBuilder(id, builder)`, `isRegistered(id)`.
+
+### Creating a tree (return-based error handling)
+
+The creation APIs return `Result<T>` instead of throwing. Malformed JSON, an
+unknown `type`, a wrong child count, etc. are delivered as an error Result (see
+docs/coding-guidelines.md).
+
+```cpp
+Result<Tree> built = factory.createTreeFromJson(jsonText);
+if (!built) {
+  std::cerr << built.error() << "\n";   // the failure reason
+} else {
+  Tree& tree = built.value();
+  // ... use tree
+}
+
+Result<Tree>    b2  = factory.createTreeFromDefinition(nodeDef);              // from an in-memory IR (NodeDef)
+Result<NodeDef> def = ActionTreeFactory::parseDefinitionFromJson(jsonText);  // parse only
+```
+
+`Result<T>` API: `hasValue()` / `explicit operator bool`, `value()`, `error()`.
+
+### Ticking
+
+```cpp
+Status s = tree.tickOnce();            // tick once
+Status s = tree.tickWhileRunning();    // repeat until not RUNNING (short sleep between ticks)
+tree.halt();                           // stop running nodes
+```
+
+- `tickOnce()` ticks the root once. If there is an async action it may return
+  `RUNNING`; then calling `tickOnce()` again on the next cycle resumes it.
+- `tickWhileRunning()` is a convenience that loops "until it finishes" for you.
+
+Accessors: `tree.root()`, `tree.blackboard()`, `tree.nodes()`.
+
+---
+
+## 9. Not yet supported (later phases)
+
+This is the P1 (core engine) scope, so the following are **not supported** yet.
+
+- **XML input** and BehaviorTree.CPP-compatible XML import (JSON only for now)
+- **Subtrees** and subtree port remapping
+- **Scripting and pre/post-conditions** (`_skipIf`, `_failureIf`, etc.) and the
+  `SKIPPED` status
+- Additional built-in nodes: `IfThenElse`, `WhileDoElse`, `Switch`, `Delay`,
+  `SetBlackboard`, `ManualSelector`, etc.
+- **Logging/visualization** (P2: web browser monitor, WebSocket status
+  streaming)
+- **Remote editing and hot-reload** (P3)
+
+See [`prd.md`](prd.md) for the full roadmap.
