@@ -1,0 +1,19 @@
+---
+# Baseline: C++ Core Guidelines. See docs/coding-guidelines.md.
+Checks: >
+  -*,
+  cppcoreguidelines-*,
+  modernize-*,
+  performance-*,
+  readability-*,
+  bugprone-*,
+  -modernize-use-trailing-return-type,
+  -readability-identifier-length,
+  -readability-magic-numbers,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -cppcoreguidelines-pro-bounds-pointer-arithmetic,
+  -cppcoreguidelines-avoid-do-while
+
+WarningsAsErrors: ''
+HeaderFilterRegex: 'include/actree/.*'
+FormatStyle: file
