@@ -3,3 +3,6 @@
 
 # Editor / tooling caches
 .cache/
+
+# Python bytecode cache (from scripts/)
+__pycache__/
