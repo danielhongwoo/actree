@@ -1,10 +1,38 @@
 # Actree
 
 A dependency-free C++17 behavior tree core engine.
-It aims for a simple execution model with a single, unified way of handling
-asynchronous actions (no coroutine or thread variants).
+It aims for a simple execution model with a single, tick-based way of handling
+asynchronous actions (no coroutines), plus an optional thread-backed node for
+genuinely blocking calls.
 
 New to behavior trees? Start with "Core concepts" in [docs/features.md](docs/features.md).
+
+## Objectives
+
+Actree is a behavior tree engine for systems where **reliability matters**, even
+though it is **not a hard real-time** library. It targets the higher-level
+decision and coordination layer (robot and application behavior), not low-level
+control loops such as motor control.
+
+For that use, the design aims for:
+
+- **Predictable memory**: dynamic allocation is front-loaded to tree build and
+  initialization; the tick/halt path is designed to run without further
+  allocation - no fragmentation or allocator latency building up over time.
+- **Exception safety**: expected failures are returned as values (`Result<T>`)
+  rather than thrown; exceptions are not used for control flow and do not cross
+  the tick or callback boundaries; a failure from untrusted node code is
+  isolated and reported instead of crashing the run.
+- **Simplicity**: a tick-based async model (no coroutines) with an optional
+  thread-backed node for blocking calls, and a dependency-free C++17 core. The
+  core tick loop stays single-threaded; timing determinism holds unless a
+  threaded node is used.
+
+Beyond the baseline (style: Google C++ Style Guide; rules: C++ Core Guidelines,
+see below), the **relevant rules of MISRA C++:2023** are applied to high-risk
+constructs (dynamic allocation, exceptions, RTTI, recursion, `std::any`,
+`std::function`) - a pragmatic, reviewed subset, not a claim of certified MISRA
+conformance. See [docs/cpp-coding-guidelines.md](docs/cpp-coding-guidelines.md).
 
 ## Build & test
 
@@ -41,14 +69,15 @@ if (built) {
 
 - [docs/features.md](docs/features.md) - full reference of supported features
 - [docs/spec/overview.md](docs/spec/overview.md) - per-component specs (core/editor/runner/analyzer + contracts)
-- [docs/coding-guidelines.md](docs/coding-guidelines.md) - coding rules
+- [docs/cpp-coding-guidelines.md](docs/cpp-coding-guidelines.md) - coding rules
 - [docs/prd.md](docs/prd.md) - vision and roadmap (requirements layer)
 - [docs/decisions.md](docs/decisions.md) - decision log
 - [docs/design-backlog.md](docs/design-backlog.md) - undecided design items
 
 ## Coding standards
 
-This project follows the **[C++ Core Guidelines](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines)**.
-See [docs/coding-guidelines.md](docs/coding-guidelines.md) for the project-specific
+Code style follows the **[Google C++ Style Guide](https://google.github.io/styleguide/cppguide.html)**
+(formatting and naming); design rules follow the **[C++ Core Guidelines](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines)**.
+See [docs/cpp-coding-guidelines.md](docs/cpp-coding-guidelines.md) for the project-specific
 rules (most important: **prefer return-based error handling over exceptions**)
 and how they are enforced.

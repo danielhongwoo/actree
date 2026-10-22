@@ -64,6 +64,6 @@ decisions.
 ## Coding rules
 
 - The baseline is the C++ Core Guidelines; project-specific rules follow
-  [docs/coding-guidelines.md](docs/coding-guidelines.md).
+  [docs/cpp-coding-guidelines.md](docs/cpp-coding-guidelines.md).
 - Prefer **return-based error handling** (`Result<T>`) over exceptions for
   expected failures.

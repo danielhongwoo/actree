@@ -57,6 +57,43 @@ enum class Status { Idle, Running, Success, Failure };
   from Running, `onHalted()` on halt while Running. Neither may return `Idle`.
 - `SimpleActionNode`/`SimpleConditionNode`: `std::function<Status(TreeNode&)>`
   wrappers.
+- `ThreadedActionNode`: an opt-in action for a genuinely blocking call that
+  cannot be chunked into ticks; it runs the work on a worker thread and reports
+  completion through the tick interface. See "Threaded actions" below.
+
+### Threaded actions (ThreadedActionNode)
+
+The default async model is tick-based (`StatefulActionNode`) and the engine core
+is single-threaded. `ThreadedActionNode` is an **opt-in** exception for work that
+is **blocking and cannot be split across ticks** (a blocking syscall, a slow
+synchronous library call). It runs that work on a worker thread while the tick
+loop keeps running and polls for completion.
+
+Contract (normative):
+
+- **Single-threaded blackboard**: the worker must not touch the blackboard.
+  Inputs are snapshotted on the tick thread when the work starts, and the result
+  is written to the blackboard on the tick thread when the work completes. The
+  blackboard is therefore only ever accessed from the tick thread.
+- **Large data via a side channel**: the blackboard carries small control data;
+  bulk data is passed to/from the worker through a user-owned side channel (for
+  example a `shared_ptr` to an immutable snapshot), whose thread-safety is the
+  user's responsibility.
+- **Halt is cooperative**: `halt()` signals cancellation and then joins the
+  worker; a thread cannot be forcibly killed. If the blocking call cannot be
+  cancelled, `halt()` blocks until the worker returns - so a `ThreadedActionNode`
+  must only wrap work that can be cancelled or bounded. Tree halt, hot-reload,
+  and shutdown must join running workers first.
+- **Exceptions**: an exception must not escape the worker thread (that would call
+  `std::terminate`); the worker catches it and reports `Status::Failure`.
+- **Result latency**: completion becomes visible to the tree on the next tick
+  (when the node is polled), not at the instant the worker finishes.
+
+Caveats: the worker operates on the input snapshot and does not see blackboard
+changes made while it runs (no mid-flight reactivity); each activation uses a
+thread (prefer a bounded thread pool); a subtree using threaded actions is no
+longer deterministic in timing. Use `StatefulActionNode` whenever the work can
+be chunked into ticks.
 
 ## Built-in node return rules (normative)
 
@@ -93,8 +130,9 @@ Decorator nodes:
 
 ## blackboard and port
 
-- `Blackboard`: string key -> `std::any` storage, thread-safe. Each blackboard
-  optionally has a **parent scope** (see Scope below). `set<T>`/`setAny`/
+- `Blackboard`: string key -> `std::any` storage, accessed only from the tick
+  thread (so it need not be internally synchronized; see "Threaded actions").
+  Each blackboard optionally has a **parent scope** (see Scope below). `set<T>`/`setAny`/
   `getAny`/`contains`/`clear`.
 - A port value is either a **literal** or a **blackboard pointer `{key}`**.
   `getInput<T>` parses a literal via `convertFromString<T>`, and for `{key}`
@@ -129,7 +167,7 @@ only through the ports it declares.
 - `ActionTreeFactory`: auto-registers the built-in nodes. `registerNodeType<T>(id)`,
   `registerSimpleAction/Condition`, `registerBuilder`, `isRegistered`.
 - Creation is **return-based** (not exceptions, see
-  [../coding-guidelines.md](../coding-guidelines.md)):
+  [../cpp-coding-guidelines.md](../cpp-coding-guidelines.md)):
   - `createTreeFromJson(text) -> Result<Tree>`
   - `createTreeFromDefinition(NodeDef) -> Result<Tree>`
   - `parseDefinitionFromJson(text) -> Result<NodeDef>`
