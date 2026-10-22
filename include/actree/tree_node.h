@@ -103,16 +103,18 @@ inline std::optional<T> TreeNode::getInput(const std::string& key) const {
     return std::nullopt;
   }
   const std::string bb_key = stripBlackboardPointer(value);
-  const std::any* stored = config_.blackboard->getAny(bb_key);
-  if (!stored || !stored->has_value()) {
+  std::optional<BlackboardValue> stored = config_.blackboard->get(bb_key);
+  if (!stored) {
     return std::nullopt;
   }
-  // Exact type match.
-  if (const T* typed = std::any_cast<T>(stored)) {
-    return *typed;
+  // Exact type match (only when T is a blackboard-storable type).
+  if constexpr (is_blackboard_type_v<T>) {
+    if (const T* typed = std::get_if<T>(&*stored)) {
+      return *typed;
+    }
   }
   // Stored as string -> convert.
-  if (const std::string* as_str = std::any_cast<std::string>(stored)) {
+  if (const std::string* as_str = std::get_if<std::string>(&*stored)) {
     try {
       return convertFromString<T>(*as_str);
     } catch (...) {
