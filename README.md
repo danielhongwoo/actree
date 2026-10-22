@@ -73,6 +73,7 @@ if (built) {
 - [docs/prd.md](docs/prd.md) - vision and roadmap (requirements layer)
 - [docs/decisions.md](docs/decisions.md) - decision log
 - [docs/design-backlog.md](docs/design-backlog.md) - undecided design items
+- [docs/comparison-btcpp.md](docs/comparison-btcpp.md) - feature comparison vs BehaviorTree.CPP v3/v4 (reference)
 
 ## Coding standards
 
