@@ -2,47 +2,63 @@
 
 > Status: written
 
-Records settled decisions with their date and a short rationale. If a decision
-is reversed or changed, update this log.
+Records settled decisions with a short rationale. If a decision is reversed or
+changed, update this log.
 
-- **Implement the BT engine ourselves** (2026-10). BehaviorTree.CPP is treated
+- **Implement the BT engine ourselves**. BehaviorTree.CPP is treated
   as a reference only (MIT). Reason: the web-based monitor and remote editing
   are the differentiators.
 - **Implementation language is C++17**, and the core has no external
-  dependencies (2026-10).
-- **Unify the async action model** (2026-10). No coroutine variants; the engine
+  dependencies.
+- **Unify the async action model**. No coroutine variants; the engine
   core is single-threaded and long-running work is tick-based (returns RUNNING).
-  Reason: to resolve the "unclear structure" complaint. (Refined 2026-10-22: an
+  Reason: to resolve the "unclear structure" complaint. (Refined: an
   opt-in thread-backed node is added for blocking work - see below.)
 - **Add an opt-in thread-backed action node (`ThreadedActionNode`) for blocking
-  work** (2026-10-22). The tick-based model (`StatefulActionNode`) stays the
+  work**. The tick-based model (`StatefulActionNode`) stays the
   default and the core stays single-threaded; `ThreadedActionNode` is an opt-in
   exception for work that is genuinely blocking and cannot be chunked into ticks
   (a blocking syscall, a slow synchronous call). Contract: the worker thread does
   not touch the blackboard (inputs snapshotted on the tick thread, result written
-  on the tick thread, so the blackboard stays single-threaded and needs no lock);
+  on the tick thread, so blackboard access stays confined to the tick thread);
   large data goes through a user-owned side channel; `halt()` is cooperative
   (signal cancellation then join); exceptions are caught at the worker boundary
   and surface as `Status::Failure`. Reason: pure tick-based cannot wrap an
   uninterruptible blocking call without stalling the tree. Trade-off: a subtree
   using threaded nodes loses timing determinism and steps outside the strict
   MISRA concurrency posture, so it is opt-in and used sparingly.
-- **Tree definition format is JSON** (2026-10). Reason: natural fit for web
+- **Blackboard stores a bounded `std::variant`, mutex-synchronized, with a
+  copy-returning accessor**. Replaces `std::any` (which pulls in
+  RTTI and hidden allocation, both MISRA-restricted) with a `std::variant` over
+  the fixed built-in type set that `convertFromString` supports (`bool`, `int`,
+  `long`, `unsigned`, `unsigned long`, `float`, `double`, `std::string`).
+  `set<T>` `static_assert`s `T` is one of them. The store is guarded by an
+  internal `std::mutex`, and the read accessor returns a value **by copy**
+  (`std::optional<BlackboardValue>`) rather than a pointer into storage - a
+  pointer read outside the lock would race a concurrent write, so returning by
+  copy is what makes the lock sufficient (cheap because the variant is small).
+  Reason: RTTI-free static typing keeps allocation off the hot path, and the
+  variant - being a small value type, unlike `std::any` - lets the blackboard be
+  genuinely self-synchronized instead of relying only on the tick-thread-only
+  contract. Trade-off: the value type set is fixed at compile time (plugin types
+  and a templated `Blackboard<Types...>` remain open - see design-backlog item
+  4).
+- **Tree definition format is JSON**. Reason: natural fit for web
   transport and editing (fitness for purpose over handwriting brevity).
-- **Prefer return-based error handling (`Result<T>`) over exceptions** (2026-10).
+- **Prefer return-based error handling (`Result<T>`) over exceptions**.
 - **Project / library / namespace name = `actree`; brand = Actree (ActionTree)**
-  (2026-10-21, user decision). The factory class is `ActionTreeFactory`. Node
+  (user decision). The factory class is `ActionTreeFactory`. Node
   names and other standard, descriptive BT API names (e.g. `register*`,
   `createTreeFrom*`, `tickOnce`) are kept even where they overlap with
   BehaviorTree.CPP; only the identity names (project and factory class) are
   rebranded. History: an earlier provisional name `btcore` was changed to
   `core`, then finalized as `actree`.
 - **Process/doc rules live in CLAUDE.md, specs in docs/spec, undecided design
-  in design-backlog, requirements/vision in prd.md** (2026-10-21).
-- **Docs are written in English, ASCII only** (2026-10-21). Enforced by
+  in design-backlog, requirements/vision in prd.md**.
+- **Docs are written in English, ASCII only**. Enforced by
   `scripts/check_docs_ascii.py`, shared by the doc-check skill, the PostToolUse
   hook, manual runs, and CI.
-- **Hot-reload uses a "BT restart" approach** (2026-10-21). When applying a
+- **Hot-reload uses a "BT restart" approach**. When applying a
   remote edit the process is not restarted (no recompile/process restart), but
   **the tree is rebuilt and restarted from the beginning**. In-progress runtime
   state (node progress values, in-progress async actions) is **not preserved**.
@@ -51,7 +67,7 @@ is reversed or changed, update this log.
   safe. (Detail: whether to preserve or clear the blackboard on restart is still
   to be decided.)
 - **Do not adopt a full exception ban (strict noexcept / `-fno-exceptions`);
-  considered and deferred** (2026-10-21). Keep the current "disciplined
+  considered and deferred**. Keep the current "disciplined
   exceptions + `Result<T>`" stance (public fallible APIs do not throw;
   exceptions only for contract violations/boundaries). Rationale: a BT is a
   higher-level coordination layer, so hard real-time and code-size pressure are
@@ -64,7 +80,7 @@ is reversed or changed, update this log.
   is confirmed) is small. Until then, do not escalate. (As a partial rule,
   destructors/move/callbacks are noexcept; see the coding guidelines.)
 - **Baseline coding standard stays C++ Core Guidelines; MISRA C++:2023 was
-  considered and not adopted** (2026-10-22). On paper MISRA C++:2023 is a strong
+  considered and not adopted**. On paper MISRA C++:2023 is a strong
   fit (it targets C++17, consolidates AUTOSAR C++14, and suits safety-relevant
   robotics), but it is a paid standard whose real enforcement needs commercial
   analyzers, whereas the C++ Core Guidelines are free and well supported by the
@@ -77,7 +93,7 @@ is reversed or changed, update this log.
   a deviation process and refactoring those same constructs.
 
 - **Code style follows the Google C++ Style Guide; rules/design follow the C++
-  Core Guidelines** (2026-10-22). Google is adopted for style only (formatting,
+  Core Guidelines**. Google is adopted for style only (formatting,
   naming, layout; enforced by clang-format with the Google base). Google's
   non-style rules are not adopted - most notably its exception ban; exception
   policy stays with the Core Guidelines and the coding guidelines. Reason:

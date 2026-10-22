@@ -71,10 +71,11 @@ loop keeps running and polls for completion.
 
 Contract (normative):
 
-- **Single-threaded blackboard**: the worker must not touch the blackboard.
-  Inputs are snapshotted on the tick thread when the work starts, and the result
-  is written to the blackboard on the tick thread when the work completes. The
-  blackboard is therefore only ever accessed from the tick thread.
+- **Blackboard access stays on the tick thread**: the worker must not touch the
+  blackboard. Inputs are snapshotted on the tick thread when the work starts, and
+  the result is written to the blackboard on the tick thread when the work
+  completes. (The blackboard is also internally synchronized, but this contract
+  keeps worker/tick data flow explicit rather than relying on that.)
 - **Large data via a side channel**: the blackboard carries small control data;
   bulk data is passed to/from the worker through a user-owned side channel (for
   example a `shared_ptr` to an immutable snapshot), whose thread-safety is the
@@ -130,10 +131,14 @@ Decorator nodes:
 
 ## blackboard and port
 
-- `Blackboard`: string key -> `std::any` storage, accessed only from the tick
-  thread (so it need not be internally synchronized; see "Threaded actions").
-  Each blackboard optionally has a **parent scope** (see Scope below). `set<T>`/`setAny`/
-  `getAny`/`contains`/`clear`.
+- `Blackboard`: string key -> `BlackboardValue` storage, where `BlackboardValue`
+  is a bounded `std::variant` over the fixed built-in value types (the types
+  `convertFromString` supports). No `std::any`, so no RTTI and no hidden
+  allocation. The store is internally synchronized (mutex) and `get` returns a
+  value by copy, so it is safe to access from more than one thread. Each
+  blackboard optionally has a **parent scope** (see Scope below). `set<T>`
+  (`T` must be a `BlackboardValue` alternative) / `setValue` / `get` /
+  `contains` / `clear`.
 - A port value is either a **literal** or a **blackboard pointer `{key}`**.
   `getInput<T>` parses a literal via `convertFromString<T>`, and for `{key}`
   looks it up in the node's scope (as-is if stored as T, converted if a string).

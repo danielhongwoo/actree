@@ -70,10 +70,10 @@ generation** - a foundational feature that unlocks all three.
 function; no instantiation or ticking required. Wired into both CI and the web
 editor (inline warnings).
 
-**Limits (honest)**: because the blackboard is dynamically typed (`std::any` +
-string keys), static type checking is only as precise as the manifest
-declarations. Keys computed at runtime and truly infinite loops (the halting
-problem) can only be handled with patterns/heuristics.
+**Limits (honest)**: the blackboard uses string keys (see item 4), so static
+type checking is only as precise as the manifest declarations. Keys computed at
+runtime and truly infinite loops (the halting problem) can only be handled with
+patterns/heuristics.
 
 **Prerequisite**: introducing the node manifest.
 
@@ -124,44 +124,111 @@ entangled with C++ runtime state.
 
 ---
 
-## 4. Blackboard representation: RTTI-free static typing (idea)
+## 4. Blackboard representation: RTTI-free static typing (storage decided; extensions open)
 
-The blackboard currently stores values in `std::any`, which depends on
+> Decided (2026-10-22): the blackboard stores values in a **bounded
+> `std::variant`** over a fixed set of built-in types, replacing `std::any`.
+> Access is **mutex-synchronized** and returns values **by copy** (not by
+> pointer into storage). The remaining items below (templated type set, plugin
+> types, build-time slot resolution) stay open. See the decision log.
+
+The blackboard previously stored values in `std::any`, which depends on
 `type_info` (RTTI) and hidden dynamic allocation - both restricted by the MISRA
 C++:2023-informed rules (see the coding guidelines). Since the set of port value
-types is known at compile time, the blackboard can be statically typed, avoiding
+types is known at compile time, the blackboard is statically typed, avoiding
 RTTI and keeping allocation out of the hot path.
 
-**Two candidate designs** (both compile-time typed, RTTI-free, no hot-path
-allocation; each value is stored at its natural size):
+**Chosen: bounded `std::variant`.** Each value is a `std::variant` over the
+fixed built-in type set (`bool`, `int`, `long`, `unsigned`, `unsigned long`,
+`float`, `double`, `std::string` - the types `convertFromString` supports).
+`set<T>`/`get<T>` use the variant alternatives directly (`std::get_if<T>`);
+`set<T>` `static_assert`s that `T` is one of them. Lifetimes are handled by the
+variant. Cost: every slot is sized to the largest alternative (minor here - the
+widest alternative is `std::string`), and the type set is fixed at compile time.
 
-- **Bounded `std::variant`**: store each value as a `std::variant` over a fixed
-  set of allowed types; `Get<T>`/`Set<T>` use `std::get_if<T>`. Simple, and
-  lifetimes are handled by the variant. Cost: every slot is sized to the largest
-  alternative (memory waste when the types differ widely), and the type set is
-  fixed at compile time.
-- **Per-type maps (typed columns)**: one `unordered_map<key, T>` per type (held
-  in a tuple), with `Get<T>`/`Set<T>` dispatching to the right map at compile
-  time. No per-slot size waste; lifetimes are handled by the containers; no
-  `reinterpret_cast`. A key's type is implied by which map holds it (a wrong-type
-  access simply misses).
+**Synchronization and the accessor shape.** The store is guarded by an internal
+`std::mutex`. Crucially, the read accessor returns a value **by copy**
+(`std::optional<BlackboardValue>`), not a pointer into the map: a pointer read
+outside the lock would be a data race (and could dangle across a concurrent
+write). Returning by copy is what makes the mutex actually sufficient, and it is
+cheap because `BlackboardValue` is a small bounded variant. (With `std::any` the
+former pointer-returning accessor was only safe under the tick-thread-only
+contract; the variant lets us make the store genuinely self-synchronized.)
+
+**Considered and not taken: per-type maps (typed columns)** - one
+`unordered_map<key, T>` per type held in a tuple, dispatching at compile time.
+No per-slot size waste, but it spreads one logical key across several maps
+(a key's type is implied by which map holds it; wrong-type access silently
+misses) and complicates "does this key exist" / iteration. The variant keeps a
+single `key -> value` map, which is simpler and matches the small type set.
 
 **Rejected**: a raw arena with an offset/type-id descriptor table. It packs
 tightly, but the gain is small against the cost (`reinterpret_cast`, alignment,
 object-lifetime management for non-trivial types, strict-aliasing handling), and
 those are themselves MISRA-sensitive.
 
-**Cross-cutting (independent of the storage choice)**: resolve a port's `{key}`
-to a concrete slot/handle once at tree build, and do direct typed access at tick
-time (no string lookup on the hot path).
-
-**Open questions**:
+**Still open (not part of this decision)**:
+- **Build-time slot resolution**: resolve a port's `{key}` to a concrete
+  slot/handle once at tree build, and do direct typed access at tick time (no
+  string lookup on the hot path). Independent of the storage choice; not yet
+  implemented.
 - Fixed built-in type set vs a templated `Blackboard<Types...>` (the latter is
   more flexible but templatizes `TreeNode`/`Tree`, a large core-API ripple).
 - Plugin-introduced value types unknown at compile time (a closed type set
   cannot hold them).
-- Relation to the node manifest (item 2): declared port types would drive either
-  design.
+- Relation to the node manifest (item 2): declared port types would drive the
+  resolution above.
+
+---
+
+## 5. Flowchart / control-flow view for non-experts (idea)
+
+Reading a behavior tree needs prior knowledge (tick semantics, node categories,
+the `Running` state). For non-experts, rendering a tree as a familiar
+**flowchart** lowers the barrier. Expose this in Actree as an exporter (tree
+definition -> diagram text) and, later, a view in the web tooling.
+
+**Value**: makes a tree legible to stakeholders who do not know BTs (operators,
+QA, product). Pairs with the web tooling (item on the roadmap) and the node
+manifest (item 2), which would supply richer decision/port labels.
+
+**Architecture (independent of the core)**: a pure function over the data-level
+tree (`NodeDef` / JSON) -> diagram text; no node instantiation or ticking. Same
+shape as the static analyzer (item 2). First output target: **Mermaid**
+(`flowchart`), since it is text-only (no new dependency), already used in the
+docs, and renders on GitHub and in the planned web UI. SVG / interactive web
+rendering can come later.
+
+**Two candidate targets** (pick one, or offer both):
+
+- **Structure mirror (tree/graph)**: render the node tree with category-styled
+  boxes. Faithful and trivial, but still "BT-shaped" (a `Sequence` is still a
+  `Sequence` box) - close to what the live monitor will draw, so it helps
+  experts more than newcomers.
+- **Control-flow flowchart (reinterpret semantics)**: map `Sequence` to chained
+  steps with "on failure -> exit" branches, `Fallback` to "try; on failure, next
+  alternative", `Condition` to a decision diamond, `Repeat`/`Retry`/`Inverter`
+  to loops/guards. This is the intuitive one for laypeople, but it is **lossy**:
+  `Parallel` (fork/join), reactive re-evaluation (each-tick loop-backs), and the
+  `Running`/async model have no clean flowchart analog.
+
+**Key constraint/risk**: a classic flowchart assumes sequential control flow,
+whereas a BT is tick-based and reactive. The reactive/parallel/async parts are
+exactly where flowchart intuition breaks, so a "faithful" control-flow flowchart
+is only possible for the Sequence/Fallback/Condition/Action subset; the rest
+needs either an honest approximation or an explicit "not representable here"
+marker to avoid misleading a non-expert.
+
+**Open questions**:
+- Which target (structure mirror vs control-flow vs both).
+- How to represent `Parallel`, reactive re-evaluation, and `Running`/async
+  without misleading a reader.
+- Output format and home: Mermaid-text exporter first (CLI / library) vs a view
+  inside the web tooling.
+- Static only vs **live-status overlay** (highlight the active path during a
+  run) - the overlay ties reactive runtime state to a static layout, which is
+  the hard part; it shares infrastructure with the web monitor and the
+  interactive debugger (item 1).
 
 ---
 

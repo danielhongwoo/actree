@@ -33,7 +33,7 @@ problems early. Wired into CI and the web editor (inline warnings).
 
 ## Limits
 
-- Because the blackboard is dynamically typed (`std::any` + string keys), type
+- Because blackboard keys are string-addressed and resolved at runtime, type
   checking is only as precise as the manifest declarations.
 - Keys computed at runtime and truly infinite loops (the halting problem) can
   only be detected with patterns/heuristics.

@@ -1,10 +1,10 @@
 # Actree - Features
 
-Describes the features that the C++17 behavior tree (BT) core engine `actree`
-provides **today (P1)**. It runs with no external dependencies and aims for a
-simple execution model with a single, tick-based way of handling async actions
-(no coroutines), plus an optional thread-backed node for genuinely blocking
-calls.
+Describes the features the C++17 behavior tree (BT) core engine `actree`
+provides. It runs with no external dependencies and aims for a simple execution
+model with a single, tick-based way of handling async actions (no coroutines),
+plus an optional thread-backed node for genuinely blocking calls. For what is
+not supported yet, see section 9.
 
 - Public header: `#include "actree/actree.h"` (individual headers also work)
 - Namespace: `actree`
@@ -177,6 +177,8 @@ classes. Below it the three category bases (`LeafNode` / `ControlNode` /
 `DecoratorNode`) branch off, and concrete nodes attach under each category.
 (BehaviorTree.CPP also uses the same structure rooted at `TreeNode`.)
 
+**Top level**: the common base and the three category bases.
+
 ```mermaid
 classDiagram
     class TreeNode {
@@ -189,12 +191,19 @@ classDiagram
     class LeafNode { <<abstract>> }
     class ControlNode { <<abstract>> }
     class DecoratorNode { <<abstract>> }
-    class ActionNode { <<abstract>> }
-    class ConditionNode { <<abstract>> }
 
     TreeNode <|-- LeafNode
     TreeNode <|-- ControlNode
     TreeNode <|-- DecoratorNode
+```
+
+**Leaf nodes** (section 3): actions and conditions.
+
+```mermaid
+classDiagram
+    class LeafNode { <<abstract>> }
+    class ActionNode { <<abstract>> }
+    class ConditionNode { <<abstract>> }
 
     LeafNode <|-- ActionNode
     LeafNode <|-- ConditionNode
@@ -202,6 +211,13 @@ classDiagram
     ActionNode <|-- SimpleActionNode
     ActionNode <|-- ThreadedActionNode
     ConditionNode <|-- SimpleConditionNode
+```
+
+**Control nodes** (section 4).
+
+```mermaid
+classDiagram
+    class ControlNode { <<abstract>> }
 
     ControlNode <|-- SequenceNode
     ControlNode <|-- SequenceWithMemoryNode
@@ -209,6 +225,13 @@ classDiagram
     ControlNode <|-- ReactiveSequenceNode
     ControlNode <|-- ReactiveFallbackNode
     ControlNode <|-- ParallelNode
+```
+
+**Decorator nodes** (section 5).
+
+```mermaid
+classDiagram
+    class DecoratorNode { <<abstract>> }
 
     DecoratorNode <|-- InverterNode
     DecoratorNode <|-- ForceSuccessNode
@@ -388,9 +411,11 @@ auto bb = actree::Blackboard::create();
 bb->set<int>("battery", 87);
 ```
 
-API: `set<T>(key, value)`, `setAny(key, std::any)`, `getAny(key)`,
-`contains(key)`, `clear()`. Internally it stores `std::any` and is thread-safe
-(mutex).
+API: `set<T>(key, value)` (`T` must be a `BlackboardValue` alternative),
+`setValue(key, BlackboardValue)`, `get(key)` (returns a value by copy),
+`contains(key)`, `clear()`. Internally it stores a bounded `std::variant`
+(`BlackboardValue`) - no `std::any`, so no RTTI or hidden allocation - and is
+thread-safe (mutex).
 
 ### Port
 

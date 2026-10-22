@@ -101,7 +101,7 @@ Handle an exception by *where it comes from* - not everything is treated like
   are not exceptions at all - return them as a value (section 1).
 - **Contract violations** (an invariant that must never happen: a `tick()`
   returning `Idle`, a duplicate registration, or misusing a throwing STL API
-  such as the reference form of `std::any_cast`): a bug. Prevent it by design -
+  such as the value form of `std::get` on a `std::variant`): a bug. Prevent it by design -
   check preconditions and prefer non-throwing APIs - and if one is still thrown,
   fail fast (`assert`/terminate). Do not catch it to keep running.
 - **Untrusted external code** (a user node's `tick()`, a plugin): catch at the
@@ -136,9 +136,9 @@ Prevent contract violations instead of catching them - prefer the non-throwing
 API, and assert on an invariant:
 
 ```cpp
-// Pointer form of any_cast returns nullptr on mismatch; the reference form
-// would throw std::bad_any_cast.
-if (const int* v = std::any_cast<int>(&stored)) {
+// get_if returns nullptr when the variant holds another alternative; the
+// value form std::get<int>(stored) would throw std::bad_variant_access.
+if (const int* v = std::get_if<int>(&stored)) {
   use(*v);
 }
 
