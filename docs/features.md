@@ -2,8 +2,9 @@
 
 Describes the features that the C++17 behavior tree (BT) core engine `actree`
 provides **today (P1)**. It runs with no external dependencies and aims for a
-simple execution model with a single, unified way of handling async actions (no
-coroutine/thread variants).
+simple execution model with a single, tick-based way of handling async actions
+(no coroutines), plus an optional thread-backed node for genuinely blocking
+calls.
 
 - Public header: `#include "actree/actree.h"` (individual headers also work)
 - Namespace: `actree`
@@ -199,6 +200,7 @@ classDiagram
     LeafNode <|-- ConditionNode
     ActionNode <|-- StatefulActionNode
     ActionNode <|-- SimpleActionNode
+    ActionNode <|-- ThreadedActionNode
     ConditionNode <|-- SimpleConditionNode
 
     ControlNode <|-- SequenceNode
@@ -243,13 +245,15 @@ The actual "work" and "conditions" are built by inheriting the bases below.
 | `StatefulActionNode` | **the standard way to write a multi-tick async action** | `onStart()`, `onRunning()`, `onHalted()` |
 | `SimpleActionNode` | an action made on the fly from a lambda/function | a `std::function<Status(TreeNode&)>` at construction |
 | `SimpleConditionNode` | a condition made on the fly from a lambda/function | same |
+| `ThreadedActionNode` | **opt-in**: wraps a genuinely blocking call on a worker thread | `work()` (+ optional `onStart()`/`onComplete()`) |
 
 ### Async action: `StatefulActionNode`
 
 The standard pattern to express long-running work (like "send a request to a
 server and wait for the response") by **making a little progress each tick**,
 without coroutines or a separate thread. (The async-action convention from the
-BT literature.)
+BT literature.) For a blocking call that cannot be chunked this way, see
+`ThreadedActionNode` below.
 
 Lifecycle:
 
@@ -269,6 +273,44 @@ class ApproachObject : public actree::StatefulActionNode {
   void   onHalted() override  { cancelGoal(); }   // cancel if stopped mid-way
 };
 ```
+
+### Blocking action: `ThreadedActionNode`
+
+`StatefulActionNode` covers work you can advance a little each tick. Some work,
+though, is a **blocking call that cannot be chunked** (a blocking syscall, a slow
+synchronous library call); ticking it directly would stall the whole tree.
+`ThreadedActionNode` is an **opt-in** node that runs such work on a worker thread
+while the tree keeps ticking.
+
+- `onStart()` runs on the **tick thread** before the worker starts - read input
+  ports here and stash them.
+- `work()` runs on the **worker thread** - do the blocking work. It must **not**
+  touch the blackboard, and should poll `isHaltRequested()` and return promptly
+  when it is set.
+- `onComplete(Status)` runs on the **tick thread** after the worker finishes -
+  write output ports here.
+
+```cpp
+class BlockingCall : public actree::ThreadedActionNode {
+ public:
+  using ThreadedActionNode::ThreadedActionNode;
+ protected:
+  void   onStart() override          { request_ = getInput<std::string>("req").value_or(""); }
+  Status work() override             { ok_ = doBlockingCall(request_); return ok_ ? Status::Success : Status::Failure; }
+  void   onComplete(Status) override { setOutput("done", ok_); }
+ private:
+  std::string request_;
+  bool ok_ = false;
+};
+```
+
+Use it sparingly, only when the work cannot be chunked into ticks (prefer
+`StatefulActionNode` otherwise). Caveats: the worker sees only the snapshot taken
+in `onStart()` (no mid-flight blackboard reactivity); `halt()` signals
+cancellation and then **joins** the worker, so if the blocking call cannot be
+cancelled, `halt()` waits for it to return; a subtree using threaded actions is
+no longer deterministic in timing. Pass large data through a user-owned side
+channel, not the blackboard.
 
 ---
 
@@ -428,7 +470,7 @@ Also: `registerBuilder(id, builder)`, `isRegistered(id)`.
 
 The creation APIs return `Result<T>` instead of throwing. Malformed JSON, an
 unknown `type`, a wrong child count, etc. are delivered as an error Result (see
-docs/coding-guidelines.md).
+docs/cpp-coding-guidelines.md).
 
 ```cpp
 Result<Tree> built = factory.createTreeFromJson(jsonText);

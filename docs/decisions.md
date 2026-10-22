@@ -10,9 +10,23 @@ is reversed or changed, update this log.
   are the differentiators.
 - **Implementation language is C++17**, and the core has no external
   dependencies (2026-10).
-- **Unify the async action model** (2026-10). No coroutine/thread variants; a
-  tick-based state machine where long-running work returns RUNNING. Reason: to
-  resolve the "unclear structure" complaint.
+- **Unify the async action model** (2026-10). No coroutine variants; the engine
+  core is single-threaded and long-running work is tick-based (returns RUNNING).
+  Reason: to resolve the "unclear structure" complaint. (Refined 2026-10-22: an
+  opt-in thread-backed node is added for blocking work - see below.)
+- **Add an opt-in thread-backed action node (`ThreadedActionNode`) for blocking
+  work** (2026-10-22). The tick-based model (`StatefulActionNode`) stays the
+  default and the core stays single-threaded; `ThreadedActionNode` is an opt-in
+  exception for work that is genuinely blocking and cannot be chunked into ticks
+  (a blocking syscall, a slow synchronous call). Contract: the worker thread does
+  not touch the blackboard (inputs snapshotted on the tick thread, result written
+  on the tick thread, so the blackboard stays single-threaded and needs no lock);
+  large data goes through a user-owned side channel; `halt()` is cooperative
+  (signal cancellation then join); exceptions are caught at the worker boundary
+  and surface as `Status::Failure`. Reason: pure tick-based cannot wrap an
+  uninterruptible blocking call without stalling the tree. Trade-off: a subtree
+  using threaded nodes loses timing determinism and steps outside the strict
+  MISRA concurrency posture, so it is opt-in and used sparingly.
 - **Tree definition format is JSON** (2026-10). Reason: natural fit for web
   transport and editing (fitness for purpose over handwriting brevity).
 - **Prefer return-based error handling (`Result<T>`) over exceptions** (2026-10).
@@ -49,6 +63,26 @@ is reversed or changed, update this log.
   cost of switching to `-fno-exceptions` later (if a certification requirement
   is confirmed) is small. Until then, do not escalate. (As a partial rule,
   destructors/move/callbacks are noexcept; see the coding guidelines.)
+- **Baseline coding standard stays C++ Core Guidelines; MISRA C++:2023 was
+  considered and not adopted** (2026-10-22). On paper MISRA C++:2023 is a strong
+  fit (it targets C++17, consolidates AUTOSAR C++14, and suits safety-relevant
+  robotics), but it is a paid standard whose real enforcement needs commercial
+  analyzers, whereas the C++ Core Guidelines are free and well supported by the
+  tooling we already use (clang-tidy `cppcoreguidelines-*`). Reason: keep rule
+  enforcement practical with free tooling. Even so, the high-risk constructs
+  MISRA restricts (`std::any`, `std::function`, exceptions, recursion, dynamic
+  allocation) follow stricter MISRA C++:2023-informed project rules in the
+  coding guidelines, enforced by review. Revisit full conformance if a
+  certification/robotics requirement makes it necessary; that would also require
+  a deviation process and refactoring those same constructs.
+
+- **Code style follows the Google C++ Style Guide; rules/design follow the C++
+  Core Guidelines** (2026-10-22). Google is adopted for style only (formatting,
+  naming, layout; enforced by clang-format with the Google base). Google's
+  non-style rules are not adopted - most notably its exception ban; exception
+  policy stays with the Core Guidelines and the coding guidelines. Reason:
+  Google style has strong free tooling (clang-format), while design/safety rules
+  stay with the Core Guidelines.
 
 A more compact JSON schema (string leaf shorthand, inline ports) is a pending,
 unsettled item. See the tree definition format spec for details.

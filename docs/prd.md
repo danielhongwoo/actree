@@ -28,8 +28,9 @@ tools to author, run, and observe trees.
   Applying does not restart the process but **restarts the BT** (running
   runtime state is not preserved). Live editing of values/parameters without a
   restart is a goal. (See the decision log.)
-- **Simplicity**: a single async model with no coroutine/thread variants, and a
-  dependency-free core.
+- **Simplicity**: a tick-based async model (no coroutines) with an optional
+  thread-backed node for blocking calls, and a dependency-free core. The core
+  tick loop is single-threaded.
 
 ## Non-goals (for now)
 

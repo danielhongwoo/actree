@@ -124,6 +124,47 @@ entangled with C++ runtime state.
 
 ---
 
+## 4. Blackboard representation: RTTI-free static typing (idea)
+
+The blackboard currently stores values in `std::any`, which depends on
+`type_info` (RTTI) and hidden dynamic allocation - both restricted by the MISRA
+C++:2023-informed rules (see the coding guidelines). Since the set of port value
+types is known at compile time, the blackboard can be statically typed, avoiding
+RTTI and keeping allocation out of the hot path.
+
+**Two candidate designs** (both compile-time typed, RTTI-free, no hot-path
+allocation; each value is stored at its natural size):
+
+- **Bounded `std::variant`**: store each value as a `std::variant` over a fixed
+  set of allowed types; `Get<T>`/`Set<T>` use `std::get_if<T>`. Simple, and
+  lifetimes are handled by the variant. Cost: every slot is sized to the largest
+  alternative (memory waste when the types differ widely), and the type set is
+  fixed at compile time.
+- **Per-type maps (typed columns)**: one `unordered_map<key, T>` per type (held
+  in a tuple), with `Get<T>`/`Set<T>` dispatching to the right map at compile
+  time. No per-slot size waste; lifetimes are handled by the containers; no
+  `reinterpret_cast`. A key's type is implied by which map holds it (a wrong-type
+  access simply misses).
+
+**Rejected**: a raw arena with an offset/type-id descriptor table. It packs
+tightly, but the gain is small against the cost (`reinterpret_cast`, alignment,
+object-lifetime management for non-trivial types, strict-aliasing handling), and
+those are themselves MISRA-sensitive.
+
+**Cross-cutting (independent of the storage choice)**: resolve a port's `{key}`
+to a concrete slot/handle once at tree build, and do direct typed access at tick
+time (no string lookup on the hot path).
+
+**Open questions**:
+- Fixed built-in type set vs a templated `Blackboard<Types...>` (the latter is
+  more flexible but templatizes `TreeNode`/`Tree`, a large core-API ripple).
+- Plugin-introduced value types unknown at compile time (a closed type set
+  cannot hold them).
+- Relation to the node manifest (item 2): declared port types would drive either
+  design.
+
+---
+
 ## Promotion rule
 
 When an item (a) has a decided direction and (b) a clear implementation scope,
