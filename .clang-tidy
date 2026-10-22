@@ -1,8 +1,10 @@
 ---
-# Baseline: C++ Core Guidelines. See docs/coding-guidelines.md.
+# Rules: C++ Core Guidelines. Style: Google C++ Style Guide.
+# See docs/cpp-coding-guidelines.md.
 Checks: >
   -*,
   cppcoreguidelines-*,
+  google-*,
   modernize-*,
   performance-*,
   readability-*,

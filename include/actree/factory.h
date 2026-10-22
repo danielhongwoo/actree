@@ -12,53 +12,50 @@
 #include "actree/tree.h"
 #include "actree/tree_node.h"
 
-namespace actree
-{
+namespace actree {
 /// A parsed, format-independent description of a node (and its subtree).
-struct NodeDef
-{
-  std::string type;              // registration ID
-  std::string name;              // optional instance name
-  PortsRemapping ports;          // literal values or "{key}" blackboard refs
+struct NodeDef {
+  std::string type;      // registration ID
+  std::string name;      // optional instance name
+  PortsRemapping ports;  // literal values or "{key}" blackboard refs
   std::vector<NodeDef> children;
 };
 
 /// Creates node instances from registration IDs and builds trees from NodeDefs.
-class ActionTreeFactory
-{
-public:
-  using Builder = std::function<std::unique_ptr<TreeNode>(const std::string& name,
-                                                          const NodeConfig& config)>;
+class ActionTreeFactory {
+ public:
+  using Builder = std::function<std::unique_ptr<TreeNode>(
+      const std::string& name, const NodeConfig& config)>;
 
-  ActionTreeFactory();   // registers the built-in nodes
+  ActionTreeFactory();  // registers the built-in nodes
 
   /// Registers a custom node type constructible from (name, NodeConfig).
   template <typename T>
-  void registerNodeType(const std::string& id)
-  {
+  void registerNodeType(const std::string& id) {
     registerBuilder(id, [](const std::string& name, const NodeConfig& config) {
       return std::make_unique<T>(name, config);
     });
   }
 
-  void registerSimpleAction(const std::string& id, SimpleActionNode::Functor fn)
-  {
-    registerBuilder(id, [fn](const std::string& name, const NodeConfig& config) {
-      return std::make_unique<SimpleActionNode>(name, config, fn);
-    });
+  void registerSimpleAction(const std::string& id,
+                            SimpleActionNode::Functor fn) {
+    registerBuilder(
+        id, [fn](const std::string& name, const NodeConfig& config) {
+          return std::make_unique<SimpleActionNode>(name, config, fn);
+        });
   }
 
-  void registerSimpleCondition(const std::string& id, SimpleConditionNode::Functor fn)
-  {
-    registerBuilder(id, [fn](const std::string& name, const NodeConfig& config) {
-      return std::make_unique<SimpleConditionNode>(name, config, fn);
-    });
+  void registerSimpleCondition(const std::string& id,
+                               SimpleConditionNode::Functor fn) {
+    registerBuilder(
+        id, [fn](const std::string& name, const NodeConfig& config) {
+          return std::make_unique<SimpleConditionNode>(name, config, fn);
+        });
   }
 
   void registerBuilder(const std::string& id, Builder builder);
 
-  bool isRegistered(const std::string& id) const
-  {
+  bool isRegistered(const std::string& id) const {
     return builders_.count(id) != 0;
   }
 
@@ -76,11 +73,11 @@ public:
   /// Returns an error Result on malformed JSON.
   static Result<NodeDef> parseDefinitionFromJson(const std::string& json_text);
 
-private:
+ private:
   TreeNode* buildRecursive(const NodeDef& def, Tree& tree,
                            const Blackboard::Ptr& blackboard);
 
   std::unordered_map<std::string, Builder> builders_;
 };
 
-}   // namespace actree
+}  // namespace actree

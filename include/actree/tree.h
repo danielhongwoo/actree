@@ -8,12 +8,10 @@
 #include "actree/blackboard.h"
 #include "actree/tree_node.h"
 
-namespace actree
-{
+namespace actree {
 /// Owns all nodes of an instantiated behavior tree and drives ticking.
-class Tree
-{
-public:
+class Tree {
+ public:
   Tree() = default;
   Tree(Tree&&) = default;
   Tree& operator=(Tree&&) = default;
@@ -21,10 +19,8 @@ public:
   Tree& operator=(const Tree&) = delete;
 
   /// Ticks the root once and returns the resulting status.
-  Status tickOnce()
-  {
-    if (!root_)
-    {
+  Status tickOnce() {
+    if (!root_) {
       throw LogicError("Tree has no root");
     }
     return root_->executeTick();
@@ -32,21 +28,18 @@ public:
 
   /// Ticks repeatedly until the root stops returning Running, sleeping between
   /// ticks. Returns the final status.
-  Status tickWhileRunning(std::chrono::milliseconds sleep = std::chrono::milliseconds(1))
-  {
+  Status tickWhileRunning(
+      std::chrono::milliseconds sleep = std::chrono::milliseconds(1)) {
     Status status = tickOnce();
-    while (status == Status::Running)
-    {
+    while (status == Status::Running) {
       std::this_thread::sleep_for(sleep);
       status = tickOnce();
     }
     return status;
   }
 
-  void halt()
-  {
-    if (root_)
-    {
+  void halt() {
+    if (root_) {
       root_->halt();
     }
   }
@@ -56,8 +49,7 @@ public:
   const std::vector<std::unique_ptr<TreeNode>>& nodes() const { return nodes_; }
 
   // Used by the factory while building.
-  TreeNode* own(std::unique_ptr<TreeNode> node)
-  {
+  TreeNode* own(std::unique_ptr<TreeNode> node) {
     TreeNode* raw = node.get();
     nodes_.push_back(std::move(node));
     return raw;
@@ -65,10 +57,10 @@ public:
   void setRoot(TreeNode* root) { root_ = root; }
   void setBlackboard(Blackboard::Ptr bb) { blackboard_ = std::move(bb); }
 
-private:
+ private:
   std::vector<std::unique_ptr<TreeNode>> nodes_;
   TreeNode* root_ = nullptr;
   Blackboard::Ptr blackboard_;
 };
 
-}   // namespace actree
+}  // namespace actree

@@ -6,21 +6,11 @@
 
 #include "actree/result.h"
 
-namespace actree
-{
+namespace actree {
 /// Minimal JSON value, sufficient for behavior-tree definitions.
 /// No external dependency: parsed by parseJson() in json.cpp.
-struct JsonValue
-{
-  enum class Type
-  {
-    Null,
-    Bool,
-    Number,
-    String,
-    Array,
-    Object
-  };
+struct JsonValue {
+  enum class Type { Null, Bool, Number, String, Array, Object };
 
   Type type = Type::Null;
   bool boolean = false;
@@ -34,10 +24,8 @@ struct JsonValue
   bool isString() const { return type == Type::String; }
 
   /// Returns a pointer to the member, or nullptr if absent / not an object.
-  const JsonValue* find(const std::string& key) const
-  {
-    if (type != Type::Object)
-    {
+  const JsonValue* find(const std::string& key) const {
+    if (type != Type::Object) {
       return nullptr;
     }
     auto it = object.find(key);
@@ -48,4 +36,4 @@ struct JsonValue
 /// Parses JSON text. Returns an error Result on malformed input.
 Result<JsonValue> parseJson(const std::string& text);
 
-}   // namespace actree
+}  // namespace actree

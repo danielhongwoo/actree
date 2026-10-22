@@ -8,14 +8,12 @@
 using namespace actree;
 
 // A simple action that prints its "message" port and succeeds.
-class SaySomething : public ActionNode
-{
-public:
+class SaySomething : public ActionNode {
+ public:
   using ActionNode::ActionNode;
 
-protected:
-  Status tick() override
-  {
+ protected:
+  Status tick() override {
     auto msg = getInput<std::string>("message");
     std::cout << "[SaySomething] " << (msg ? *msg : std::string("<no message>"))
               << "\n";
@@ -24,22 +22,18 @@ protected:
 };
 
 // An async action: Running for two ticks, then Success.
-class ApproachObject : public StatefulActionNode
-{
-public:
+class ApproachObject : public StatefulActionNode {
+ public:
   using StatefulActionNode::StatefulActionNode;
 
-  Status onStart() override
-  {
+  Status onStart() override {
     ticks_ = 0;
     std::cout << "[ApproachObject] start\n";
     return Status::Running;
   }
 
-  Status onRunning() override
-  {
-    if (++ticks_ >= 2)
-    {
+  Status onRunning() override {
+    if (++ticks_ >= 2) {
       std::cout << "[ApproachObject] arrived\n";
       return Status::Success;
     }
@@ -49,15 +43,13 @@ public:
 
   void onHalted() override { std::cout << "[ApproachObject] halted\n"; }
 
-private:
+ private:
   int ticks_ = 0;
 };
 
-static std::string readFile(const std::string& path)
-{
+static std::string readFile(const std::string& path) {
   std::ifstream file(path);
-  if (!file)
-  {
+  if (!file) {
     throw std::runtime_error("cannot open file: " + path);
   }
   std::stringstream ss;
@@ -65,8 +57,7 @@ static std::string readFile(const std::string& path)
   return ss.str();
 }
 
-int main(int argc, char** argv)
-{
+int main(int argc, char** argv) {
   const std::string path = (argc > 1) ? argv[1] : "trees/sample.json";
 
   ActionTreeFactory factory;
@@ -86,19 +77,15 @@ int main(int argc, char** argv)
   });
 
   std::string json;
-  try
-  {
+  try {
     json = readFile(path);
-  }
-  catch (const std::exception& e)
-  {
+  } catch (const std::exception& e) {
     std::cerr << "error: " << e.what() << "\n";
     return 2;
   }
 
   Result<Tree> built = factory.createTreeFromJson(json);
-  if (!built)
-  {
+  if (!built) {
     std::cerr << "error: " << built.error() << "\n";
     return 2;
   }
