@@ -10,7 +10,8 @@ It is used by: the doc-check skill, the PostToolUse hook, manual runs, and CI.
 
 Usage:
   python3 scripts/check_docs_ascii.py [FILE ...]
-If no FILE is given, scans README.md, CLAUDE.md and docs/**/*.md.
+If no FILE is given, scans README.md, CLAUDE.md, docs/**/*.md, and
+docs-for-agent/**/*.md.
 Exits 1 and prints violations if any file has non-ASCII characters; 0 otherwise.
 """
 import sys
@@ -37,6 +38,7 @@ def scan(path):
 def default_targets():
     files = [p for p in ("README.md", "CLAUDE.md") if os.path.exists(p)]
     files += sorted(glob.glob("docs/**/*.md", recursive=True))
+    files += sorted(glob.glob("docs-for-agent/**/*.md", recursive=True))
     return files
 
 

@@ -27,6 +27,26 @@ decisions.
 - Contract documents (tree-format, protocol) are the interfaces that connect
   components, so agree especially carefully when changing them.
 
+### Multi-agent spec authoring
+
+Specs are authored with a writer/reviewer loop to raise completeness. Spec
+quality comes first - this runs before the implementation.
+
+1. The author (the main agent) drafts or edits the spec under `docs/spec/`,
+   following the common template.
+2. Review: spawn the `spec-reviewer` subagent against the shared checklist
+   `docs-for-agent/spec-review-checklist.md` - for a thorough pass, once per
+   lens in parallel. Reviewers are read-only and report blocker/minor findings.
+3. **Blocking gate**: the author must resolve or explicitly justify every
+   `blocker` finding before the spec is done. Re-review after non-trivial
+   changes.
+4. **User checkpoints**: the user approves the spec before implementation, and
+   the final diff before commit. The write/review loop runs autonomously
+   between those two checkpoints.
+
+The same loop applies to code later (a code writer plus reviewers); the review
+gate and checkpoints are identical.
+
 ## Documentation rules
 
 - **Language/characters**: all docs are written in English and use **ASCII
