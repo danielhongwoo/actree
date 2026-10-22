@@ -44,8 +44,12 @@ quality comes first - this runs before the implementation.
    the final diff before commit. The write/review loop runs autonomously
    between those two checkpoints.
 
-The same loop applies to code later (a code writer plus reviewers); the review
-gate and checkpoints are identical.
+The same loop applies to code: after implementing against an approved spec,
+spawn the `code-reviewer` subagent against `docs-for-agent/code-review-checklist.md`
+(once per lens group in parallel for a thorough pass; read-only). The review gate
+is the same blocking gate, and the user approves the final diff before commit.
+The orchestrator runs the build and tests and provides the results to the
+reviewers, who judge the code statically.
 
 ## Documentation rules
 
