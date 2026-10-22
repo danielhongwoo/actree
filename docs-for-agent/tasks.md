@@ -12,7 +12,12 @@ what is queued next.
 
 ## Now (in progress)
 
-- (nothing active)
+- **Subtree + Scope implementation**: the spec is reviewed and approved
+  (core.md Scope + Subtrees; tree-format.md Subtrees). Implement: `Blackboard`
+  parent/scope + remap table; `getInput`/`setOutput` chain resolution; factory
+  named-tree (`trees`) parsing + a `SubTree` node + static expansion with
+  unknown-name / cycle / depth build errors; the `SubTree` node class; tests.
+  The final diff goes to the user before commit (code writer/reviewer loop).
 
 ## Workflow
 
@@ -23,12 +28,6 @@ what is queued next.
 
 ## Next (queued, ready to start)
 
-- **Subtree + Scope (spec first)**: the first feature to run through the spec
-  loop. Scope is partly specified in [`spec/core.md`](../docs/spec/core.md)
-  "Scope" and the subtree representation belongs in
-  [`tree-format.md`](../docs/spec/tree-format.md); harden both via review, then
-  implement the scope-chained blackboard (the code has no parent/scope yet).
-  Keystone for port remapping, the node manifest, and the analyzer.
 - **Quick builtin nodes**: `SetBlackboard`, `IfThenElse`, `Switch` - small and
   self-contained (one node + tests each). Good incremental wins.
 - **clang-tidy google-* fix**: `NOLINT(google-explicit-constructor)` on the
