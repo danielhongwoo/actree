@@ -11,10 +11,12 @@ of data flow.
 ## Scope and non-goals
 
 - **Scope**: status, the node model and lifecycle, the return rules of built-in
-  nodes, blackboard/port, factory, tree execution.
-- **Non-goals**: subtrees, scripting/pre-post-conditions, the SKIPPED status,
+  nodes, blackboard/port and blackboard scope, subtrees, factory, tree
+  execution.
+- **Non-goals**: scripting/pre-post-conditions, the SKIPPED status,
   logging/visualization, additional nodes (IfThenElse, etc.). The node manifest
-  is covered in [tree-format.md](tree-format.md).
+  and the concrete subtree representation (JSON) are covered in
+  [tree-format.md](tree-format.md).
 
 ## status
 
@@ -149,23 +151,88 @@ Decorator nodes:
 
 A blackboard is not a single global but a per-**scope** unit. Like a function's
 local variables, a subtree has its own scope and exchanges data with the outside
-only through the ports it declares.
+only through the keys it explicitly remaps at its boundary.
 
-- A tree starts with a single **root scope**. A subtree creates a **child
-  scope**.
-- A node's port `{key}` is looked up in **the scope the node belongs to**.
-- **Isolation by default**: a key created in a subtree is by default a
-  **private key** that exists only in that scope. To share it with the outside,
-  it must be **explicitly remapped** at the scope boundary (the subtree entry
-  point). Like function parameters, only remapped keys are connected to the
-  parent scope's keys.
-- Scopes form a **chain** (child -> parent -> ... -> root). A remapping binds a
-  child-scope key to a parent-scope key.
-- A tree without subtrees has only the root scope, and all nodes share it
-  (behaving identically to a single blackboard). In other words, scope is a
-  backward-compatible superset of the previous behavior.
-- The **declaration syntax** for boundary remapping (child port <-> parent key)
-  and the subtree representation are defined in [tree-format.md](tree-format.md).
+- A tree has a single **root scope**. Each subtree instance introduces one
+  **child scope**, so scopes form a **chain**: child -> parent -> ... -> root.
+  The scope a node belongs to is fixed at tree build and does not change while
+  the tree runs.
+- **Resolution.** A node's port reference `{key}` MUST be resolved against the
+  scope the node belongs to:
+  - if `key` is a **bound key** (remapped at this scope's boundary to a key in
+    the parent scope), the access is redirected to the bound key in the parent
+    scope, recursively up the chain;
+  - otherwise `key` is a **private key** local to this scope.
+
+  Resolution walks the chain to a single target scope and key. If that target
+  holds no value, a read returns an empty `std::optional` exactly like a missing
+  private key: a bound-but-unset key is "absent", not an error.
+- **Binding is bidirectional.** A boundary remapping binds a child-scope key to
+  one parent-scope key for both reads (`getInput`) and writes (`setOutput`):
+  reading a bound key reads the parent's value, writing a bound key writes the
+  parent's value. A boundary entry may instead bind a child key to a **literal**
+  rather than a parent key: it is read-only input, resolved like a port literal
+  (the stored string is converted per the reading node's `T` via
+  `convertFromString`, so it never participates in the exact-type blackboard
+  match), and a `setOutput` to it does not propagate outward and returns `false`.
+- **Synchronization across scopes.** Resolving a `{key}` across the chain locks
+  each scope's blackboard independently, one hop at a time; there is no
+  cross-scope atomicity (a multi-hop read or write is not one atomic operation).
+  This preserves the per-blackboard guarantee without introducing a global lock.
+- **Isolation by default.** A key that is not listed at the boundary is private:
+  it exists only in that scope and is invisible to the parent and to sibling
+  subtrees. Only remapped keys cross the boundary, like function parameters.
+- A tree without subtrees has only the root scope, and all nodes share it,
+  behaving identically to a single flat blackboard. Scope is therefore a
+  backward-compatible superset of the previous (single-blackboard) behavior.
+- The **declaration syntax** for boundary remapping (child key <-> parent key or
+  literal) and the subtree representation are a contract defined in
+  [tree-format.md](tree-format.md).
+
+## Subtrees
+
+A **subtree** lets a named tree be reused inside another tree. A `SubTree` node
+references a tree by name; at tree build it is expanded so the referenced tree's
+root becomes the subtree's body, and a fresh **child scope** (see Scope) is
+created for that body.
+
+Normative behavior:
+
+- **Category and structure.** A `SubTree` is a **Decorator**-category node: its
+  single child is the referenced tree's root, supplied by expansion rather than
+  by a `children` array (a `SubTree` MUST NOT declare `children`). The
+  category/child-count invariant is checked against the expanded body (exactly
+  one child), and the referenced tree's own nodes are validated at build like
+  any other nodes - so an unknown, empty, or otherwise ill-formed referenced
+  tree makes creation fail with an error `Result`.
+- **Passthrough semantics.** A `SubTree` holds no status of its own beyond
+  mirroring its body: ticking it ticks the body and returns the body's status
+  unchanged, adding no latch. Re-ticking a `SubTree` whose body returned a
+  terminal status does whatever the body does (the body governs its own
+  re-entry). `halt()` is defined for all body states, consistent with the
+  general halt contract: it halts the body and resets to `Idle` when the body is
+  `Running`, and is a no-op when the body is already `Idle` or terminal.
+- **Scope creation.** Each `SubTree` instance creates one child scope whose
+  parent is the scope the `SubTree` node belongs to. Two instances of the same
+  named tree get two independent scopes. Keys are resolved per the Scope rules;
+  only keys remapped at the `SubTree` boundary cross into the parent scope.
+- **Static expansion and recursion.** Expansion happens at tree build, not at
+  tick time. A subtree reference that cannot be resolved (unknown tree name), or
+  that forms a cycle (a tree reaching itself directly or transitively), MUST make
+  tree creation fail with an error `Result`. The engine never expands or recurses
+  into subtrees at tick time; the built tree is a finite node graph.
+- **Depth bound.** The tree has a bounded maximum depth. Because expansion
+  inlines each referenced tree, the depth limit MUST be enforced against the
+  **fully expanded** node graph (the depth tick-time traversal actually
+  descends), not the source nesting; exceeding it is a build-time error `Result`
+  of the same class as the cycle/unknown-name errors.
+- **Lifetime.** A `SubTree`'s body and child scope are created when the tree is
+  built and live for the tree's lifetime; nothing about a subtree is created or
+  expanded on the tick path.
+
+The concrete JSON representation (how trees are named, how a `SubTree` node and
+its boundary remapping are written) is a contract defined in
+[tree-format.md](tree-format.md).
 
 ## factory and tree
 
@@ -188,9 +255,9 @@ only through the ports it declares.
   breakpoints)
 - Whether to introduce a node manifest (port declarations) -
   [tree-format.md](tree-format.md)
-- Scope boundary remapping syntax, whether to provide same-name auto-forwarding
-  (autoremap), explicit root/global scope access syntax (e.g. `{@key}`), and the
-  rule for output ports writing to the parent scope -
+- Scope convenience features deferred for now: same-name auto-forwarding
+  (autoremap) and explicit root/global scope access syntax (e.g. `{@key}`).
+  Isolation by default (explicit remapping only) is the adopted baseline; these
+  would be additive. Boundary remapping syntax is a contract -
   [tree-format.md](tree-format.md)
-- Whether to introduce subtrees, scripting/pre-post-conditions, the SKIPPED
-  status
+- Whether to introduce scripting/pre-post-conditions and the SKIPPED status

@@ -11,9 +11,9 @@ format lets the four components evolve independently.
 ## Scope and non-goals
 
 - **Scope**: the JSON tree representation, port/blackboard reference notation,
-  and (proposed) the node manifest.
-- **Non-goals**: XML input (none currently), subtree representation (undecided),
-  scripting.
+  the subtree representation (named trees, the `SubTree` node, boundary
+  remapping), and (proposed) the node manifest.
+- **Non-goals**: XML input (none currently), scripting.
 
 ## JSON schema
 
@@ -26,7 +26,9 @@ A node is a JSON object with the following fields.
 | `ports` | no | port name -> value (string/number/boolean, kept internally as a string) |
 | `children` | no | array of child nodes |
 
-- The top level is either `{"root": <node>}` or a `<node>` object itself.
+- The top level is either `{"root": <node>}` or a `<node>` object itself. For
+  reusable/named trees see "Subtrees" below, where `root` may instead name a
+  tree defined in a top-level `trees` object.
 - Child count follows the category rules (Control >= 1, Decorator = 1,
   Leaf = 0). A violation makes tree creation return an error Result.
 - A `{key}` port value is a blackboard reference (remapping). Everything else is
@@ -48,12 +50,85 @@ A node is a JSON object with the following fields.
 The parser is provided with no external dependencies. It supports
 object/array/string/number/boolean/null and the `\n \t \" \\ \uXXXX` escapes.
 
+## Subtrees
+
+A subtree is a tree reused inside another tree. The core semantics (child scope,
+isolation by default, bidirectional binding, static expansion, recursion as a
+build error) are normative in [core.md](core.md) "Subtrees" and "Scope"; this
+section fixes only the JSON representation.
+
+### Named trees
+
+To reuse trees, give them names in a top-level `trees` object and point `root`
+at one by name:
+
+```json
+{
+  "root": "Main",
+  "trees": {
+    "Main": {
+      "type": "Sequence",
+      "children": [
+        { "type": "FindBall" },
+        { "type": "SubTree", "id": "Grasp", "remap": { "target": "{ball}" } }
+      ]
+    },
+    "Grasp": {
+      "type": "Sequence",
+      "children": [
+        { "type": "Approach", "ports": { "to": "{target}" } },
+        { "type": "CloseGripper" }
+      ]
+    }
+  }
+}
+```
+
+- When `trees` is present, `root` MUST be a string naming an entry in `trees`.
+- The single-tree forms (`{"root": <node>}` and a bare `<node>`) remain valid and
+  describe one anonymous tree with only the root scope; they need no `trees`.
+- Tree names are unique within a document. A `SubTree` referencing an unknown
+  name - including any `SubTree` used in a single-tree form where no `trees`
+  object exists - or a cycle among `trees` (a tree reaching itself directly or
+  transitively), makes tree creation return an error Result (see core.md).
+
+### The `SubTree` node
+
+A `SubTree` node expands a named tree in place and creates a child scope for it.
+
+| Field | Required | Description |
+|---|---|---|
+| `type` | yes | the literal `"SubTree"` |
+| `id` | yes | the name of a tree in `trees` to expand |
+| `name` | no | instance name (defaults to `id`) |
+| `remap` | no | boundary remapping: subtree key -> value |
+| `children` | - | not allowed; a `SubTree` has no explicit children |
+
+### Boundary remapping (`remap`)
+
+`remap` maps a key as seen **inside** the subtree to what it binds to **outside**
+(in the parent scope):
+
+- `"inner": "{outer}"` binds the subtree's `inner` key to the parent-scope key
+  `outer`, bidirectionally (reads and writes of `inner` go to `outer`). This is
+  the same `{...}` reference notation used for ports.
+- `"inner": "literal"` feeds a read-only literal in as `inner`. It is resolved
+  like a port literal (the string is converted per the reading node's type), so
+  a `setOutput` to `inner` does not propagate outward and returns `false`.
+- A subtree key that is not listed in `remap` is private to the subtree scope
+  (isolation by default). An absent `remap` and an empty `remap: {}` are
+  equivalent: full isolation. A `remap` entry for a key never referenced inside
+  the subtree is accepted (a dead mapping is not an error).
+
+Inside the subtree, nodes refer to these keys with the normal `{inner}` port
+notation; resolution follows the Scope rules in core.md.
+
 ## Node manifest (proposed, not settled)
 
-A manifest in which each node type declares its own ports. A foundational
-feature that together enables static analysis, web editor autocomplete/
-validation, and automatic documentation generation (see BT.CPP
-`providedPorts()`).
+The node manifest is a declaration in which each node type declares its own
+ports. It is a foundational feature that together enables static analysis, web
+editor autocomplete/validation, and automatic documentation generation (see
+BT.CPP `providedPorts()`).
 
 - Port attributes (proposed): name, direction (input/output/inout), type,
   required flag, default value, description.
@@ -75,5 +150,7 @@ These are additive changes that do not break the current schema.
 
 - Whether to introduce the node manifest, and its format
 - Whether to adopt the simplified schema
-- Subtree representation (including port remapping)
+- Subtree convenience features (deferred, additive): same-name auto-forwarding
+  (autoremap) and an explicit root/global scope reference such as `{@key}`. The
+  isolation-by-default baseline itself is already decided (see core.md).
 - Whether to provide BT.CPP XML-compatible import

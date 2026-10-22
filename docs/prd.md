@@ -20,6 +20,9 @@ tools to author, run, and observe trees.
 - **FSM replacement**: use behavior trees to replace finite state machines,
   giving an **extensible and easily reusable task system**.
 - **Declarative definition**: define a BT in **JSON**.
+- **Reusable subtrees**: define a tree once and reference it from others, with
+  scoped data flow (isolation by default; only explicitly remapped keys cross
+  the boundary).
 - **Observability and debugging**: support **logging, profiling, record/replay,
   and debug (pause/resume, variable inspection)**.
 - **Web-based tooling**: provide visualization and editing in a **web browser**

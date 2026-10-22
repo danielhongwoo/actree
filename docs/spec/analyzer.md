@@ -20,7 +20,7 @@ problems early. Wired into CI and the web editor (inline warnings).
 - Port existence/type mismatch (error) - needs a manifest
 - Blackboard def-use: a key read but never written = uninitialized (error); a
   key written but never read = unused (warning) - needs a manifest
-- Subtree data-flow validation (error) - needs the subtree feature first
+- Subtree data-flow validation (error) - needs subtree support in place first
 - Infinite retry patterns (`-1`, etc.) (warning, heuristic)
 - Missing failure handling (FAILURE propagates to the root without a Fallback)
   (warning, heuristic)

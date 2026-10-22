@@ -35,7 +35,7 @@ flowchart LR
 ## Scope and non-goals
 
 - Each component doc defines its own scope and contract.
-- Non-goals (for now): XML input, subtrees, scripting/pre-post-conditions.
+- Non-goals (for now): XML input, scripting/pre-post-conditions.
 
 ## Common doc template
 

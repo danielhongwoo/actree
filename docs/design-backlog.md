@@ -62,7 +62,7 @@ generation** - a foundational feature that unlocks all three.
 - Blackboard def-use: a key that is read but never written = uninitialized
   (error); a key that is written but never read = unused (warning) - needs a
   manifest.
-- Subtree data-flow validation - needs the subtree feature first.
+- Subtree data-flow validation - needs subtree support in place first.
 - Infinite retry patterns (`-1`, etc.) warning; missing failure handling
   warning (heuristic).
 
