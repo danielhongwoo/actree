@@ -232,6 +232,43 @@ marker to avoid misleading a non-expert.
 
 ---
 
+## 6. Candidate features from the BT.CPP v3/v4 review (idea)
+
+Outcome of reviewing BT.CPP against actree's philosophy (see the decision log).
+The instrumentation hooks were adopted into the core spec; the items below are
+the ones that fit but still need their own design/implementation scope.
+
+**Candidate built-in nodes** (structural, no scripting, bounded - all fit):
+
+- `RunOnce` (decorator): tick the child to completion once, then on later ticks
+  return the latched result forever. BT.CPP's `then_skip` option relies on
+  `SKIPPED`, which actree does not have - so actree would keep only the
+  latch-the-result behavior.
+- `ParallelAll` (control): tick all children exactly once (never halting them
+  early), then return based on a failure threshold. A more predictable sibling
+  of `Parallel`.
+- `TryCatch` (control): run children `1..N-1` as a try-sequence; on any failure,
+  run child `N` as a cleanup/catch and return `Failure`. Useful for guaranteed
+  cleanup without scripting.
+- Already planned (features.md section 9), reaffirmed as good fits:
+  `IfThenElse`, `WhileDoElse`, `Switch`, `Delay`, `SetBlackboard`.
+
+**Optional wake-up signal** (execution efficiency): let a completing
+`ThreadedActionNode` prompt an immediate re-tick instead of waiting for the next
+poll, cutting result latency. Optional and off by default; dependency-free. Open:
+the API and how it interacts with the single-threaded tick loop (runner-level).
+
+**Entry-updated reactivity + blackboard stamping**: a monotonic per-entry update
+stamp on the blackboard, enabling "run only if this key changed" nodes (BT.CPP's
+`SkipUnlessUpdated` / `WasEntryUpdated`) and richer record/replay (what changed,
+when). Fit: reactivity without scripting, and it directly aids replay. Cost: a
+stamp field per blackboard entry; and the "skip when unchanged" variant wants a
+no-op outcome that actree currently lacks (ties to the `SKIPPED` non-goal) - so
+the node set must be chosen to return a defined `Success`/`Failure`/`Running`
+instead.
+
+---
+
 ## Promotion rule
 
 When an item (a) has a decided direction and (b) a clear implementation scope,

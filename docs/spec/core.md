@@ -234,6 +234,83 @@ The concrete JSON representation (how trees are named, how a `SubTree` node and
 its boundary remapping are written) is a contract defined in
 [tree-format.md](tree-format.md).
 
+## Observation and instrumentation
+
+To support the project's differentiators and validation goals - visualization,
+record/replay, interactive debugging, and fault injection - the core provides
+two optional, passive hooks. Baking these in from the start avoids a painful
+retrofit later: instrumentation that taps every tick is hard to add cleanly after
+the fact. Both are **opt-in and off by default**: with neither registered, a
+tree's results and status sequences MUST be identical to the behavior specified
+elsewhere in this document. They are expressed as observer interfaces (virtual
+dispatch), not type-erased callables, so enabling them adds no hidden allocation.
+
+A single status observer and a single pre-tick hook are **tree-scoped**: set
+before ticking begins and fixed for the run, reachable from every node's
+`executeTick`, and not re-bound while the tree is ticking. Both run on the tick
+thread inside the normal tick path, so they see the same consistent
+single-threaded view as blackboard access.
+
+### Status-change observation
+
+The core notifies the observer whenever a node's recorded status **changes** -
+when the newly recorded status differs from the node's previous status. An
+`executeTick` that records an unchanged status (for example a node that stays
+`Running`) does NOT notify. Transitions caused by `halt()` (a `Running -> Idle`
+reset) are status changes and ARE observed, so a consumer never sees a node stuck
+at `Running` after a reactive sibling halts it.
+
+Each notification carries the node's identity (`uid()`), the previous status, the
+new status, and the current tick index. The tick index is a tree-level monotonic
+counter advanced once per root tick (`tickOnce`); within one tick index a node
+may be observed zero or many times (reactive control nodes re-tick children). The
+previous status of a node's first-ever notification is `Idle`.
+
+Status observation is **read-only**: the observer receives status values and the
+`uid`, not a handle that can mutate node state, and it MUST NOT change status or
+tree structure.
+
+### Pre-tick override hook
+
+Before a node's `tick()` is called, the core consults the pre-tick hook once per
+`executeTick` of that node. The hook may either let the tick proceed normally, or
+supply a **forced result**, in which case `tick()` is not called for that
+`executeTick`. This is the foundation for fault injection (force a chosen node to
+`Failure`, to validate error handling), test substitution (replace a node's
+behavior with a stub outcome), and pause/breakpoint control for the debugger.
+
+Normative rules for a forced result:
+
+- It is recorded as the node's status through the same path as a real return:
+  the same latch of a terminal result, the same `halt()` semantics, and it fires
+  the status-change observer exactly as if `tick()` had returned it. Ordering
+  within one `executeTick`: the hook resolves, then the status is recorded, then
+  the observer is notified.
+- It MUST be a value the target node is permitted to return. Forcing `Running` on
+  a `ConditionNode` (which is always `Success`/`Failure`), or forcing `Idle` on
+  any node, is a contract violation (a `LogicError`), consistent with the
+  `tick()`-must-not-return-`Idle` rule.
+- When a result is forced, the node's `tick()` and its lifecycle entry points do
+  not run for that `executeTick`: no `onStart`/`onRunning` for a
+  `StatefulActionNode`, and no worker is launched for a `ThreadedActionNode`. The
+  hook does not cancel work a prior real tick already started, so a forced result
+  should be used only when the node is not mid-flight (otherwise `halt()` it
+  first).
+
+"Changing a node's outcome" is limited to this forced result; the hook never
+mutates tree structure. It does not introduce a `SKIPPED` status (see
+non-goals): "skip this node" is expressed as a forced `Success`/`Failure`.
+
+### Scope of the core's role
+
+The core provides only the status-change stream and the pre-tick hook point.
+Record/replay storage, transport, and the visualization protocol live in the
+runner/monitor, outside the core; record/replay builds on the status stream plus
+blackboard snapshots (the copy-returning blackboard accessor already supports
+snapshotting). The design direction above is settled; the exact observer/hook
+interface signatures and the stream's wire shape remain open (see Open
+questions).
+
 ## factory and tree
 
 - `ActionTreeFactory`: auto-registers the built-in nodes. `registerNodeType<T>(id)`,
@@ -248,11 +325,12 @@ its boundary remapping are written) is a contract defined in
 
 ## Open questions
 
-- The form of status-change callbacks/signals (a prerequisite for monitoring,
-  replay, debugger) - [protocol.md](protocol.md),
-  [../design-backlog.md](../design-backlog.md)
-- The form of the pre-tick override hook (a prerequisite for fault injection,
-  breakpoints)
+- The exact observer/hook interface signatures for the two taps in "Observation
+  and instrumentation", and the status stream's wire shape (the design direction
+  is settled; only these remain) - [protocol.md](protocol.md)
+- An optional event-driven **wake-up signal** so a completing `ThreadedActionNode`
+  can prompt an immediate re-tick instead of waiting for the next poll (reduces
+  result latency; optional, off by default) - [../design-backlog.md](../design-backlog.md)
 - Whether to introduce a node manifest (port declarations) -
   [tree-format.md](tree-format.md)
 - Scope convenience features deferred for now: same-name auto-forwarding
@@ -260,4 +338,6 @@ its boundary remapping are written) is a contract defined in
   Isolation by default (explicit remapping only) is the adopted baseline; these
   would be additive. Boundary remapping syntax is a contract -
   [tree-format.md](tree-format.md)
-- Whether to introduce scripting/pre-post-conditions and the SKIPPED status
+- Scripting / pre-post-conditions and the `SKIPPED` status are **non-goals**
+  (reaffirmed after reviewing BT.CPP v4); see the decision log. Listed here only
+  to record that they were considered and declined.

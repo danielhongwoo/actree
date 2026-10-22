@@ -43,6 +43,23 @@ changed, update this log.
   contract. Trade-off: the value type set is fixed at compile time (plugin types
   and a templated `Blackboard<Types...>` remain open - see design-backlog item
   4).
+- **BT.CPP v3/v4 feature review: bake in instrumentation hooks, queue selected
+  convenience nodes, keep scripting / `SKIPPED` / queue-ports as non-goals**.
+  Reviewed both versions against the simple-and-explicit, reliability posture,
+  weighing visualization / record-replay / debugging / validation. Adopted into
+  the core design: two optional, zero-cost-when-unused taps - a status-change
+  observer and a pre-tick override hook - as the shared foundation for the
+  monitor, record/replay, the debugger, and fault injection (see core.md
+  "Observation and instrumentation"). Queued as candidate built-in nodes
+  (design-backlog): `RunOnce`, `ParallelAll`, `TryCatch`, alongside the
+  already-planned `IfThenElse`/`WhileDoElse`/`Switch`/`Delay`/`SetBlackboard`.
+  Kept as non-goals: the scripting language with pre/post conditions and the
+  `SKIPPED` status (they work against the simple/explicit model), queue-based
+  ports (`Loop`/`ConsumeQueue`/`PopFromQueue` - would need a queue value type the
+  bounded-variant blackboard does not have), `ManualSelector` (interactive), and
+  XML. `CoroActionNode` stays rejected. Reason for the split: instrumentation is
+  cheap to design in now and expensive to retrofit, whereas the convenience nodes
+  are additive later; scripting/SKIPPED are the sharpest philosophy clash.
 - **Tree definition format is JSON**. Reason: natural fit for web
   transport and editing (fitness for purpose over handwriting brevity).
 - **Prefer return-based error handling (`Result<T>`) over exceptions**.
