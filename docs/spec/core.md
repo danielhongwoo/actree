@@ -15,7 +15,7 @@ of data flow.
   execution.
 - **Non-goals**: scripting/pre-post-conditions, the SKIPPED status,
   logging/visualization, and further convenience nodes not yet specified
-  (`WhileDoElse`, `Delay`, `ManualSelector`, etc.). The node manifest
+  (`Delay`, `ManualSelector`, etc.). The node manifest
   and the concrete subtree representation (JSON) are covered in
   [tree-format.md](tree-format.md).
 
@@ -128,6 +128,23 @@ Control nodes:
   status and resets - it halts the branch child and clears the latch, so the next
   tick re-evaluates child 0 from `Idle`. Not reactive. `halt()` halts whichever
   child is `Running` and clears the latch.
+- `WhileDoElse`: **2 or 3 children**, the **reactive** counterpart of
+  `IfThenElse`. Child 0 is the condition (any node), child 1 the `do` branch,
+  child 2 the optional `else` branch. The condition is **re-evaluated every
+  tick** - unlike `IfThenElse` it is not latched, so child 0 is ticked first on
+  every tick even while a branch is `Running`. While child 0 is `Running`,
+  return `Running`. Otherwise child 0 `Success` selects the `do` branch and
+  `Failure` selects the `else` branch, or selects no branch when there is no
+  `else`. A branch other than the selected one that was left `Running` by a
+  previous tick is halted this tick - so when the condition flips the previously
+  running branch stops, including a `Running` `do` branch in the 2-child form
+  when the condition flips to `Failure`. The selected branch (if any) is then
+  ticked and the node returns its status; a `Running` selected branch returns
+  `Running` (child 0 is still re-evaluated next tick). When the selected branch
+  returns a terminal status, or when `Failure` selects no branch, the node
+  resets all children to `Idle` (child 0 included, so the next tick re-ticks the
+  condition from `Idle`) and returns that status (`Failure` in the no-else
+  case). `halt()` halts whichever children are `Running` and resets to `Idle`.
 - `Switch`: **2 or more children** - `N` case branches (`N >= 1`) followed by
   exactly one default branch, so `children = N + 1` (a default-only `Switch` is
   not allowed). Port `variable` holds the value to match, read as a string; ports
@@ -175,9 +192,9 @@ Action nodes:
 
 Child-count rules. Beyond the generic category rule (Leaf 0, Decorator 1,
 Control >= 1), a built-in node type MAY declare a stricter child-count range
-(`IfThenElse` = 2 or 3; `Switch` >= 2). The build MUST validate the attached
-child count against that range as part of the same build-time structural check,
-returning an error `Result` on violation.
+(`IfThenElse` = 2 or 3; `WhileDoElse` = 2 or 3; `Switch` >= 2). The build MUST
+validate the attached child count against that range as part of the same
+build-time structural check, returning an error `Result` on violation.
 
 ## blackboard and port
 

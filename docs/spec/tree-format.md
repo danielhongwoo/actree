@@ -66,6 +66,18 @@ their JSON shape.
 ] }
 ```
 
+- `WhileDoElse`: same JSON shape as `IfThenElse` - a control node with 2 children
+  (condition, do) or 3 (condition, do, else), no special ports. It differs only
+  in behavior (reactive: the condition is re-evaluated every tick); see core.md.
+
+```json
+{ "type": "WhileDoElse", "children": [
+  { "type": "IsEnemyVisible" },
+  { "type": "Engage" },
+  { "type": "Patrol" }
+] }
+```
+
 - `Switch`: a control node with `N` case branches plus a final default branch
   (`children` length `N + 1`, so `N` is fixed by the child count). Port
   `variable` is the value to match; ports `case_1 .. case_N` give the case values

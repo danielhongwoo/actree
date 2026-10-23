@@ -536,9 +536,9 @@ This is the P1 (core engine) scope, so the following are **not supported** yet.
 - **Subtrees** and subtree port remapping
 - **Scripting and pre/post-conditions** (`_skipIf`, `_failureIf`, etc.) and the
   `SKIPPED` status
-- More built-in nodes still to come: `WhileDoElse`, `Delay`, `ManualSelector`,
-  etc. (`IfThenElse`, `Switch`, and `SetBlackboard` are specified in the core
-  spec but not yet implemented.)
+- More built-in nodes still to come: `Delay`, `ManualSelector`, etc.
+  (`IfThenElse`, `WhileDoElse`, `Switch`, and `SetBlackboard` are specified in
+  the core spec; `WhileDoElse` is spec-only, not yet implemented.)
 - **Logging/visualization** (P2: web browser monitor, WebSocket status
   streaming)
 - **Remote editing and hot-reload** (P3)

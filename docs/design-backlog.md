@@ -264,9 +264,9 @@ the ones that fit but still need their own design/implementation scope.
 - `TryCatch` (control): run children `1..N-1` as a try-sequence; on any failure,
   run child `N` as a cleanup/catch and return `Failure`. Useful for guaranteed
   cleanup without scripting.
-- Still-planned convenience nodes (not yet specified): `WhileDoElse`, `Delay`,
-  `ManualSelector`. (`IfThenElse`, `Switch`, and `SetBlackboard` have since been
-  promoted into the core spec.)
+- Still-planned convenience nodes (not yet specified): `Delay`,
+  `ManualSelector`. (`IfThenElse`, `WhileDoElse`, `Switch`, and `SetBlackboard`
+  have since been promoted into the core spec.)
 
 **Optional wake-up signal** (execution efficiency): let a completing
 `ThreadedActionNode` prompt an immediate re-tick instead of waiting for the next

@@ -13,7 +13,9 @@ and queued next.
 
 ## Now (in progress)
 
-- (nothing active)
+- **Built-in node: WhileDoElse** - the reactive cousin of IfThenElse. Spec
+  first (core.md return rules + tree-format.md), spec-review loop, then
+  implement + code-review loop.
 
 ## Done (recent milestones)
 
@@ -42,8 +44,8 @@ and queued next.
 
 ## Next (queued, ready to start)
 
-- **More builtin nodes**: `WhileDoElse`, `Delay`, `ManualSelector` - small and
-  self-contained (one node + tests each). Good incremental wins.
+- **More builtin nodes**: `Delay`, `ManualSelector` - small and self-contained
+  (one node + tests each). Good incremental wins.
 
 ## Later (needs design or a prerequisite)
 
