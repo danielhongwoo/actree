@@ -134,3 +134,234 @@ TEST(Parallel, FailureThreshold) {
   par->addChild(y);
   EXPECT_EQ(par->executeTick(), Status::Failure);  // one failure, threshold 1
 }
+
+TEST(IfThenElse, RunsThenOnConditionSuccess) {
+  Bag b;
+  auto* ite = b.add<IfThenElseNode>("ite", cfg());
+  auto* cond = b.add<Scripted>("cond", cfg());
+  auto* then_b = b.add<Scripted>("then", cfg());
+  auto* else_b = b.add<Scripted>("else", cfg());
+  cond->script = {Status::Success};
+  then_b->script = {Status::Success};
+  else_b->script = {Status::Failure};
+  ite->addChild(cond);
+  ite->addChild(then_b);
+  ite->addChild(else_b);
+  EXPECT_EQ(ite->executeTick(), Status::Success);
+  EXPECT_EQ(then_b->ticks, 1);
+  EXPECT_EQ(else_b->ticks, 0);  // else not taken
+}
+
+TEST(IfThenElse, RunsElseOnConditionFailure) {
+  Bag b;
+  auto* ite = b.add<IfThenElseNode>("ite", cfg());
+  auto* cond = b.add<Scripted>("cond", cfg());
+  auto* then_b = b.add<Scripted>("then", cfg());
+  auto* else_b = b.add<Scripted>("else", cfg());
+  cond->script = {Status::Failure};
+  then_b->script = {Status::Success};
+  else_b->script = {Status::Success};
+  ite->addChild(cond);
+  ite->addChild(then_b);
+  ite->addChild(else_b);
+  EXPECT_EQ(ite->executeTick(), Status::Success);  // from else
+  EXPECT_EQ(then_b->ticks, 0);
+  EXPECT_EQ(else_b->ticks, 1);
+}
+
+TEST(IfThenElse, NoElseFailsOnConditionFailure) {
+  Bag b;
+  auto* ite = b.add<IfThenElseNode>("ite", cfg());
+  auto* cond = b.add<Scripted>("cond", cfg());
+  auto* then_b = b.add<Scripted>("then", cfg());
+  cond->script = {Status::Failure};
+  then_b->script = {Status::Success};
+  ite->addChild(cond);
+  ite->addChild(then_b);
+  EXPECT_EQ(ite->executeTick(), Status::Failure);
+  EXPECT_EQ(then_b->ticks, 0);
+}
+
+TEST(IfThenElse, LatchesBranchAndDoesNotRetickCondition) {
+  Bag b;
+  auto* ite = b.add<IfThenElseNode>("ite", cfg());
+  auto* cond = b.add<Scripted>("cond", cfg());
+  auto* then_b = b.add<Scripted>("then", cfg());
+  auto* else_b = b.add<Scripted>("else", cfg());
+  cond->script = {Status::Success};
+  then_b->script = {Status::Running, Status::Success};
+  else_b->script = {Status::Failure};
+  ite->addChild(cond);
+  ite->addChild(then_b);
+  ite->addChild(else_b);
+  EXPECT_EQ(ite->executeTick(), Status::Running);  // cond once, then running
+  EXPECT_EQ(ite->executeTick(), Status::Success);  // then completes
+  EXPECT_EQ(cond->ticks, 1);  // condition not re-ticked while latched
+  // After completion the condition is re-evaluated on the next run.
+  EXPECT_EQ(ite->executeTick(), Status::Running);
+  EXPECT_EQ(cond->ticks, 2);
+}
+
+TEST(Switch, SelectsMatchingCaseAndDefault) {
+  auto bb = Blackboard::create();
+  Bag b;
+  NodeConfig c;
+  c.blackboard = bb;
+  c.ports = {{"variable", "{v}"}, {"case_1", "a"}, {"case_2", "b"}};
+  auto* sw = b.add<SwitchNode>("sw", c);
+  auto* ca = b.add<Scripted>("ca", cfg());
+  auto* cb = b.add<Scripted>("cb", cfg());
+  auto* def = b.add<Scripted>("def", cfg());
+  ca->script = {Status::Success};
+  cb->script = {Status::Success};
+  def->script = {Status::Success};
+  sw->addChild(ca);
+  sw->addChild(cb);
+  sw->addChild(def);
+
+  EXPECT_TRUE(bb->set<std::string>("v", "b"));
+  EXPECT_EQ(sw->executeTick(), Status::Success);
+  EXPECT_EQ(cb->ticks, 1);
+  EXPECT_EQ(ca->ticks, 0);
+  EXPECT_EQ(def->ticks, 0);
+
+  // No match -> default.
+  EXPECT_TRUE(bb->set<std::string>("v", "zzz"));
+  sw->executeTick();
+  EXPECT_EQ(def->ticks, 1);
+}
+
+TEST(IfThenElse, ConditionRunningDefersDecision) {
+  Bag b;
+  auto* ite = b.add<IfThenElseNode>("ite", cfg());
+  auto* cond = b.add<Scripted>("cond", cfg());
+  auto* then_b = b.add<Scripted>("then", cfg());
+  cond->script = {Status::Running, Status::Success};
+  then_b->script = {Status::Success};
+  ite->addChild(cond);
+  ite->addChild(then_b);
+  EXPECT_EQ(ite->executeTick(), Status::Running);  // condition still deciding
+  EXPECT_EQ(then_b->ticks, 0);
+  EXPECT_EQ(ite->executeTick(), Status::Success);  // condition success -> then
+  EXPECT_EQ(then_b->ticks, 1);
+}
+
+TEST(IfThenElse, HaltClearsLatch) {
+  Bag b;
+  auto* ite = b.add<IfThenElseNode>("ite", cfg());
+  auto* cond = b.add<Scripted>("cond", cfg());
+  auto* then_b = b.add<Scripted>("then", cfg());
+  cond->script = {Status::Success};
+  then_b->script = {Status::Running};
+  ite->addChild(cond);
+  ite->addChild(then_b);
+  EXPECT_EQ(ite->executeTick(), Status::Running);  // then latched + running
+  ite->halt();
+  EXPECT_EQ(then_b->halts, 1);
+  EXPECT_EQ(ite->status(), Status::Idle);
+  // After halt the condition is evaluated again from the start.
+  EXPECT_EQ(ite->executeTick(), Status::Running);
+  EXPECT_EQ(cond->ticks, 2);
+}
+
+TEST(IfThenElse, ResetsStatefulConditionToIdle) {
+  // Child 0 is a StatefulActionNode (RunOnce: onStart -> Running, onRunning ->
+  // Success). After a full run the condition must be reset so the next run
+  // re-enters onStart rather than returning a stale terminal status.
+  Bag b;
+  auto* ite = b.add<IfThenElseNode>("ite", cfg());
+  auto* cond = b.add<RunOnce>("cond", cfg());
+  auto* then_b = b.add<Scripted>("then", cfg());
+  then_b->script = {Status::Success};
+  ite->addChild(cond);
+  ite->addChild(then_b);
+  EXPECT_EQ(ite->executeTick(), Status::Running);  // cond onStart -> Running
+  EXPECT_EQ(ite->executeTick(), Status::Success);  // cond Success -> then
+  EXPECT_EQ(cond->started, 1);
+  // Second run: the condition must start over from Idle.
+  EXPECT_EQ(ite->executeTick(), Status::Running);
+  EXPECT_EQ(cond->started, 2);  // onStart re-entered (not a stale Success)
+}
+
+TEST(IfThenElse, ElseBranchRunsAcrossTicks) {
+  Bag b;
+  auto* ite = b.add<IfThenElseNode>("ite", cfg());
+  auto* cond = b.add<Scripted>("cond", cfg());
+  auto* then_b = b.add<Scripted>("then", cfg());
+  auto* else_b = b.add<Scripted>("else", cfg());
+  cond->script = {Status::Failure};
+  then_b->script = {Status::Success};
+  else_b->script = {Status::Running, Status::Success};
+  ite->addChild(cond);
+  ite->addChild(then_b);
+  ite->addChild(else_b);
+  EXPECT_EQ(ite->executeTick(), Status::Running);  // else latched + running
+  EXPECT_EQ(ite->executeTick(), Status::Success);  // else completes
+  EXPECT_EQ(cond->ticks, 1);  // condition not re-ticked while else latched
+  EXPECT_EQ(then_b->ticks, 0);
+}
+
+TEST(Switch, ReselectsSameCaseAfterTerminalResult) {
+  auto bb = Blackboard::create();
+  Bag b;
+  NodeConfig c;
+  c.blackboard = bb;
+  c.ports = {{"variable", "{v}"}, {"case_1", "a"}};
+  auto* sw = b.add<SwitchNode>("sw", c);
+  auto* ca = b.add<Scripted>("ca", cfg());
+  auto* def = b.add<Scripted>("def", cfg());
+  ca->script = {Status::Success};
+  def->script = {Status::Success};
+  sw->addChild(ca);
+  sw->addChild(def);
+  EXPECT_TRUE(bb->set<std::string>("v", "a"));
+  EXPECT_EQ(sw->executeTick(), Status::Success);
+  EXPECT_EQ(sw->executeTick(), Status::Success);  // re-reads, re-selects case 1
+  EXPECT_EQ(ca->ticks, 2);                        // ticked again after terminal
+}
+
+TEST(Switch, HaltResetsRunningChild) {
+  auto bb = Blackboard::create();
+  Bag b;
+  NodeConfig c;
+  c.blackboard = bb;
+  c.ports = {{"variable", "{v}"}, {"case_1", "a"}};
+  auto* sw = b.add<SwitchNode>("sw", c);
+  auto* ca = b.add<Scripted>("ca", cfg());
+  auto* def = b.add<Scripted>("def", cfg());
+  ca->script = {Status::Running};
+  def->script = {Status::Success};
+  sw->addChild(ca);
+  sw->addChild(def);
+  EXPECT_TRUE(bb->set<std::string>("v", "a"));
+  EXPECT_EQ(sw->executeTick(), Status::Running);
+  sw->halt();
+  EXPECT_EQ(ca->halts, 1);
+  EXPECT_EQ(sw->status(), Status::Idle);
+}
+
+TEST(Switch, ReactiveHaltsRunningChildWhenVariableChanges) {
+  auto bb = Blackboard::create();
+  Bag b;
+  NodeConfig c;
+  c.blackboard = bb;
+  c.ports = {{"variable", "{v}"}, {"case_1", "a"}, {"case_2", "b"}};
+  auto* sw = b.add<SwitchNode>("sw", c);
+  auto* ca = b.add<Scripted>("ca", cfg());
+  auto* cb = b.add<Scripted>("cb", cfg());
+  auto* def = b.add<Scripted>("def", cfg());
+  ca->script = {Status::Running};
+  cb->script = {Status::Success};
+  def->script = {Status::Success};
+  sw->addChild(ca);
+  sw->addChild(cb);
+  sw->addChild(def);
+
+  EXPECT_TRUE(bb->set<std::string>("v", "a"));
+  EXPECT_EQ(sw->executeTick(), Status::Running);  // ca running
+  EXPECT_EQ(ca->halts, 0);
+  EXPECT_TRUE(bb->set<std::string>("v", "b"));  // selection changes
+  EXPECT_EQ(sw->executeTick(), Status::Success);
+  EXPECT_EQ(ca->halts, 1);  // previously-running ca was halted
+  EXPECT_EQ(cb->ticks, 1);
+}

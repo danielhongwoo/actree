@@ -114,6 +114,8 @@ ActionTreeFactory::ActionTreeFactory() {
   registerBuilder("ReactiveSequence", makeBuilder<ReactiveSequenceNode>());
   registerBuilder("ReactiveFallback", makeBuilder<ReactiveFallbackNode>());
   registerBuilder("Parallel", makeBuilder<ParallelNode>());
+  registerBuilder("IfThenElse", makeBuilder<IfThenElseNode>());
+  registerBuilder("Switch", makeBuilder<SwitchNode>());
 
   // Decorator nodes
   registerBuilder("Inverter", makeBuilder<InverterNode>());
@@ -124,6 +126,9 @@ ActionTreeFactory::ActionTreeFactory() {
   registerBuilder("Repeat", makeBuilder<RepeatNode>());
   registerBuilder("RetryUntilSuccessful", makeBuilder<RetryNode>());
   registerBuilder("Timeout", makeBuilder<TimeoutNode>());
+
+  // Action nodes
+  registerBuilder("SetBlackboard", makeBuilder<SetBlackboardNode>());
 }
 
 void ActionTreeFactory::registerBuilder(const std::string& id,
@@ -212,11 +217,13 @@ TreeNode* ActionTreeFactory::buildRecursive(const NodeDef& def, Tree& tree,
       break;
     }
     case NodeCategory::Control: {
-      if (def.children.empty()) {
-        throw LogicError("control node [" + def.type +
-                         "] must have at least 1 child");
-      }
       auto* ctrl = static_cast<ControlNode*>(raw);
+      size_t n = def.children.size();
+      if (n < ctrl->minChildren() || n > ctrl->maxChildren()) {
+        throw LogicError("control node [" + def.type + "] has " +
+                         std::to_string(n) +
+                         " children, outside its allowed range");
+      }
       for (const auto& child : def.children) {
         ctrl->addChild(buildRecursive(child, tree, blackboard, child_ctx));
       }

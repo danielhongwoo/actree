@@ -33,6 +33,41 @@ class ConditionNode : public LeafNode {
   bool canBeRunning() const override { return false; }
 };
 
+/// Writes port "value" into the blackboard entry named by port "output_key",
+/// then returns Success. "value" is a string literal, or a "{src}" reference
+/// whose stored BlackboardValue is copied unchanged. Returns Failure when the
+/// source "{src}" has no value or the write is rejected (read-only target).
+class SetBlackboardNode : public ActionNode {
+ public:
+  using ActionNode::ActionNode;
+
+ protected:
+  Status tick() override {
+    const Blackboard::Ptr& bb = config().blackboard;
+    const PortsRemapping& ports = config().ports;
+    auto key_it = ports.find("output_key");
+    auto val_it = ports.find("value");
+    if (!bb || key_it == ports.end() || val_it == ports.end()) {
+      return Status::Failure;  // misconfigured
+    }
+    const std::string& key = key_it->second;  // a literal key name
+    const std::string& value = val_it->second;
+
+    BlackboardValue to_store;
+    if (isBlackboardPointer(value)) {
+      auto src = bb->get(stripBlackboardPointer(value));
+      if (!src) {
+        return Status::Failure;  // nothing to copy
+      }
+      to_store = *src;  // preserve the stored alternative
+    } else {
+      to_store = value;  // literal stored as string
+    }
+    return bb->setValue(key, std::move(to_store)) ? Status::Success
+                                                  : Status::Failure;
+  }
+};
+
 /// The default model for long-running / asynchronous actions: no coroutines,
 /// no threads. Progress is expressed by returning Running and being ticked
 /// again. (For a blocking call that cannot be chunked, see ThreadedActionNode.)

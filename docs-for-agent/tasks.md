@@ -17,6 +17,9 @@ and queued next.
 
 ## Done (recent milestones)
 
+- **Built-in nodes: IfThenElse, Switch, SetBlackboard** - spec (reviewed) and
+  implementation; a ControlNode child-count range hook; 65 tests (`4ae9c64`
+  spec).
 - **yyjson JSON parser** - replaced the hand-rolled parser with vendored yyjson
   (MIT); dependency policy recorded in `external-libraries.md` (`d75a804`).
 - **Coverage tooling + standard** - `scripts/coverage.sh`, per-change

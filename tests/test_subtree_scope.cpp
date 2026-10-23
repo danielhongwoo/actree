@@ -271,3 +271,21 @@ TEST(Subtree, DepthCountsThroughExpansion) {
   registerScopeNodes(factory);
   EXPECT_FALSE(factory.createTreeFromDefinition(set).hasValue());
 }
+
+TEST(SetBlackboard, FailsWritingReadOnlyLiteralBoundKey) {
+  // Inside the subtree, "k" is bound at the boundary to the literal "5", which
+  // is read-only. A SetBlackboard writing "k" must be rejected -> Failure.
+  const std::string json = R"({
+    "root": "Main",
+    "trees": {
+      "Main": { "type": "SubTree", "id": "Sub", "remap": { "k": "5" } },
+      "Sub": { "type": "SetBlackboard",
+               "ports": { "output_key": "k", "value": "9" } }
+    }
+  })";
+  ActionTreeFactory factory;
+  registerScopeNodes(factory);
+  Result<Tree> built = factory.createTreeFromJson(json);
+  ASSERT_TRUE(built.hasValue()) << built.error();
+  EXPECT_EQ(built.value().tickOnce(), Status::Failure);
+}

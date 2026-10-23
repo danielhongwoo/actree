@@ -96,3 +96,74 @@ TEST(Factory, NameFieldAndInvalidPortType) {
   })");
   EXPECT_FALSE(bad.hasValue());
 }
+
+TEST(SetBlackboard, StoresLiteralAndCopiesReference) {
+  ActionTreeFactory factory;
+  factory.registerSimpleAction("expect", [](TreeNode& n) {
+    auto a = n.getInput<std::string>("a");
+    auto b = n.getInput<int>("b");
+    return (a && *a == "hi" && b && *b == 7) ? Status::Success
+                                             : Status::Failure;
+  });
+  // SetBlackboard writes the literal "hi" into "msg"; a second SetBlackboard
+  // copies the int entry "num" (set via a producer) into "copy".
+  factory.registerSimpleAction("make_num", [](TreeNode& n) {
+    n.setOutput<int>("out", 7);
+    return Status::Success;
+  });
+  auto built = factory.createTreeFromJson(R"({
+    "root": { "type": "Sequence", "children": [
+      { "type": "SetBlackboard", "ports": { "output_key": "msg", "value": "hi" } },
+      { "type": "make_num", "ports": { "out": "{num}" } },
+      { "type": "SetBlackboard",
+        "ports": { "output_key": "copy", "value": "{num}" } },
+      { "type": "expect", "ports": { "a": "{msg}", "b": "{copy}" } }
+    ] }
+  })");
+  ASSERT_TRUE(built.hasValue()) << built.error();
+  EXPECT_EQ(built.value().tickOnce(), Status::Success);
+}
+
+TEST(SetBlackboard, FailsWhenMisconfigured) {
+  // Missing the "value" port -> Failure (misconfigured).
+  ActionTreeFactory factory;
+  auto built = factory.createTreeFromJson(R"({
+    "root": { "type": "SetBlackboard", "ports": { "output_key": "dst" } }
+  })");
+  ASSERT_TRUE(built.hasValue()) << built.error();
+  EXPECT_EQ(built.value().tickOnce(), Status::Failure);
+}
+
+TEST(SetBlackboard, FailsCopyingAbsentSource) {
+  ActionTreeFactory factory;
+  auto built = factory.createTreeFromJson(R"({
+    "root": { "type": "SetBlackboard",
+              "ports": { "output_key": "dst", "value": "{missing}" } }
+  })");
+  ASSERT_TRUE(built.hasValue()) << built.error();
+  EXPECT_EQ(built.value().tickOnce(), Status::Failure);
+}
+
+TEST(BuiltinChildCount, IfThenElseAndSwitchRangesAreEnforced) {
+  ActionTreeFactory factory;
+  factory.registerSimpleAction("ok", [](TreeNode&) { return Status::Success; });
+  // IfThenElse with 1 child (needs 2-3) -> build error.
+  EXPECT_FALSE(factory
+                   .createTreeFromJson(R"({
+    "root": { "type": "IfThenElse", "children": [ { "type": "ok" } ] }
+  })")
+                   .hasValue());
+  // IfThenElse with 4 children (max 3) -> build error.
+  EXPECT_FALSE(factory
+                   .createTreeFromJson(R"({
+    "root": { "type": "IfThenElse", "children": [
+      { "type": "ok" }, { "type": "ok" }, { "type": "ok" }, { "type": "ok" } ] }
+  })")
+                   .hasValue());
+  // Switch with 1 child (needs >= 2: a case + default) -> build error.
+  EXPECT_FALSE(factory
+                   .createTreeFromJson(R"({
+    "root": { "type": "Switch", "children": [ { "type": "ok" } ] }
+  })")
+                   .hasValue());
+}

@@ -1,7 +1,9 @@
 #pragma once
 
 #include <cstddef>
+#include <limits>
 #include <set>
+#include <string>
 #include <vector>
 
 #include "actree/tree_node.h"
@@ -18,6 +20,14 @@ class ControlNode : public TreeNode {
   void addChild(TreeNode* child) { children_.push_back(child); }
   size_t childrenCount() const { return children_.size(); }
   const std::vector<TreeNode*>& children() const { return children_; }
+
+  // Allowed child-count range, validated at tree build. The generic Control
+  // rule is ">= 1"; nodes with a stricter shape (IfThenElse, Switch) override
+  // these.
+  virtual size_t minChildren() const { return 1; }
+  virtual size_t maxChildren() const {
+    return std::numeric_limits<size_t>::max();
+  }
 
   void halt() override {
     resetChildren();
@@ -294,6 +304,116 @@ class ParallelNode : public ControlNode {
   int success_threshold_ = -1;  // default: all children
   int failure_threshold_ = 1;   // default: any one failure
   std::set<size_t> completed_;
+};
+
+//---------------------------------------------------------------------
+/// 2 or 3 children: condition, then, optional else. Ticks the condition first;
+/// on Success runs "then", on Failure runs "else" (or returns Failure when
+/// there is no else). The chosen branch is latched until it finishes. Not
+/// reactive.
+class IfThenElseNode : public ControlNode {
+ public:
+  using ControlNode::ControlNode;
+
+  size_t minChildren() const override { return 2; }
+  size_t maxChildren() const override { return 3; }
+
+  void halt() override {
+    branch_ = 0;
+    ControlNode::halt();
+  }
+
+ protected:
+  Status tick() override {
+    if (branch_ == 0) {
+      Status cond = children_[0]->executeTick();
+      if (cond == Status::Running) {
+        return Status::Running;
+      }
+      if (cond == Status::Success) {
+        branch_ = 1;  // then
+      } else if (children_.size() == 3) {
+        branch_ = 2;  // else
+      } else {
+        reset();  // no else: reset the condition and re-evaluate next tick
+        return Status::Failure;
+      }
+    }
+
+    Status result = children_[branch_]->executeTick();
+    if (result != Status::Running) {
+      reset();  // re-evaluate the condition from Idle next tick
+    }
+    return result;
+  }
+
+ private:
+  // Return to the condition-evaluating state, resetting the condition and the
+  // chosen branch to Idle so the next tick re-evaluates child 0 from Idle.
+  void reset() {
+    resetChildren();
+    branch_ = 0;
+  }
+
+  size_t branch_ = 0;  // 0 = evaluate condition, 1 = then, 2 = else
+};
+
+//---------------------------------------------------------------------
+/// N case branches followed by one default branch (children = N + 1). Reads the
+/// port "variable" as a string and the ports "case_1".."case_N" as case values,
+/// ticking the first matching child or the default. Reactive to the variable:
+/// re-selects every tick and halts the running child when the selection
+/// changes.
+class SwitchNode : public ControlNode {
+ public:
+  using ControlNode::ControlNode;
+
+  size_t minChildren() const override { return 2; }
+
+  void halt() override {
+    running_ = kNone;
+    ControlNode::halt();
+  }
+
+ protected:
+  Status tick() override {
+    const size_t default_idx = children_.size() - 1;
+    if (case_keys_.size() != default_idx) {
+      buildCaseKeys(default_idx);  // one-time, off the steady-state tick path
+    }
+    size_t selected = default_idx;
+
+    if (auto var = getInput<std::string>("variable")) {
+      for (size_t i = 0; i < default_idx; ++i) {
+        auto c = getInput<std::string>(case_keys_[i]);
+        if (c && *c == *var) {
+          selected = i;
+          break;
+        }
+      }
+    }
+
+    if (running_ != kNone && running_ != selected) {
+      haltChild(running_);  // selection changed: stop the old branch
+    }
+
+    Status result = children_[selected]->executeTick();
+    running_ = (result == Status::Running) ? selected : kNone;
+    return result;
+  }
+
+  void buildCaseKeys(size_t n) {
+    case_keys_.clear();
+    case_keys_.reserve(n);
+    for (size_t i = 0; i < n; ++i) {
+      case_keys_.push_back("case_" + std::to_string(i + 1));
+    }
+  }
+
+ private:
+  static constexpr size_t kNone = std::numeric_limits<size_t>::max();
+  size_t running_ = kNone;
+  std::vector<std::string> case_keys_;  // "case_1".."case_N", built once
 };
 
 }  // namespace actree
