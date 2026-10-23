@@ -12,12 +12,7 @@ what is queued next.
 
 ## Now (in progress)
 
-- **Subtree + Scope implementation**: the spec is reviewed and approved
-  (core.md Scope + Subtrees; tree-format.md Subtrees). Implement: `Blackboard`
-  parent/scope + remap table; `getInput`/`setOutput` chain resolution; factory
-  named-tree (`trees`) parsing + a `SubTree` node + static expansion with
-  unknown-name / cycle / depth build errors; the `SubTree` node class; tests.
-  The final diff goes to the user before commit (code writer/reviewer loop).
+- (nothing active)
 
 ## Workflow
 
@@ -28,6 +23,11 @@ what is queued next.
 
 ## Next (queued, ready to start)
 
+- **Observation and instrumentation implementation**: the spec is written
+  (core.md "Observation and instrumentation") but not implemented. Build the
+  optional status-change observer + pre-tick override hook (observer interfaces,
+  zero cost when unused). Foundation for the monitor, record/replay, debugger,
+  and fault injection. Finalize the interface signatures first.
 - **Quick builtin nodes**: `SetBlackboard`, `IfThenElse`, `Switch` - small and
   self-contained (one node + tests each). Good incremental wins.
 - **clang-tidy google-* fix**: `NOLINT(google-explicit-constructor)` on the
