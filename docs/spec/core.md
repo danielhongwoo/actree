@@ -140,7 +140,10 @@ Decorator nodes:
   value by copy, so it is safe to access from more than one thread. Each
   blackboard optionally has a **parent scope** (see Scope below). `set<T>`
   (`T` must be a `BlackboardValue` alternative) / `setValue` / `get` /
-  `contains` / `clear`.
+  `contains` / `clear`. `set`/`setValue` return `false` when a write is rejected
+  (for example a key bound to a read-only literal). `clear` removes only the
+  local scope's private entries; it does not follow bound keys into parent
+  scopes.
 - A port value is either a **literal** or a **blackboard pointer `{key}`**.
   `getInput<T>` parses a literal via `convertFromString<T>`, and for `{key}`
   looks it up in the node's scope (as-is if stored as T, converted if a string).
@@ -318,8 +321,11 @@ questions).
 - Creation is **return-based** (not exceptions, see
   [../cpp-coding-guidelines.md](../cpp-coding-guidelines.md)):
   - `createTreeFromJson(text) -> Result<Tree>`
-  - `createTreeFromDefinition(NodeDef) -> Result<Tree>`
-  - `parseDefinitionFromJson(text) -> Result<NodeDef>`
+  - `createTreeFromDefinition(NodeDef) -> Result<Tree>` (single anonymous tree)
+  - `createTreeFromDefinition(TreeSet) -> Result<Tree>` (named trees + subtrees)
+  - `parseDefinitionFromJson(text) -> Result<TreeSet>`
+  - `TreeSet` holds the entry tree plus the named-tree table used to expand
+    `SubTree` references.
 - `Tree`: `tickOnce() -> Status`, `tickWhileRunning() -> Status`, `halt()`,
   `root()`, `blackboard()`, `nodes()`.
 

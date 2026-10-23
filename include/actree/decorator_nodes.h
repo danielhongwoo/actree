@@ -30,6 +30,17 @@ class DecoratorNode : public TreeNode {
   }
 };
 
+/// Expands and runs a named tree in a child scope (built by the factory). A
+/// transparent passthrough: ticking it ticks the body and returns the body's
+/// status unchanged; it holds no status of its own. halt() comes from the base.
+class SubTreeNode : public DecoratorNode {
+ public:
+  using DecoratorNode::DecoratorNode;
+
+ protected:
+  Status tick() override { return child_->executeTick(); }
+};
+
 /// Inverts Success <-> Failure. Running passes through.
 class InverterNode : public DecoratorNode {
  public:
@@ -220,7 +231,7 @@ class TimeoutNode : public DecoratorNode {
  private:
   int msec_ = 0;
   bool started_ = false;
-  std::chrono::steady_clock::time_point deadline_;
+  std::chrono::steady_clock::time_point deadline_{};
 };
 
 }  // namespace actree

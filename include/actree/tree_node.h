@@ -137,8 +137,7 @@ inline bool TreeNode::setOutput(const std::string& key, const T& value) {
   if (isBlackboardPointer(bb_key)) {
     bb_key = stripBlackboardPointer(bb_key);
   }
-  config_.blackboard->set(bb_key, value);
-  return true;
+  return config_.blackboard->set(bb_key, value);
 }
 
 }  // namespace actree
