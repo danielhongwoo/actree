@@ -51,13 +51,19 @@ is the same blocking gate, and the user approves the final diff before commit.
 The orchestrator runs the build and tests and provides the results to the
 reviewers, who judge the code statically.
 
-Every code implementation also runs a **coverage check** before the review gate:
-`scripts/coverage_diff.sh` must report that all added/changed lines in `include/`
-and `src/` are covered, or each uncovered line is justified as exempt per the
-coverage note in the checklist (lens F). The same check runs mechanically as a
-git pre-commit hook (`scripts/hooks/pre-commit`, installed by
-`scripts/install-hooks.sh`), which blocks a commit on an unjustified uncovered
-line (bypass with `ACTREE_SKIP_COVERAGE=1` for exempt lines).
+Every code implementation also runs two automated checks before the review gate,
+both also wired into the git pre-commit hook (`scripts/hooks/pre-commit`,
+installed by `scripts/install-hooks.sh`):
+
+- **clang-tidy** (`scripts/lint_diff.sh`): the library must stay at a clean
+  zero-warning baseline (see the clang-tidy policy in
+  [docs/cpp-coding-guidelines.md](docs/cpp-coding-guidelines.md)). Skips cleanly
+  where clang-tidy is not installed; bypass a commit with `git commit
+  --no-verify`.
+- **coverage** (`scripts/coverage_diff.sh`): all added/changed lines in
+  `include/` and `src/` must be covered, or each uncovered line is justified as
+  exempt per the coverage note in the checklist (lens F). Bypass with
+  `ACTREE_SKIP_COVERAGE=1` for exempt lines.
 
 ## Documentation rules
 

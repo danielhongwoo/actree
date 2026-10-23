@@ -1,6 +1,10 @@
 ---
 # Rules: C++ Core Guidelines. Style: Google C++ Style Guide.
-# See docs/cpp-coding-guidelines.md.
+# See docs/cpp-coding-guidelines.md (section "clang-tidy policy") for why the
+# checks below the baseline set are disabled - each conflicts with a deliberate
+# project rule (selective [[nodiscard]], the long/unsigned-long blackboard
+# types, the no-RTTI static_cast-after-category pattern, protected base-class
+# members) or is noise against the house style.
 Checks: >
   -*,
   cppcoreguidelines-*,
@@ -14,7 +18,19 @@ Checks: >
   -readability-magic-numbers,
   -cppcoreguidelines-avoid-magic-numbers,
   -cppcoreguidelines-pro-bounds-pointer-arithmetic,
-  -cppcoreguidelines-avoid-do-while
+  -cppcoreguidelines-avoid-do-while,
+  -modernize-use-nodiscard,
+  -google-runtime-int,
+  -cppcoreguidelines-pro-bounds-array-to-pointer-decay,
+  -cppcoreguidelines-pro-bounds-constant-array-index,
+  -cppcoreguidelines-pro-bounds-avoid-unchecked-container-access,
+  -performance-enum-size,
+  -readability-implicit-bool-conversion,
+  -cppcoreguidelines-pro-type-static-cast-downcast,
+  -cppcoreguidelines-non-private-member-variables-in-classes,
+  -misc-non-private-member-variables-in-classes,
+  -readability-redundant-member-init,
+  -modernize-return-braced-init-list
 
 WarningsAsErrors: ''
 HeaderFilterRegex: 'include/actree/.*'

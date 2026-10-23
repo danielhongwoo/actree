@@ -58,9 +58,9 @@ struct TreeInstrumentation {
 
 /// Structural category used by the factory to attach children correctly.
 enum class NodeCategory {
-  Leaf,      // 0 children  (Action / Condition)
-  Control,   // 1..N children
-  Decorator  // exactly 1 child
+  Leaf,       // 0 children  (Action / Condition)
+  Control,    // 1..N children
+  Decorator,  // exactly 1 child
 };
 
 /// Maps a port name to either a literal value or a blackboard pointer "{key}".
@@ -76,6 +76,13 @@ class TreeNode {
  public:
   TreeNode(std::string name, NodeConfig config);
   virtual ~TreeNode() = default;
+
+  // A node has identity (uid) and is owned via unique_ptr; it is never copied
+  // or moved.
+  TreeNode(const TreeNode&) = delete;
+  TreeNode& operator=(const TreeNode&) = delete;
+  TreeNode(TreeNode&&) = delete;
+  TreeNode& operator=(TreeNode&&) = delete;
 
   /// Invokes tick() and records the resulting status. Never returns Idle.
   Status executeTick();

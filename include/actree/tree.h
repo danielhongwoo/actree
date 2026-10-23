@@ -14,6 +14,7 @@ namespace actree {
 class Tree {
  public:
   Tree() = default;
+  ~Tree() = default;
   Tree(Tree&&) = default;
   Tree& operator=(Tree&&) = default;
   Tree(const Tree&) = delete;

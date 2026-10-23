@@ -5,8 +5,10 @@
 
 namespace actree {
 namespace {
+// Process-wide source of per-run node ids; mutable global by design.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 std::atomic<uint16_t> g_uid_counter{1};
-}
+}  // namespace
 
 TreeNode::TreeNode(std::string name, NodeConfig config)
     : name_(std::move(name)),

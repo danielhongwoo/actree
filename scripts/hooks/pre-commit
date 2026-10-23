@@ -20,6 +20,20 @@ if ! git diff --cached --name-only | grep -Eq '^(include/|src/).*\.(h|hpp|cpp|cc
   exit 0
 fi
 
+# clang-tidy on the changed TUs (skips cleanly if clang-tidy is not installed).
+echo "pre-commit: clang-tidy on changed sources..."
+if ! "$ROOT/scripts/lint_diff.sh" HEAD; then
+  cat >&2 <<'MSG'
+
+pre-commit: clang-tidy reported warnings above. Fix them, or - if the check
+conflicts with a deliberate rule - disable it in .clang-tidy / waive the site
+with NOLINT (see the clang-tidy policy in docs/cpp-coding-guidelines.md), or
+bypass with:  git commit --no-verify
+
+MSG
+  exit 1
+fi
+
 echo "pre-commit: checking coverage of changed lines (include/, src/)..."
 if "$ROOT/scripts/coverage_diff.sh" HEAD; then
   exit 0

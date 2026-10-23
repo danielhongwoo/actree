@@ -25,6 +25,10 @@ and queued next.
 - **Coverage tooling + standard** - `scripts/coverage.sh`, per-change
   `scripts/coverage_diff.sh`, and the coverage note in the review checklist
   (`1b5456f`, `e82ca94`).
+- **clang-tidy policy + automation** - curated `.clang-tidy` to a clean
+  zero-warning library baseline (disables/NOLINTs documented in the coding
+  guidelines), a `tests/.clang-tidy` override, and `scripts/lint.sh` /
+  `lint_diff.sh` wired into the pre-commit hook and the code loop.
 - **Tests split by topic** - `tests/test_*.cpp` + `test_helpers.h` (`32848ae`).
 - **Subtree + blackboard scope** - spec (reviewed) and implementation; 38 tests
   (`8e4821e` spec, `913b2c6` impl).
@@ -38,12 +42,8 @@ and queued next.
 
 ## Next (queued, ready to start)
 
-- **Quick builtin nodes**: `SetBlackboard`, `IfThenElse`, `Switch` - small and
+- **More builtin nodes**: `WhileDoElse`, `Delay`, `ManualSelector` - small and
   self-contained (one node + tests each). Good incremental wins.
-- **clang-tidy google-* fix**: `NOLINT(google-explicit-constructor)` on the
-  `Result(T)` ctor + a `tests/.clang-tidy` (and `examples/.clang-tidy`) that
-  disables `google-build-using-namespace`. Config-correctness for CI
-  (clang-tidy is not installed locally).
 
 ## Later (needs design or a prerequisite)
 

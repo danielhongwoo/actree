@@ -72,7 +72,7 @@ class Blackboard {
     Ptr parent;
     std::string resolved;
     {
-      std::lock_guard<std::mutex> lock(mutex_);
+      std::scoped_lock lock(mutex_);
       auto rit = remap_.find(key);
       if (rit == remap_.end()) {
         storage_[key] = std::move(value);
@@ -93,7 +93,7 @@ class Blackboard {
     Ptr parent;
     std::string resolved;
     {
-      std::lock_guard<std::mutex> lock(mutex_);
+      std::scoped_lock lock(mutex_);
       auto rit = remap_.find(key);
       if (rit == remap_.end()) {
         auto it = storage_.find(key);
@@ -114,7 +114,7 @@ class Blackboard {
     Ptr parent;
     std::string resolved;
     {
-      std::lock_guard<std::mutex> lock(mutex_);
+      std::scoped_lock lock(mutex_);
       auto rit = remap_.find(key);
       if (rit == remap_.end()) {
         return storage_.count(key) != 0;
@@ -130,7 +130,7 @@ class Blackboard {
 
   /// Clears only this scope's private entries (not parent scopes).
   void clear() {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::scoped_lock lock(mutex_);
     storage_.clear();
   }
 

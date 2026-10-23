@@ -301,12 +301,44 @@ the value types are known at compile time.
 ## Enforcement
 
 - **clang-format**: unified formatting per the repo-root `.clang-format`.
-- **clang-tidy**: `cppcoreguidelines-*`, `modernize-*`, `performance-*` checks
-  enabled (`.clang-tidy`).
+- **clang-tidy**: see the clang-tidy policy below.
 - **Compiler warnings**: `-Wall -Wextra` (set in CMake).
 - **Section 3 (restricted constructs)**: enforced by design and code review; the
   current free tooling does not fully check MISRA C++:2023 (that would need a
   conforming commercial analyzer).
+
+### clang-tidy policy
+
+The library (`include/`, `src/`) is held to a **clean clang-tidy baseline** (zero
+warnings), so clang-tidy can act as a per-change gate alongside coverage. The
+enabled set is `cppcoreguidelines-* google-* modernize-* performance-*
+readability-* bugprone-*`, minus checks that conflict with a deliberate project
+rule or are noise against the house style. Disabled, with the reason:
+
+- `modernize-use-nodiscard` - `[[nodiscard]]` is applied selectively (section
+  3.7: on `Result<T>` and fallible returns), not on every accessor.
+- `google-runtime-int` - `long` / `unsigned long` are intentional
+  `BlackboardValue` alternatives (they match `convertFromString`).
+- `cppcoreguidelines-pro-type-static-cast-downcast` - the no-RTTI posture uses a
+  `static_cast` after a category check instead of `dynamic_cast` (section 3.7).
+- `cppcoreguidelines-pro-bounds-*` and
+  `cppcoreguidelines-non-private-member-variables-in-classes` - index access and
+  protected base-class members are deliberate in the node hierarchy.
+- `performance-enum-size`, `readability-implicit-bool-conversion`,
+  `readability-redundant-member-init`, `modernize-return-braced-init-list` -
+  noise or in tension with other house rules (e.g. "initialize every member").
+
+A handful of single, intentional sites keep the check active globally and are
+waived locally with `NOLINT`: the `Result<T>` implicit constructor
+(`explicit-constructor`), the process-wide uid counter
+(`avoid-non-const-global-variables`), and the build-context reference members
+(`avoid-const-or-ref-data-members`). Test translation units relax a few
+test-only checks via `tests/.clang-tidy` (e.g. a top-level `using namespace`,
+GoogleTest body complexity); the library keeps the full set.
+
+clang-tidy is not installed everywhere; `scripts/lint.sh` runs it when present
+(and `scripts/lint_diff.sh` checks only changed files), mirroring the coverage
+scripts.
 
 ## Error-handling pattern
 

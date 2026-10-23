@@ -11,6 +11,8 @@ namespace actree {
 template <typename T>
 class Result {
  public:
+  // Implicit by design (absl::StatusOr-style: `return value;`).
+  // NOLINTNEXTLINE(google-explicit-constructor,cppcoreguidelines-explicit-constructor)
   Result(T value) : ok_(true), value_(std::move(value)) {}
 
   static Result failure(std::string error) {

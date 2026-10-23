@@ -49,7 +49,7 @@ class ActionTreeFactory {
   }
 
   void registerSimpleAction(const std::string& id,
-                            SimpleActionNode::Functor fn) {
+                            const SimpleActionNode::Functor& fn) {
     registerBuilder(
         id, [fn](const std::string& name, const NodeConfig& config) {
           return std::make_unique<SimpleActionNode>(name, config, fn);
@@ -57,7 +57,7 @@ class ActionTreeFactory {
   }
 
   void registerSimpleCondition(const std::string& id,
-                               SimpleConditionNode::Functor fn) {
+                               const SimpleConditionNode::Functor& fn) {
     registerBuilder(
         id, [fn](const std::string& name, const NodeConfig& config) {
           return std::make_unique<SimpleConditionNode>(name, config, fn);
@@ -96,8 +96,12 @@ class ActionTreeFactory {
   // table, the set of subtree names currently on the expansion path (cycle
   // detection), and the current depth (bounded by kMaxTreeDepth).
   struct BuildContext {
+    // References by design: a short-lived context passed by value down the
+    // synchronous recursion; both referents outlive it.
+    // NOLINTBEGIN(cppcoreguidelines-avoid-const-or-ref-data-members)
     const std::unordered_map<std::string, NodeDef>& trees;
     std::set<std::string>& active_subtrees;
+    // NOLINTEND(cppcoreguidelines-avoid-const-or-ref-data-members)
     int depth = 0;
   };
 

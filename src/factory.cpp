@@ -290,7 +290,7 @@ Result<TreeSet> ActionTreeFactory::parseDefinitionFromJson(
       yyjson_val* root = yyjson_obj_get(document, "root");
       if (!yyjson_is_str(root)) {
         throw RuntimeError(
-            "with \"trees\", \"root\" must be a string naming a tree");
+            R"(with "trees", "root" must be a string naming a tree)");
       }
       auto it = set.trees.find(yyjson_get_str(root));
       if (it == set.trees.end()) {
