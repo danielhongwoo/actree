@@ -10,6 +10,52 @@
 #include "actree/status.h"
 
 namespace actree {
+class TreeNode;
+
+/// Optional, read-only tap notified whenever a node's recorded status changes
+/// (including halt-induced transitions). It is given status values and a const
+/// node reference (for uid()/name()); it must not mutate the tree. Foundation
+/// for logging, live visualization, and record/replay.
+class TreeObserver {
+ public:
+  TreeObserver() = default;
+  TreeObserver(const TreeObserver&) = delete;
+  TreeObserver& operator=(const TreeObserver&) = delete;
+  TreeObserver(TreeObserver&&) = delete;
+  TreeObserver& operator=(TreeObserver&&) = delete;
+  virtual ~TreeObserver() = default;
+  // A noexcept boundary (see coding guidelines 3.3): an observer must not
+  // throw.
+  virtual void onStatusChange(const TreeNode& node, Status previous,
+                              Status next, uint64_t tick_index) noexcept = 0;
+};
+
+/// Optional tap consulted before a node's tick(). Returns a forced status to
+/// override the tick (tick() is then not called), or nullopt to let the node
+/// tick normally. Foundation for fault injection, test substitution, and
+/// pause/breakpoint control.
+class PreTickHook {
+ public:
+  PreTickHook() = default;
+  PreTickHook(const PreTickHook&) = delete;
+  PreTickHook& operator=(const PreTickHook&) = delete;
+  PreTickHook(PreTickHook&&) = delete;
+  PreTickHook& operator=(PreTickHook&&) = delete;
+  virtual ~PreTickHook() = default;
+  // A noexcept boundary (see coding guidelines 3.3): a hook must not throw.
+  virtual std::optional<Status> onPreTick(const TreeNode& node,
+                                          uint64_t tick_index) noexcept = 0;
+};
+
+/// Tree-scoped instrumentation taps. Off by default (null pointers), so an
+/// uninstrumented tree pays only a null check. `tick_index` is advanced once
+/// per root tick by Tree.
+struct TreeInstrumentation {
+  TreeObserver* observer = nullptr;
+  PreTickHook* pre_tick = nullptr;
+  uint64_t tick_index = 0;
+};
+
 /// Structural category used by the factory to attach children correctly.
 enum class NodeCategory {
   Leaf,      // 0 children  (Action / Condition)
@@ -47,6 +93,9 @@ class TreeNode {
 
   void setRegistrationId(std::string id) { registration_id_ = std::move(id); }
 
+  /// Attaches the tree-scoped instrumentation (called by Tree at build time).
+  void setInstrumentation(const TreeInstrumentation* instr) { instr_ = instr; }
+
   /// Reads an input port. Returns nullopt if the port is not configured,
   /// the referenced blackboard entry is missing, or conversion fails.
   template <typename T>
@@ -69,8 +118,24 @@ class TreeNode {
   /// The behavior implemented by each concrete node.
   virtual Status tick() = 0;
 
-  void setStatus(Status new_status) { status_ = new_status; }
-  void resetStatus() { status_ = Status::Idle; }
+  /// Whether this node may ever be Running. Conditions override this to false,
+  /// which also rejects a pre-tick hook forcing Running on a condition.
+  virtual bool canBeRunning() const { return true; }
+
+  /// Records the status and, on an actual change, notifies the observer. All
+  /// status transitions (ticks and halt resets) funnel through here.
+  void setStatus(Status new_status) {
+    Status previous = status_;
+    status_ = new_status;
+    if (new_status != previous && instr_ != nullptr &&
+        instr_->observer != nullptr) {
+      instr_->observer->onStatusChange(*this, previous, new_status,
+                                       instr_->tick_index);
+    }
+  }
+  void resetStatus() { setStatus(Status::Idle); }
+
+  const TreeInstrumentation* instrumentation() const { return instr_; }
 
  private:
   std::string name_;
@@ -78,6 +143,7 @@ class TreeNode {
   uint16_t uid_;
   std::string registration_id_;
   NodeConfig config_;
+  const TreeInstrumentation* instr_ = nullptr;
 };
 
 //---------------------------------------------------------------------

@@ -1,6 +1,7 @@
 #include "actree/tree_node.h"
 
 #include <atomic>
+#include <optional>
 
 namespace actree {
 namespace {
@@ -13,11 +14,21 @@ TreeNode::TreeNode(std::string name, NodeConfig config)
       config_(std::move(config)) {}
 
 Status TreeNode::executeTick() {
-  Status new_status = tick();
+  // A pre-tick hook may force a result in place of calling tick().
+  std::optional<Status> forced;
+  if (instr_ != nullptr && instr_->pre_tick != nullptr) {
+    forced = instr_->pre_tick->onPreTick(*this, instr_->tick_index);
+  }
+  Status new_status = forced.has_value() ? *forced : tick();
+
   if (new_status == Status::Idle) {
     throw LogicError("tick() of node [" + name_ + "] must not return Idle");
   }
-  setStatus(new_status);
+  if (forced.has_value() && new_status == Status::Running && !canBeRunning()) {
+    throw LogicError("pre-tick hook forced Running on node [" + name_ +
+                     "], which cannot be Running");
+  }
+  setStatus(new_status);  // records and notifies the observer on change
   return new_status;
 }
 

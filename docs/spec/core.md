@@ -306,13 +306,12 @@ non-goals): "skip this node" is expressed as a forced `Success`/`Failure`.
 
 ### Scope of the core's role
 
-The core provides only the status-change stream and the pre-tick hook point.
-Record/replay storage, transport, and the visualization protocol live in the
-runner/monitor, outside the core; record/replay builds on the status stream plus
-blackboard snapshots (the copy-returning blackboard accessor already supports
-snapshotting). The design direction above is settled; the exact observer/hook
-interface signatures and the stream's wire shape remain open (see Open
-questions).
+The taps are installed on the `Tree` (`setObserver` / `setPreTickHook`), off by
+default. The core provides only the status-change stream and the pre-tick hook
+point. Record/replay storage, transport, and the visualization protocol live in
+the runner/monitor, outside the core; record/replay builds on the status stream
+plus blackboard snapshots (the copy-returning blackboard accessor already
+supports snapshotting).
 
 ## factory and tree
 
@@ -327,13 +326,15 @@ questions).
   - `TreeSet` holds the entry tree plus the named-tree table used to expand
     `SubTree` references.
 - `Tree`: `tickOnce() -> Status`, `tickWhileRunning() -> Status`, `halt()`,
-  `root()`, `blackboard()`, `nodes()`.
+  `root()`, `blackboard()`, `nodes()`, and the optional instrumentation taps
+  `setObserver(TreeObserver*)` / `setPreTickHook(PreTickHook*)` (off by default;
+  see "Observation and instrumentation").
 
 ## Open questions
 
-- The exact observer/hook interface signatures for the two taps in "Observation
-  and instrumentation", and the status stream's wire shape (the design direction
-  is settled; only these remain) - [protocol.md](protocol.md)
+- The status stream's wire shape for transport to an external monitor (the core
+  `TreeObserver` / `PreTickHook` taps exist; the serialized protocol does not) -
+  [protocol.md](protocol.md)
 - An optional event-driven **wake-up signal** so a completing `ThreadedActionNode`
   can prompt an immediate re-tick instead of waiting for the next poll (reduces
   result latency; optional, off by default) - [../design-backlog.md](../design-backlog.md)

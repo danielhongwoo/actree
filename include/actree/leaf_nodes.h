@@ -28,6 +28,9 @@ class ActionNode : public LeafNode {
 class ConditionNode : public LeafNode {
  public:
   using LeafNode::LeafNode;
+
+ protected:
+  bool canBeRunning() const override { return false; }
 };
 
 /// The default model for long-running / asynchronous actions: no coroutines,

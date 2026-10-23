@@ -3,6 +3,7 @@
 #include <chrono>
 #include <memory>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
 #include "actree/blackboard.h"
@@ -23,8 +24,13 @@ class Tree {
     if (!root_) {
       throw LogicError("Tree has no root");
     }
+    ++instr_->tick_index;
     return root_->executeTick();
   }
+
+  /// Installs optional instrumentation (off by default). Set before ticking.
+  void setObserver(TreeObserver* observer) { instr_->observer = observer; }
+  void setPreTickHook(PreTickHook* hook) { instr_->pre_tick = hook; }
 
   /// Ticks repeatedly until the root stops returning Running, sleeping between
   /// ticks. Returns the final status.
@@ -50,6 +56,7 @@ class Tree {
 
   // Used by the factory while building.
   TreeNode* own(std::unique_ptr<TreeNode> node) {
+    node->setInstrumentation(instr_.get());
     TreeNode* raw = node.get();
     nodes_.push_back(std::move(node));
     return raw;
@@ -61,6 +68,14 @@ class Tree {
   std::vector<std::unique_ptr<TreeNode>> nodes_;
   TreeNode* root_ = nullptr;
   Blackboard::Ptr blackboard_;
+  // Heap-held so its address stays stable when the Tree is moved (nodes keep a
+  // raw pointer to it).
+  std::unique_ptr<TreeInstrumentation> instr_ =
+      std::make_unique<TreeInstrumentation>();
 };
+
+// Moving a Tree must not throw (nodes keep raw pointers into it; it is returned
+// by move from the factory and stored in Result<Tree>).
+static_assert(std::is_nothrow_move_constructible_v<Tree>);
 
 }  // namespace actree
