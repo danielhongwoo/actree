@@ -44,16 +44,26 @@ quality comes first - this runs before the implementation.
    the final diff before commit. The write/review loop runs autonomously
    between those two checkpoints.
 
-The same loop applies to code: after implementing against an approved spec,
-spawn the `code-reviewer` subagent against `docs-for-agent/code-review-checklist.md`
-(once per lens group in parallel for a thorough pass; read-only). The review gate
-is the same blocking gate, and the user approves the final diff before commit.
-The orchestrator runs the build and tests and provides the results to the
-reviewers, who judge the code statically.
+The same loop applies to code. The order of one code iteration is:
 
-Every code implementation also runs two automated checks before the review gate,
-both also wired into the git pre-commit hook (`scripts/hooks/pre-commit`,
-installed by `scripts/install-hooks.sh`):
+1. Implement against the approved spec and write the tests. Build and run the
+   tests (`ctest`) freely during this step to catch compile errors and
+   regressions - that is cheap and expected.
+2. Code review: spawn the `code-reviewer` subagent against
+   `docs-for-agent/code-review-checklist.md` (once per lens group in parallel
+   for a thorough pass; read-only). The orchestrator provides the build/test
+   results; reviewers judge the code statically. Resolve every blocker (the
+   blocking gate).
+3. Only once the code is stable (implemented, tested, reviewed) run the two
+   heavier checks a **single time** - `scripts/lint_diff.sh` (clang-tidy) and
+   `scripts/coverage_diff.sh` (coverage). Do not run these per edit; they do an
+   instrumented / full-analysis build and belong at the end of the iteration.
+4. The user approves the final diff, then commit.
+
+The two heavier checks are also wired into the git pre-commit hook
+(`scripts/hooks/pre-commit`, installed by `scripts/install-hooks.sh`), so they
+run **exactly once at commit** regardless of step 3 - the hook is the mechanical
+guarantee:
 
 - **clang-tidy** (`scripts/lint_diff.sh`): the library must stay at a clean
   zero-warning baseline (see the clang-tidy policy in
