@@ -13,7 +13,9 @@ and queued next.
 
 ## Now (in progress)
 
-- (nothing active)
+- **Observation and instrumentation implementation** - building the optional
+  status-change observer + pre-tick override hook per core.md (code
+  writer/reviewer loop).
 
 ## Done (recent milestones)
 
