@@ -34,7 +34,15 @@ FetchContent_Declare(googletest
 set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
-add_executable(actree_tests tests/test_main.cpp)
+add_executable(actree_tests
+  tests/test_control_nodes.cpp
+  tests/test_decorator_nodes.cpp
+  tests/test_leaf_nodes.cpp
+  tests/test_blackboard.cpp
+  tests/test_factory.cpp
+  tests/test_subtree_scope.cpp
+  tests/test_instrumentation.cpp
+)
 target_link_libraries(actree_tests PRIVATE actree GTest::gtest_main)
 
 include(GoogleTest)
