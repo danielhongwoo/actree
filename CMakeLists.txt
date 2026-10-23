@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(actree CXX)
+project(actree C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -28,13 +28,21 @@ if(ACTREE_COVERAGE)
   endif()
 endif()
 
+# --- Vendored JSON parser (yyjson, MIT; see docs/external-libraries.md) ------
+# Compiled into the library; its header is a private include (not part of the
+# public API). The one warning-suppression keeps the vendored C file pristine.
+set_source_files_properties(third_party/yyjson/yyjson.c PROPERTIES
+  COMPILE_OPTIONS "-w")
+
 # --- Actree library -------------------------------------------------
 add_library(actree STATIC
   src/tree_node.cpp
-  src/json.cpp
   src/factory.cpp
+  third_party/yyjson/yyjson.c
 )
 target_include_directories(actree PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_include_directories(actree PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}/third_party/yyjson)
 
 # --- Example --------------------------------------------------------
 add_executable(actree_example examples/main.cpp)

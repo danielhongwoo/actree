@@ -5,8 +5,10 @@
 Target **C++17**, and do not rely on features from a later standard (C++20/23).
 Rationale: C++17 is widely available across toolchains and ecosystems (for
 example ROS), so staying on it keeps this library easy to adopt in other
-projects. Keep the core free of external dependencies for the same reason (only
-the tests may pull in GoogleTest).
+projects. Keep the core near dependency-free for the same reason: adopt an
+external library only when it clears the dependency policy (see
+[external-libraries.md](external-libraries.md)); the tests may pull in
+GoogleTest.
 
 ## Style and rules
 

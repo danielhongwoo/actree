@@ -1,10 +1,10 @@
 # Actree - Features
 
 Describes the features the C++17 behavior tree (BT) core engine `actree`
-provides. It runs with no external dependencies and aims for a simple execution
-model with a single, tick-based way of handling async actions (no coroutines),
-plus an optional thread-backed node for genuinely blocking calls. For what is
-not supported yet, see section 9.
+provides. Its only third-party dependency is a small vendored JSON parser, and
+it aims for a simple execution model with a single, tick-based way of handling
+async actions (no coroutines), plus an optional thread-backed node for genuinely
+blocking calls. For what is not supported yet, see section 9.
 
 - Public header: `#include "actree/actree.h"` (individual headers also work)
 - Namespace: `actree`
@@ -469,9 +469,9 @@ The top level allows either `{"root": <node>}` or a node object itself.
 }
 ```
 
-> The JSON parser is self-implemented (`actree/json.h`), so there are no
-> external dependencies. It supports object/array/string/number/boolean/null and
-> the `\n \t \" \\ \uXXXX` escapes.
+> The tree format is standard JSON, parsed by the vendored yyjson library (see
+> [docs/external-libraries.md](external-libraries.md)): object/array/string/
+> number/boolean/null and the usual escapes (`\n \t \" \\ \uXXXX`).
 
 ---
 

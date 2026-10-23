@@ -1,11 +1,10 @@
 #include "actree/factory.h"
 
-#include <cmath>
 #include <string>
 
 #include "actree/control_nodes.h"
 #include "actree/decorator_nodes.h"
-#include "actree/json.h"
+#include "yyjson.h"
 
 namespace actree {
 namespace {
@@ -21,56 +20,66 @@ ActionTreeFactory::Builder makeBuilder() {
   };
 }
 
-std::string jsonScalarToString(const JsonValue& v) {
-  switch (v.type) {
-    case JsonValue::Type::String:
-      return v.string;
-    case JsonValue::Type::Bool:
-      return v.boolean ? "true" : "false";
-    case JsonValue::Type::Number: {
-      double d = v.number;
-      if (std::floor(d) == d && std::abs(d) < 1e15) {
-        return std::to_string(static_cast<long long>(d));
-      }
-      return std::to_string(d);
-    }
-    default:
-      throw RuntimeError("port value must be a string, number or bool");
+std::string jsonScalarToString(yyjson_val* v) {
+  if (yyjson_is_str(v)) {
+    return yyjson_get_str(v);
+  }
+  if (yyjson_is_bool(v)) {
+    return yyjson_get_bool(v) ? "true" : "false";
+  }
+  // yyjson_is_int is true for both sint and uint; check the specific subtypes
+  // so a value above INT64_MAX is not rendered through the signed accessor.
+  if (yyjson_is_uint(v)) {
+    return std::to_string(yyjson_get_uint(v));
+  }
+  if (yyjson_is_sint(v)) {
+    return std::to_string(yyjson_get_sint(v));
+  }
+  if (yyjson_is_real(v)) {
+    return std::to_string(yyjson_get_real(v));
+  }
+  throw RuntimeError("port value must be a string, number or bool");
+}
+
+void parsePortMap(yyjson_val* obj, PortsRemapping& out) {
+  size_t idx = 0;
+  size_t max = 0;
+  yyjson_val* key = nullptr;
+  yyjson_val* value = nullptr;
+  yyjson_obj_foreach(obj, idx, max, key, value) {
+    out[yyjson_get_str(key)] = jsonScalarToString(value);
   }
 }
 
-void parsePortMap(const JsonValue& obj, PortsRemapping& out) {
-  for (const auto& [key, value] : obj.object) {
-    out[key] = jsonScalarToString(value);
-  }
-}
-
-NodeDef jsonToNodeDef(const JsonValue& node) {
-  if (!node.isObject()) {
+NodeDef jsonToNodeDef(yyjson_val* node) {
+  if (!yyjson_is_obj(node)) {
     throw RuntimeError("a tree node must be a JSON object");
   }
   NodeDef def;
-  const JsonValue* type = node.find("type");
-  if (!type || !type->isString()) {
+  yyjson_val* type = yyjson_obj_get(node, "type");
+  if (!yyjson_is_str(type)) {
     throw RuntimeError("a tree node requires a string field \"type\"");
   }
-  def.type = type->string;
+  def.type = yyjson_get_str(type);
 
-  if (const JsonValue* name = node.find("name"); name && name->isString()) {
-    def.name = name->string;
+  if (yyjson_val* name = yyjson_obj_get(node, "name"); yyjson_is_str(name)) {
+    def.name = yyjson_get_str(name);
   }
-  if (const JsonValue* ports = node.find("ports"); ports && ports->isObject()) {
-    parsePortMap(*ports, def.ports);
+  if (yyjson_val* ports = yyjson_obj_get(node, "ports"); yyjson_is_obj(ports)) {
+    parsePortMap(ports, def.ports);
   }
-  if (const JsonValue* id = node.find("id"); id && id->isString()) {
-    def.subtree_id = id->string;
+  if (yyjson_val* id = yyjson_obj_get(node, "id"); yyjson_is_str(id)) {
+    def.subtree_id = yyjson_get_str(id);
   }
-  if (const JsonValue* remap = node.find("remap"); remap && remap->isObject()) {
-    parsePortMap(*remap, def.remap);
+  if (yyjson_val* remap = yyjson_obj_get(node, "remap"); yyjson_is_obj(remap)) {
+    parsePortMap(remap, def.remap);
   }
-  if (const JsonValue* children = node.find("children");
-      children && children->isArray()) {
-    for (const auto& child : children->array) {
+  if (yyjson_val* children = yyjson_obj_get(node, "children");
+      yyjson_is_arr(children)) {
+    size_t idx = 0;
+    size_t max = 0;
+    yyjson_val* child = nullptr;
+    yyjson_arr_foreach(children, idx, max, child) {
       def.children.push_back(jsonToNodeDef(child));
     }
   }
@@ -246,31 +255,45 @@ Result<Tree> ActionTreeFactory::createTreeFromDefinition(
 
 Result<TreeSet> ActionTreeFactory::parseDefinitionFromJson(
     const std::string& json_text) {
-  Result<JsonValue> doc = parseJson(json_text);
+  // yyjson_read_opts takes a mutable buffer (it is not modified without the
+  // in-situ flag, which we do not set). RAII guarantees the doc is freed.
+  std::string buffer = json_text;
+  yyjson_read_err err;
+  std::unique_ptr<yyjson_doc, void (*)(yyjson_doc*)> doc(
+      yyjson_read_opts(buffer.data(), buffer.size(), 0, nullptr, &err),
+      &yyjson_doc_free);
   if (!doc) {
-    return Result<TreeSet>::failure(doc.error());
+    return Result<TreeSet>::failure(
+        "JSON parse error: " + std::string(err.msg) + " at byte " +
+        std::to_string(err.pos));
   }
+
   try {
     TreeSet set;
-    const JsonValue& document = doc.value();
-    const JsonValue* trees = document.find("trees");
-    if (trees && trees->isObject()) {
-      for (const auto& [name, node] : trees->object) {
-        set.trees[name] = jsonToNodeDef(node);
+    yyjson_val* document = yyjson_doc_get_root(doc.get());
+    yyjson_val* trees = yyjson_obj_get(document, "trees");
+    if (yyjson_is_obj(trees)) {
+      size_t idx = 0;
+      size_t max = 0;
+      yyjson_val* name = nullptr;
+      yyjson_val* node = nullptr;
+      yyjson_obj_foreach(trees, idx, max, name, node) {
+        set.trees[yyjson_get_str(name)] = jsonToNodeDef(node);
       }
-      const JsonValue* root = document.find("root");
-      if (!root || !root->isString()) {
+      yyjson_val* root = yyjson_obj_get(document, "root");
+      if (!yyjson_is_str(root)) {
         throw RuntimeError(
             "with \"trees\", \"root\" must be a string naming a tree");
       }
-      auto it = set.trees.find(root->string);
+      auto it = set.trees.find(yyjson_get_str(root));
       if (it == set.trees.end()) {
-        throw RuntimeError("root names an unknown tree [" + root->string + "]");
+        throw RuntimeError("root names an unknown tree [" +
+                           std::string(yyjson_get_str(root)) + "]");
       }
       set.root = it->second;
     } else {
-      const JsonValue* root = document.find("root");
-      set.root = jsonToNodeDef(root ? *root : document);
+      yyjson_val* root = yyjson_obj_get(document, "root");
+      set.root = jsonToNodeDef(root ? root : document);
     }
     return set;
   } catch (const std::exception& e) {

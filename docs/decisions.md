@@ -8,8 +8,20 @@ changed, update this log.
 - **Implement the BT engine ourselves**. BehaviorTree.CPP is treated
   as a reference only (MIT). Reason: the web-based monitor and remote editing
   are the differentiators.
-- **Implementation language is C++17**, and the core has no external
-  dependencies.
+- **Implementation language is C++17.** The core avoids external dependencies by
+  default, but may adopt a **minimal, policy-compliant** library where writing it
+  by hand adds risk with little value (see the dependency policy in
+  [external-libraries.md](external-libraries.md)): simple, no reliance on
+  exceptions, controlled/bounded allocation, permissive license. Test-only deps
+  (GoogleTest) are exempt.
+- **JSON parsing uses the vendored yyjson library (MIT)** instead of a hand-
+  rolled parser. Reason: robustness (Unicode, number precision, deep nesting)
+  and it clears the dependency policy - no exceptions (C error codes), allocation
+  bounded via its allocator, single-file and auditable, and it also serializes
+  (reusable for the planned web transport). Parsing happens only at tree build,
+  never on the tick path. Evaluated against jsmn / RapidJSON SAX / PicoJSON and
+  others in [external-libraries.md](external-libraries.md); nlohmann/json and
+  simdjson were rejected for exceptions / per-element allocation / size.
 - **Unify the async action model**. No coroutine variants; the engine
   core is single-threaded and long-running work is tick-based (returns RUNNING).
   Reason: to resolve the "unclear structure" complaint. (Refined: an

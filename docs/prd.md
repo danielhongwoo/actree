@@ -32,7 +32,8 @@ tools to author, run, and observe trees.
   runtime state is not preserved). Live editing of values/parameters without a
   restart is a goal. (See the decision log.)
 - **Simplicity**: a tick-based async model (no coroutines) with an optional
-  thread-backed node for blocking calls, and a dependency-free core. The core
+  thread-backed node for blocking calls, and a near dependency-free core (only a
+  small vendored JSON parser; see the decision log). The core
   tick loop is single-threaded.
 
 ## Non-goals (for now)

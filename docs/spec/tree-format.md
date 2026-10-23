@@ -47,8 +47,8 @@ A node is a JSON object with the following fields.
 }
 ```
 
-The parser is provided with no external dependencies. It supports
-object/array/string/number/boolean/null and the `\n \t \" \\ \uXXXX` escapes.
+The format is standard JSON: object/array/string/number/boolean/null and the
+usual escapes (`\n \t \" \\ \uXXXX`).
 
 ## Subtrees
 

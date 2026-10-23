@@ -1,9 +1,9 @@
 # Actree
 
-A dependency-free C++17 behavior tree core engine.
-It aims for a simple execution model with a single, tick-based way of handling
-asynchronous actions (no coroutines), plus an optional thread-backed node for
-genuinely blocking calls.
+A lightweight C++17 behavior tree core engine with a near dependency-free core
+(only a small vendored JSON parser, yyjson). It aims for a simple execution model
+with a single, tick-based way of handling asynchronous actions (no coroutines),
+plus an optional thread-backed node for genuinely blocking calls.
 
 New to behavior trees? Start with "Core concepts" in [docs/features.md](docs/features.md).
 
@@ -24,7 +24,8 @@ For that use, the design aims for:
   the tick or callback boundaries; a failure from untrusted node code is
   isolated and reported instead of crashing the run.
 - **Simplicity**: a tick-based async model (no coroutines) with an optional
-  thread-backed node for blocking calls, and a dependency-free C++17 core. The
+  thread-backed node for blocking calls, and a near dependency-free C++17 core
+  (only a small vendored JSON parser). The
   core tick loop stays single-threaded; timing determinism holds unless a
   threaded node is used.
 
@@ -44,7 +45,8 @@ ctest --test-dir build --output-on-failure   # GoogleTest (FetchContent)
 scripts/coverage.sh                           # code-coverage report (llvm-cov)
 ```
 
-- Core library: C++17, static library target `actree` (zero dependencies)
+- Core library: C++17, static library target `actree` (only a vendored JSON
+  parser, yyjson - see [docs/external-libraries.md](docs/external-libraries.md))
 - Tests: GoogleTest (FetchContent, linked only into the test target)
 - Coverage: `scripts/coverage.sh` builds with `-DACTREE_COVERAGE=ON`, runs the
   suite, and reports line/region coverage for `include/actree` and `src`
@@ -78,6 +80,7 @@ if (built) {
 - [docs/decisions.md](docs/decisions.md) - decision log
 - [docs/design-backlog.md](docs/design-backlog.md) - undecided design items
 - [docs/comparison-btcpp.md](docs/comparison-btcpp.md) - feature comparison vs BehaviorTree.CPP v3/v4 (reference)
+- [docs/external-libraries.md](docs/external-libraries.md) - third-party dependency policy and choices
 
 ## Coding standards
 
