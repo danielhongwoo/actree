@@ -1,7 +1,7 @@
 # Bilingual docs (English authoritative, Korean translation)
 
 owner: main session
-status: foundation done; translation deferred (on-demand)
+status: foundation done; prd/overview/core translated + reviewed; rest later
 
 ## Decision
 
@@ -24,7 +24,8 @@ Foundation is in place (one commit pending user approval):
   directory or `*.ko.md`), applied even to explicit paths so the hook skips
   them. Verified (is_translation unit check + full scan pass).
 - `.claude/hooks/sdd_checks.py`: requirements reminder path updated to
-  `docs/requirements/prd.md`.
+  `docs/requirements/prd.md`; translation files (`ko/`, `*.ko.md`) now get an
+  `[i18n]` "keep faithful to English" reminder instead of the spec-sync one.
 - `CLAUDE.md`: "Bilingual docs" policy added; Language/characters + Check
   bullets updated.
 - Memory `docs-ascii-only` updated with the exemption.
@@ -39,12 +40,12 @@ is not a bulk translation.
 
 ## Translation order (en -> ko)
 
-Now, in order:
-- [ ] docs/requirements/prd.md    -> docs/requirements/prd.ko.md   (55 lines)
-- [ ] docs/spec/overview.md       -> docs/spec/ko/overview.md      (44)
-- [ ] docs/spec/core.md           -> docs/spec/ko/core.md          (435)
+Done (translated + reviewed by a separate agent, no blockers):
+- [x] docs/requirements/prd.md    -> docs/requirements/prd.ko.md   (55 lines)
+- [x] docs/spec/overview.md       -> docs/spec/ko/overview.md      (44)
+- [x] docs/spec/core.md           -> docs/spec/ko/core.md          (435)
 
-Later (remaining specs):
+Later (remaining specs, translate when their English is stable / on request):
 - [ ] docs/spec/protocol.md       -> docs/spec/ko/protocol.md      (34)
 - [ ] docs/spec/analyzer.md       -> docs/spec/ko/analyzer.md      (49)
 - [ ] docs/spec/editor.md         -> docs/spec/ko/editor.md        (39)

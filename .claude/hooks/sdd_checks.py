@@ -13,6 +13,14 @@ import json
 import subprocess
 
 
+def is_translation(rel):
+    """Korean translation file: inside a `ko/` directory or a `*.ko.md` suffix
+    (mirrors scripts/check_docs_ascii.py). Translations follow the authoritative
+    English, so the spec-change/implementation-sync reminders do not apply."""
+    r = rel.replace(os.sep, "/")
+    return "ko" in r.split("/")[:-1] or r.endswith(".ko.md")
+
+
 def main():
     try:
         data = json.load(sys.stdin)
@@ -51,11 +59,17 @@ def main():
             "update the matching docs/spec first and keep implementation in sync "
             "with the spec." % rel)
 
-    # 3. spec change procedure reminder
-    if rel.startswith("docs/spec/"):
+    # 3. spec change procedure reminder (English specs only; translations follow)
+    if rel.startswith("docs/spec/") and not is_translation(rel):
         notes.append(
             "[SDD] spec changed (%s). Confirm the change procedure (agree on scope "
             "and contract impact) and sync implementation and tests to the spec." % rel)
+
+    # 3b. translation reminder (Korean follows the authoritative English)
+    if is_translation(rel):
+        notes.append(
+            "[i18n] translation changed (%s). Keep it faithful to the authoritative "
+            "English; the English wins on divergence." % rel)
 
     # 4. requirements feasibility reminder
     if rel == "docs/requirements/prd.md":
