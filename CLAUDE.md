@@ -82,6 +82,10 @@ reviewers, who judge the code statically.
 - Build: `cmake -S . -B build && cmake --build build`
 - Test: `ctest --test-dir build --output-on-failure`
 - Example: `./build/actree_example trees/sample.json`
+- Coverage: `scripts/coverage.sh` (builds with `-DACTREE_COVERAGE=ON`, runs the
+  suite, reports coverage for `include/actree` and `src` via llvm-cov).
+- Tests live in per-topic files under `tests/` sharing `tests/test_helpers.h`;
+  all compile into the single `actree_tests` target.
 - The core library is written in C++17 with no external dependencies. Only the
   tests use GoogleTest (FetchContent).
 

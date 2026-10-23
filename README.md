@@ -41,10 +41,14 @@ cmake -S . -B build
 cmake --build build
 ctest --test-dir build --output-on-failure   # GoogleTest (FetchContent)
 ./build/actree_example trees/sample.json
+scripts/coverage.sh                           # code-coverage report (llvm-cov)
 ```
 
 - Core library: C++17, static library target `actree` (zero dependencies)
 - Tests: GoogleTest (FetchContent, linked only into the test target)
+- Coverage: `scripts/coverage.sh` builds with `-DACTREE_COVERAGE=ON`, runs the
+  suite, and reports line/region coverage for `include/actree` and `src`
+  (Clang/llvm-cov; `--html` for an annotated report). GCC falls back to gcov.
 
 ## Quick example
 

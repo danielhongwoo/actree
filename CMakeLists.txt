@@ -12,6 +12,22 @@ endif()
 
 add_compile_options(-Wall -Wextra)
 
+# --- Coverage (opt-in: cmake -DACTREE_COVERAGE=ON) ------------------
+# Instruments the library and the tests. Use scripts/coverage.sh to build,
+# run, and report. Clang uses source-based coverage (llvm-cov); GCC uses gcov.
+option(ACTREE_COVERAGE "Enable code-coverage instrumentation" OFF)
+if(ACTREE_COVERAGE)
+  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    add_compile_options(-fprofile-instr-generate -fcoverage-mapping -O0 -g)
+    add_link_options(-fprofile-instr-generate -fcoverage-mapping)
+  elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    add_compile_options(--coverage -O0 -g)
+    add_link_options(--coverage)
+  else()
+    message(WARNING "ACTREE_COVERAGE: unsupported compiler ${CMAKE_CXX_COMPILER_ID}")
+  endif()
+endif()
+
 # --- Actree library -------------------------------------------------
 add_library(actree STATIC
   src/tree_node.cpp

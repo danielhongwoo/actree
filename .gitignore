@@ -6,3 +6,8 @@
 
 # Python bytecode cache (from scripts/)
 __pycache__/
+
+# Coverage build + artifacts
+/build-coverage/
+*.profraw
+*.profdata
