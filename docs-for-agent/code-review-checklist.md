@@ -79,6 +79,15 @@ Sequence dereferences end()") over vague concerns.
 - Tests assert behavior, not just run it. They are deterministic (threaded tests
   are bounded and join).
 - A bug fix comes with a test that fails without the fix.
+- **Coverage is a diagnostic, not a target.** There is no percentage quota; do
+  not chase 100%. What MUST be covered: all normative behavior and every error
+  path (each `Result::failure` and `LogicError`). What is exempt: defensive
+  `// unreachable` / `default:` branches, trivial accessors and `= default`
+  members, vendored third-party code, and `terminate`/OOM paths. A coverage drop
+  is a signal to find the untested path and decide "cover it" (normative/error
+  path) or "exempt it" (one of the above) - never to pad the number with weak
+  tests. Run `scripts/coverage.sh` and, for a change, `scripts/coverage_diff.sh`
+  to see which specific lines a change left uncovered.
 
 ### G. Style and clarity
 
