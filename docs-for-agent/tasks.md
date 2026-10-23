@@ -1,25 +1,30 @@
 # Task board
 
 The actionable to-do list for `actree` - the granular layer below the
-[`prd.md`](../docs/prd.md) roadmap. It tracks only concrete, current work and
-what is queued next.
+[`prd.md`](../docs/prd.md) roadmap. It tracks what is in progress, recently done,
+and queued next.
 
 - Big-picture scope lives in [`prd.md`](../docs/prd.md); settled decisions in
   [`decisions.md`](../docs/decisions.md); undecided design in
   [`design-backlog.md`](../docs/design-backlog.md).
-- Completed work is recorded by git history and `decisions.md`, so it is not
-  duplicated here. When a task is done, delete it (do not keep a "done" pile).
+- "Done" lists only recent milestones for a quick progress view; the full,
+  authoritative record is git history and `decisions.md`. Trim old entries
+  rather than letting the list grow without bound.
 
 ## Now (in progress)
 
 - (nothing active)
 
-## Workflow
+## Done (recent milestones)
 
-- Spec authoring uses the multi-agent loop (see CLAUDE.md "Multi-agent spec
-  authoring"): author drafts -> `spec-reviewer` subagent(s) review against
-  `spec-review-checklist.md` (blocking gate) -> user approves spec -> implement
-  -> user approves final diff -> commit.
+- **Subtree + blackboard scope** - spec (reviewed) and implementation; 38 tests
+  (`8e4821e` spec, `913b2c6` impl).
+- **Observation and instrumentation hooks** - spec only, not yet implemented
+  (`1852260`).
+- **Multi-agent review workflow** - `spec-reviewer` and `code-reviewer`
+  subagents plus shared checklists (`abb5a70`, `09c3ffa`).
+- **BT.CPP v3/v4 comparison** - reference doc (`6425ac6`).
+- **Blackboard storage = bounded `std::variant` + mutex** (`dce6e33`).
 
 ## Next (queued, ready to start)
 
@@ -50,3 +55,10 @@ what is queued next.
   naming) - a large rename, deferred.
 - `features.md` intentionally has no Status marker; whether to drop the Status
   markers in the other docs is an open style question, not scheduled.
+
+## Workflow
+
+- Spec authoring and code both use the multi-agent loop (see CLAUDE.md): author
+  drafts/implements -> `spec-reviewer` or `code-reviewer` subagent(s) review
+  against the shared checklist (blocking gate) -> user approves the spec, then
+  the final diff -> commit.
