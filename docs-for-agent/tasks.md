@@ -10,12 +10,15 @@ and queued next.
 - "Done" lists only recent milestones for a quick progress view; the full,
   authoritative record is git history and `decisions.md`. Trim old entries
   rather than letting the list grow without bound.
+- Running across multiple sessions / worktrees: see
+  [`sessions.md`](sessions.md). A `Now` entry carries `owner:` and has a handoff
+  note in [`active/`](active); claim before starting, hand back when done.
 
 ## Now (in progress)
 
-- **Built-in node: WhileDoElse** - the reactive cousin of IfThenElse. Spec
-  first (core.md return rules + tree-format.md), spec-review loop, then
-  implement + code-review loop.
+- **Built-in node: WhileDoElse** (owner: main session; handoff:
+  [`active/whiledoelse.md`](active/whiledoelse.md)) - spec approved and committed
+  (`689baf5`); implementation next, then the code-review loop.
 
 ## Done (recent milestones)
 
