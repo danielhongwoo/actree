@@ -16,7 +16,10 @@ and queued next.
 
 ## Now (in progress)
 
-- Nothing in progress. See Next for ready-to-start tasks.
+- **Built-in node: Delay** (owner: main session; handoff:
+  [`active/delay.md`](active/delay.md)) - writing the spec (a decorator that
+  defers its child by `delay_msec` wall-clock ms), then the spec-review loop and
+  user approval before implementation.
 
 ## Done (recent milestones)
 
@@ -50,8 +53,10 @@ and queued next.
 
 ## Next (queued, ready to start)
 
-- **More builtin nodes**: `Delay`, `ManualSelector` - small and self-contained
-  (one node + tests each). Good incremental wins.
+- **More builtin nodes**: `ManualSelector` - small and self-contained, but first
+  reconcile its status: `decisions.md` lists it as a non-goal (interactive),
+  while here and `design-backlog.md` list it as planned. Decide whether and how
+  it fits the headless tick loop before specifying.
 
 ## Later (needs design or a prerequisite)
 

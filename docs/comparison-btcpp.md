@@ -91,7 +91,7 @@ optimization.
 | RetryUntilSuccessful | yes | yes | present |
 | KeepRunningUntilFailure | yes | yes | present |
 | Timeout | yes | yes | present |
-| Delay | yes | yes | roadmap |
+| Delay | yes | yes | present (spec) |
 | RunOnce | no | yes | none |
 | Loop (queue consumer: Int/Bool/Double/String) | no | yes | none |
 | ConsumeQueue | yes | yes | none |

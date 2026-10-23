@@ -15,7 +15,7 @@ of data flow.
   execution.
 - **Non-goals**: scripting/pre-post-conditions, the SKIPPED status,
   logging/visualization, and further convenience nodes not yet specified
-  (`Delay`, `ManualSelector`, etc.). The node manifest
+  (`ManualSelector`, etc.). The node manifest
   and the concrete subtree representation (JSON) are covered in
   [tree-format.md](tree-format.md).
 
@@ -175,6 +175,26 @@ Decorator nodes:
   on a child failure. `Success` on success, `Failure` when exhausted.
 - `Timeout` (port `msec`): on exceeding the time limit, halt the child and
   return `Failure`.
+- `Delay` (port `delay_msec`, read as an integer number of milliseconds of
+  elapsed real time, default 0): a decorator that defers its child. On entry -
+  any tick taken while the node is `Idle`: the first tick, and the first tick
+  after a terminal result or a `halt()` returned it to `Idle` - it reads
+  `delay_msec` and records the current time as the start of the wait (both are
+  fixed for this wait and not re-read on later ticks). On the entry tick and
+  every later tick while the elapsed time since the start is less than
+  `delay_msec`, it returns `Running` and does not tick the child. On the first
+  tick where the elapsed time is at least `delay_msec`, it ticks the child and
+  returns the child's status; while the child then stays `Running` it keeps
+  ticking it each tick (the delay is not re-applied). When the child returns a
+  terminal status the node returns that status and goes back to `Idle`, so a
+  later entry waits again from the start - elapsed time is not carried across a
+  `halt()`, so a reactive parent that halts and later re-selects the node makes
+  it wait the full delay again. A `delay_msec` of 0 or less - including the
+  default, and including an absent or non-integer value, which is read as the
+  default - makes the wait end on the entry tick, so the child is ticked from the
+  first tick; the rest of the behavior is unchanged. `halt()` halts the child if
+  it is `Running` and resets the node to `Idle` (a no-op when already `Idle` or
+  terminal).
 
 Action nodes:
 

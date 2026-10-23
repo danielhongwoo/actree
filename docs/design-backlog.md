@@ -264,9 +264,19 @@ the ones that fit but still need their own design/implementation scope.
 - `TryCatch` (control): run children `1..N-1` as a try-sequence; on any failure,
   run child `N` as a cleanup/catch and return `Failure`. Useful for guaranteed
   cleanup without scripting.
-- Still-planned convenience nodes (not yet specified): `Delay`,
-  `ManualSelector`. (`IfThenElse`, `WhileDoElse`, `Switch`, and `SetBlackboard`
-  have since been promoted into the core spec.)
+- Still-planned convenience nodes (not yet specified): `ManualSelector`.
+  (`IfThenElse`, `WhileDoElse`, `Switch`, `Delay`, and `SetBlackboard` have since
+  been promoted into the core spec.)
+
+**Injectable time source for time-based nodes** (surfaced while specifying
+`Delay`): `Timeout` and now `Delay` specify behavior in milliseconds of elapsed
+real time. Supplying time through an injectable clock, rather than reading real
+time directly, would make these nodes deterministic for simulation, record/replay,
+and the debugger - the same instrumentation goals already in scope - and is the
+natural way to exercise their timing behavior. Open: whether to add such a clock
+(and retrofit `Timeout`) or keep real wall-clock time. This does not change the
+`Delay` spec; the behavior is wall-clock either way - it is only about how time
+is obtained.
 
 **Optional wake-up signal** (execution efficiency): let a completing
 `ThreadedActionNode` prompt an immediate re-tick instead of waiting for the next

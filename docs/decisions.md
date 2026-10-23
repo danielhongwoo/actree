@@ -68,8 +68,8 @@ changed, update this log.
   "Observation and instrumentation"). Queued as candidate built-in nodes
   (design-backlog): `RunOnce`, `ParallelAll`, `TryCatch`, alongside the
   already-planned `IfThenElse`/`WhileDoElse`/`Switch`/`Delay`/`SetBlackboard`
-  (`IfThenElse`, `WhileDoElse`, `Switch`, and `SetBlackboard` have since been
-  specified).
+  (`IfThenElse`, `WhileDoElse`, `Switch`, `Delay`, and `SetBlackboard` have since
+  been specified).
   Kept as non-goals: the scripting language with pre/post conditions and the
   `SKIPPED` status (they work against the simple/explicit model), queue-based
   ports (`Loop`/`ConsumeQueue`/`PopFromQueue` - would need a queue value type the
