@@ -50,7 +50,7 @@ propose a concrete fix.
   MISRA C++:2023-informed restrictions on exceptions, recursion, dynamic
   allocation, `std::function`, and no `std::any`).
 - Any new constraint is recorded in the right place: requirement scope in
-  [`prd.md`](../docs/prd.md), or a design challenge in
+  [`prd.md`](../docs/requirements/prd.md), or a design challenge in
   [`design-backlog.md`](../docs/design-backlog.md).
 
 ### E. Doc layering and house rules

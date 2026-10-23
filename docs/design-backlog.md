@@ -4,9 +4,9 @@ A place to keep **candidate features and open questions whose design is not yet
 settled**.
 
 - Once a direction and implementation scope become clear enough, remove the item
-  from here and promote it to the roadmap in [`prd.md`](prd.md) or to the
+  from here and promote it to the roadmap in [`prd.md`](requirements/prd.md) or to the
   relevant component spec.
-- Roadmap items with a decided direction live in [`prd.md`](prd.md); settled
+- Roadmap items with a decided direction live in [`prd.md`](requirements/prd.md); settled
   decisions live in [`decisions.md`](decisions.md) (e.g. replay, fault
   injection).
 
@@ -297,5 +297,5 @@ instead.
 ## Promotion rule
 
 When an item (a) has a decided direction and (b) a clear implementation scope,
-remove it from here and move it to the roadmap in [`prd.md`](prd.md) or to the
+remove it from here and move it to the roadmap in [`prd.md`](requirements/prd.md) or to the
 relevant component spec.

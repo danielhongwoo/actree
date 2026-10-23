@@ -19,7 +19,7 @@ with the project's documentation rules - before any code is written against it.
 2. Read the target spec named in your prompt. Then read what it depends on to
    judge consistency and feasibility: peer specs under `docs/spec/` (especially
    `core.md`, `tree-format.md`, and contracts), and `docs/decisions.md`,
-   `docs/prd.md`, `docs/design-backlog.md` as needed. Use Grep/Glob to locate
+   `docs/requirements/prd.md`, `docs/design-backlog.md` as needed. Use Grep/Glob to locate
    related material rather than assuming.
 3. Evaluate the spec against each checklist lens in scope.
 

@@ -76,7 +76,7 @@ if (built) {
 - [docs/features.md](docs/features.md) - full reference of supported features
 - [docs/spec/overview.md](docs/spec/overview.md) - per-component specs (core/editor/runner/analyzer + contracts)
 - [docs/cpp-coding-guidelines.md](docs/cpp-coding-guidelines.md) - coding rules
-- [docs/prd.md](docs/prd.md) - vision and roadmap (requirements layer)
+- [docs/requirements/prd.md](docs/requirements/prd.md) - vision and roadmap (requirements layer)
 - [docs/decisions.md](docs/decisions.md) - decision log
 - [docs/design-backlog.md](docs/design-backlog.md) - undecided design items
 - [docs/comparison-btcpp.md](docs/comparison-btcpp.md) - feature comparison vs BehaviorTree.CPP v3/v4 (reference)

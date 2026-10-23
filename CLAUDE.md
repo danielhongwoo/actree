@@ -10,7 +10,7 @@ decisions.
 - **Requirements analysis**: every new or changed requirement must get a
   **(at least shallow) feasibility check**. Even without deep design, confirm
   "is it implementable, and what are the key risks/constraints?"; record any
-  constraints in `docs/prd.md` (adjust requirement scope) or
+  constraints in `docs/requirements/prd.md` (adjust requirement scope) or
   `docs/design-backlog.md` (design challenges).
 - The specs under `docs/spec/` are the **single source of truth**.
   Implementation follows the spec.
@@ -77,14 +77,33 @@ guarantee:
 
 ## Documentation rules
 
-- **Language/characters**: all docs are written in English and use **ASCII
-  characters only**. Non-ASCII punctuation (em dash, arrows, bullets, ellipsis,
-  check marks, smart quotes, etc.) is not allowed. Use instead: `-`, `->`,
-  `<->`, `*`, `...`, plain quotes.
-- **Check**: the rule above is enforced by a single script,
-  `scripts/check_docs_ascii.py`. The `doc-check` skill (`/doc-check`) calls it,
-  and the PostToolUse hook (`.claude/hooks/sdd_checks.py`) calls the same
-  script. So the skill, the hook, manual runs, and CI share the same logic.
+- **Language/characters**: English is the authoritative language for every doc,
+  and English text uses **ASCII characters only**. Non-ASCII punctuation (em
+  dash, arrows, bullets, ellipsis, check marks, smart quotes, etc.) is not
+  allowed. Use instead: `-`, `->`, `<->`, `*`, `...`, plain quotes. The only
+  place non-ASCII (Korean) is allowed is the Korean translation files (see
+  "Bilingual docs").
+- **Bilingual docs (English authoritative, Korean translation)**: the
+  requirements (`docs/requirements/prd.md`) and the design specs
+  (`docs/spec/*.md`) are kept in two languages. English is the single source of
+  truth; the Korean version is a translation that follows it, and on any
+  divergence the English wins (translate the English change; do not change
+  meaning in the Korean alone). File convention:
+    - requirements: English `docs/requirements/prd.md`, Korean
+      `docs/requirements/prd.ko.md` (sibling file, `.ko.md` suffix).
+    - specs: English `docs/spec/<name>.md`, Korean `docs/spec/ko/<name>.md` (a
+      `ko/` subdirectory mirroring the English file names).
+  Translate (or re-translate) a doc **only after its English version has been
+  reviewed and is stable** - e.g. once a spec has passed its review loop and is
+  approved - **not** on every intermediate English edit, so review churn does
+  not create throwaway translation work. The Korean file may therefore lag the
+  English between updates; the English is authoritative regardless. A new or
+  updated Korean translation is reviewed by a separate agent before commit.
+- **Check**: the ASCII rule is enforced by a single script,
+  `scripts/check_docs_ascii.py`, which exempts the Korean translation files (any
+  `ko/` directory and any `*.ko.md` file). The `doc-check` skill (`/doc-check`)
+  calls it, and the PostToolUse hook (`.claude/hooks/sdd_checks.py`) calls the
+  same script, so the skill, the hook, manual runs, and CI share the same logic.
 - **Terminology**: use the standard terms widely used in the behavior tree
   domain (overlap with BehaviorTree.CPP is fine). Always append "node" to node
   categories: Leaf node, Control node, Decorator node, Action node, Condition

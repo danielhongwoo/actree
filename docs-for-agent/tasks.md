@@ -1,10 +1,10 @@
 # Task board
 
 The actionable to-do list for `actree` - the granular layer below the
-[`prd.md`](../docs/prd.md) roadmap. It tracks what is in progress, recently done,
+[`prd.md`](../docs/requirements/prd.md) roadmap. It tracks what is in progress, recently done,
 and queued next.
 
-- Big-picture scope lives in [`prd.md`](../docs/prd.md); settled decisions in
+- Big-picture scope lives in [`prd.md`](../docs/requirements/prd.md); settled decisions in
   [`decisions.md`](../docs/decisions.md); undecided design in
   [`design-backlog.md`](../docs/design-backlog.md).
 - "Done" lists only recent milestones for a quick progress view; the full,
@@ -17,9 +17,16 @@ and queued next.
 ## Now (in progress)
 
 - **Built-in node: Delay** (owner: main session; handoff:
-  [`active/delay.md`](active/delay.md)) - writing the spec (a decorator that
-  defers its child by `delay_msec` wall-clock ms), then the spec-review loop and
-  user approval before implementation.
+  [`active/delay.md`](active/delay.md)) - spec approved and committed
+  (`1dec6af`); implementation next (mirror `TimeoutNode`), then the code-review
+  loop.
+- **Bilingual docs (en authoritative / ko translation)** (owner: main session;
+  handoff: [`active/bilingual-docs.md`](active/bilingual-docs.md)) - foundation
+  done (structure, ASCII-check exemption, CLAUDE.md policy, `prd.md` moved to
+  `docs/requirements/`). Korean translation is deferred/on-demand: done per doc
+  only after its English is reviewed/stable (CLAUDE.md "Bilingual docs"), not on
+  every change. Now translating, in order: prd -> spec/overview -> spec/core;
+  remaining specs later.
 
 ## Done (recent milestones)
 
@@ -65,7 +72,7 @@ and queued next.
   blackboard build-time slot resolution / templated `Blackboard<Types...>` (4),
   flowchart / control-flow view (5).
 - Roadmap phases P2 (web monitor) and P3 (remote editing / hot-reload) - see
-  [`prd.md`](../docs/prd.md).
+  [`prd.md`](../docs/requirements/prd.md).
 
 ## Parking lot (decided-not-now / minor)
 

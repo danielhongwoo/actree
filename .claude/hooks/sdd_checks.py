@@ -58,11 +58,11 @@ def main():
             "and contract impact) and sync implementation and tests to the spec." % rel)
 
     # 4. requirements feasibility reminder
-    if rel == "docs/prd.md":
+    if rel == "docs/requirements/prd.md":
         notes.append(
             "[requirements] PRD changed (%s). For each new/changed requirement, run a "
             "shallow feasibility check (is it implementable? key risks/constraints?) and "
-            "record constraints in prd.md or docs/design-backlog.md." % rel)
+            "record constraints in docs/requirements/prd.md or docs/design-backlog.md." % rel)
 
     if notes:
         msg = "\n".join(notes)

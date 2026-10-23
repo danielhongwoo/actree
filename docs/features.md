@@ -543,4 +543,4 @@ This is the P1 (core engine) scope, so the following are **not supported** yet.
   streaming)
 - **Remote editing and hot-reload** (P3)
 
-See [`prd.md`](prd.md) for the full roadmap.
+See [`prd.md`](requirements/prd.md) for the full roadmap.

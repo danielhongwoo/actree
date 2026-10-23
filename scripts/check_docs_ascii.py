@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
 """Check that project docs use only ASCII characters.
 
-Docs are written in English and must stay within printable ASCII (plus tab,
-newline, carriage return). This rejects non-ASCII punctuation that sneaks in
-from editors: smart quotes, em dashes, arrows, bullets, ellipses, etc.
+English docs must stay within printable ASCII (plus tab, newline, carriage
+return). This rejects non-ASCII punctuation that sneaks in from editors: smart
+quotes, em dashes, arrows, bullets, ellipses, etc.
+
+Korean translation files are exempt (they hold UTF-8 Korean): any file inside a
+`ko/` directory or with a `.ko.md` suffix (see CLAUDE.md "Bilingual docs"). The
+exemption is applied even to files passed explicitly, so the PostToolUse hook
+(which passes the edited path) skips them too.
 
 This is the single source of truth for the docs ASCII rule (see CLAUDE.md).
 It is used by: the doc-check skill, the PostToolUse hook, manual runs, and CI.
@@ -42,11 +47,22 @@ def default_targets():
     return files
 
 
+def is_translation(path):
+    """Korean translation files are exempt from the ASCII rule: any file inside
+    a `ko/` directory or with a `.ko.md` suffix (see CLAUDE.md "Bilingual
+    docs"). Applied to explicit paths too, so the hook skips them."""
+    p = path.replace(os.sep, "/")
+    parts = p.split("/")
+    return "ko" in parts[:-1] or p.endswith(".ko.md")
+
+
 def main(argv):
     files = argv[1:] if len(argv) > 1 else default_targets()
     violations = 0
     for f in files:
         if not f.endswith(".md"):
+            continue
+        if is_translation(f):
             continue
         bad = scan(f)
         if bad:
