@@ -17,6 +17,12 @@ and queued next.
 
 ## Done (recent milestones)
 
+- **yyjson JSON parser** - replaced the hand-rolled parser with vendored yyjson
+  (MIT); dependency policy recorded in `external-libraries.md` (`d75a804`).
+- **Coverage tooling + standard** - `scripts/coverage.sh`, per-change
+  `scripts/coverage_diff.sh`, and the coverage note in the review checklist
+  (`1b5456f`, `e82ca94`).
+- **Tests split by topic** - `tests/test_*.cpp` + `test_helpers.h` (`32848ae`).
 - **Subtree + blackboard scope** - spec (reviewed) and implementation; 38 tests
   (`8e4821e` spec, `913b2c6` impl).
 - **Observation and instrumentation hooks** - spec and implementation
