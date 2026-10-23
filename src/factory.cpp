@@ -115,6 +115,7 @@ ActionTreeFactory::ActionTreeFactory() {
   registerBuilder("ReactiveFallback", makeBuilder<ReactiveFallbackNode>());
   registerBuilder("Parallel", makeBuilder<ParallelNode>());
   registerBuilder("IfThenElse", makeBuilder<IfThenElseNode>());
+  registerBuilder("WhileDoElse", makeBuilder<WhileDoElseNode>());
   registerBuilder("Switch", makeBuilder<SwitchNode>());
 
   // Decorator nodes

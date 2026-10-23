@@ -166,4 +166,23 @@ TEST(BuiltinChildCount, IfThenElseAndSwitchRangesAreEnforced) {
     "root": { "type": "Switch", "children": [ { "type": "ok" } ] }
   })")
                    .hasValue());
+  // WhileDoElse shares IfThenElse's 2-3 range: 1 child and 4 children both fail.
+  EXPECT_FALSE(factory
+                   .createTreeFromJson(R"({
+    "root": { "type": "WhileDoElse", "children": [ { "type": "ok" } ] }
+  })")
+                   .hasValue());
+  EXPECT_FALSE(factory
+                   .createTreeFromJson(R"({
+    "root": { "type": "WhileDoElse", "children": [
+      { "type": "ok" }, { "type": "ok" }, { "type": "ok" }, { "type": "ok" } ] }
+  })")
+                   .hasValue());
+  // A valid 2-child WhileDoElse builds.
+  EXPECT_TRUE(factory
+                  .createTreeFromJson(R"({
+    "root": { "type": "WhileDoElse", "children": [
+      { "type": "ok" }, { "type": "ok" } ] }
+  })")
+                  .hasValue());
 }

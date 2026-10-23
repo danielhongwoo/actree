@@ -365,3 +365,218 @@ TEST(Switch, ReactiveHaltsRunningChildWhenVariableChanges) {
   EXPECT_EQ(ca->halts, 1);  // previously-running ca was halted
   EXPECT_EQ(cb->ticks, 1);
 }
+
+TEST(WhileDoElse, RunsDoOnConditionSuccess) {
+  Bag b;
+  auto* wde = b.add<WhileDoElseNode>("wde", cfg());
+  auto* cond = b.add<Scripted>("cond", cfg());
+  auto* do_b = b.add<Scripted>("do", cfg());
+  auto* else_b = b.add<Scripted>("else", cfg());
+  cond->script = {Status::Success};
+  do_b->script = {Status::Success};
+  else_b->script = {Status::Failure};
+  wde->addChild(cond);
+  wde->addChild(do_b);
+  wde->addChild(else_b);
+  EXPECT_EQ(wde->executeTick(), Status::Success);
+  EXPECT_EQ(do_b->ticks, 1);
+  EXPECT_EQ(else_b->ticks, 0);  // else not taken
+}
+
+TEST(WhileDoElse, RunsElseOnConditionFailure) {
+  Bag b;
+  auto* wde = b.add<WhileDoElseNode>("wde", cfg());
+  auto* cond = b.add<Scripted>("cond", cfg());
+  auto* do_b = b.add<Scripted>("do", cfg());
+  auto* else_b = b.add<Scripted>("else", cfg());
+  cond->script = {Status::Failure};
+  do_b->script = {Status::Success};
+  else_b->script = {Status::Success};
+  wde->addChild(cond);
+  wde->addChild(do_b);
+  wde->addChild(else_b);
+  EXPECT_EQ(wde->executeTick(), Status::Success);  // from else
+  EXPECT_EQ(do_b->ticks, 0);
+  EXPECT_EQ(else_b->ticks, 1);
+}
+
+TEST(WhileDoElse, NoElseFailsOnConditionFailure) {
+  Bag b;
+  auto* wde = b.add<WhileDoElseNode>("wde", cfg());
+  auto* cond = b.add<Scripted>("cond", cfg());
+  auto* do_b = b.add<Scripted>("do", cfg());
+  cond->script = {Status::Failure};
+  do_b->script = {Status::Success};
+  wde->addChild(cond);
+  wde->addChild(do_b);
+  EXPECT_EQ(wde->executeTick(), Status::Failure);
+  EXPECT_EQ(do_b->ticks, 0);
+}
+
+TEST(WhileDoElse, ReEvaluatesConditionEveryTick) {
+  // The reactive difference from IfThenElse: the condition is re-ticked every
+  // tick (not latched) while the `do` branch keeps running.
+  Bag b;
+  auto* wde = b.add<WhileDoElseNode>("wde", cfg());
+  auto* cond = b.add<Scripted>("cond", cfg());
+  auto* do_b = b.add<Scripted>("do", cfg());
+  cond->script = {Status::Success};  // stays Success
+  do_b->script = {Status::Running, Status::Running, Status::Success};
+  wde->addChild(cond);
+  wde->addChild(do_b);
+  EXPECT_EQ(wde->executeTick(), Status::Running);
+  EXPECT_EQ(wde->executeTick(), Status::Running);
+  EXPECT_EQ(wde->executeTick(), Status::Success);
+  EXPECT_EQ(cond->ticks, 3);  // re-evaluated every tick, not latched
+  EXPECT_EQ(do_b->ticks, 3);
+}
+
+TEST(WhileDoElse, ConditionFlipHaltsRunningDoAndRunsElse) {
+  // 3-child form: a running `do` is halted when the condition flips to Failure,
+  // and the `else` branch runs the same tick.
+  Bag b;
+  auto* wde = b.add<WhileDoElseNode>("wde", cfg());
+  auto* cond = b.add<Scripted>("cond", cfg());
+  auto* do_b = b.add<Scripted>("do", cfg());
+  auto* else_b = b.add<Scripted>("else", cfg());
+  cond->script = {Status::Success, Status::Failure};
+  do_b->script = {Status::Running};  // keeps running
+  else_b->script = {Status::Success};
+  wde->addChild(cond);
+  wde->addChild(do_b);
+  wde->addChild(else_b);
+  EXPECT_EQ(wde->executeTick(), Status::Running);  // do running
+  EXPECT_EQ(do_b->halts, 0);
+  EXPECT_EQ(wde->executeTick(), Status::Success);  // condition flips -> else
+  EXPECT_EQ(do_b->halts, 1);   // running do halted on the flip
+  EXPECT_EQ(else_b->ticks, 1);
+}
+
+TEST(WhileDoElse, TwoChildConditionFlipHaltsRunningDo) {
+  // 2-child form: when the condition flips to Failure there is no else, so a
+  // running `do` is halted and the node returns Failure.
+  Bag b;
+  auto* wde = b.add<WhileDoElseNode>("wde", cfg());
+  auto* cond = b.add<Scripted>("cond", cfg());
+  auto* do_b = b.add<Scripted>("do", cfg());
+  cond->script = {Status::Success, Status::Failure};
+  do_b->script = {Status::Running};
+  wde->addChild(cond);
+  wde->addChild(do_b);
+  EXPECT_EQ(wde->executeTick(), Status::Running);  // do running
+  EXPECT_EQ(wde->executeTick(), Status::Failure);  // flip -> no else -> Failure
+  EXPECT_EQ(do_b->halts, 1);  // running do halted on the flip
+}
+
+TEST(WhileDoElse, ConditionRunningDefersDecision) {
+  Bag b;
+  auto* wde = b.add<WhileDoElseNode>("wde", cfg());
+  auto* cond = b.add<Scripted>("cond", cfg());
+  auto* do_b = b.add<Scripted>("do", cfg());
+  cond->script = {Status::Running, Status::Success};
+  do_b->script = {Status::Success};
+  wde->addChild(cond);
+  wde->addChild(do_b);
+  EXPECT_EQ(wde->executeTick(), Status::Running);  // condition still deciding
+  EXPECT_EQ(do_b->ticks, 0);                       // no branch ticked yet
+  EXPECT_EQ(wde->executeTick(), Status::Success);  // condition Success -> do
+  EXPECT_EQ(do_b->ticks, 1);
+}
+
+TEST(WhileDoElse, ResetsStatefulConditionToIdleAfterTerminal) {
+  // After a terminal branch result the condition (a StatefulActionNode) is
+  // reset to Idle, so the next run re-enters onStart rather than a stale status.
+  Bag b;
+  auto* wde = b.add<WhileDoElseNode>("wde", cfg());
+  auto* cond = b.add<RunOnce>("cond", cfg());
+  auto* do_b = b.add<Scripted>("do", cfg());
+  do_b->script = {Status::Success};
+  wde->addChild(cond);
+  wde->addChild(do_b);
+  EXPECT_EQ(wde->executeTick(), Status::Running);  // cond onStart -> Running
+  EXPECT_EQ(wde->executeTick(), Status::Success);  // cond Success -> do Success
+  EXPECT_EQ(cond->started, 1);
+  // Second run: the condition must start over from Idle.
+  EXPECT_EQ(wde->executeTick(), Status::Running);
+  EXPECT_EQ(cond->started, 2);  // onStart re-entered (not a stale Success)
+}
+
+TEST(WhileDoElse, HaltResetsRunningChildren) {
+  Bag b;
+  auto* wde = b.add<WhileDoElseNode>("wde", cfg());
+  auto* cond = b.add<Scripted>("cond", cfg());
+  auto* do_b = b.add<Scripted>("do", cfg());
+  cond->script = {Status::Success};
+  do_b->script = {Status::Running};
+  wde->addChild(cond);
+  wde->addChild(do_b);
+  EXPECT_EQ(wde->executeTick(), Status::Running);  // do running
+  wde->halt();
+  EXPECT_EQ(do_b->halts, 1);
+  EXPECT_EQ(wde->status(), Status::Idle);
+  // After halt the condition is evaluated again from the start.
+  EXPECT_EQ(wde->executeTick(), Status::Running);
+  EXPECT_EQ(cond->ticks, 2);
+}
+
+TEST(WhileDoElse, ConditionFlipHaltsRunningElseAndRunsDo) {
+  // Mirror of the do-halt case: a running `else` is halted when the condition
+  // flips back to Success, and the `do` branch runs the same tick (exercises
+  // the haltChild(other) arm with other == 2).
+  Bag b;
+  auto* wde = b.add<WhileDoElseNode>("wde", cfg());
+  auto* cond = b.add<Scripted>("cond", cfg());
+  auto* do_b = b.add<Scripted>("do", cfg());
+  auto* else_b = b.add<Scripted>("else", cfg());
+  cond->script = {Status::Failure, Status::Success};
+  do_b->script = {Status::Success};
+  else_b->script = {Status::Running};  // keeps running
+  wde->addChild(cond);
+  wde->addChild(do_b);
+  wde->addChild(else_b);
+  EXPECT_EQ(wde->executeTick(), Status::Running);  // else running
+  EXPECT_EQ(else_b->halts, 0);
+  EXPECT_EQ(wde->executeTick(), Status::Success);  // condition flips -> do
+  EXPECT_EQ(else_b->halts, 1);  // running else halted on the flip
+  EXPECT_EQ(do_b->ticks, 1);
+}
+
+TEST(WhileDoElse, PropagatesDoFailureAndResets) {
+  // A `do` branch that returns Failure propagates as the node's Failure (not
+  // swallowed into Success) and still resets all children to Idle.
+  Bag b;
+  auto* wde = b.add<WhileDoElseNode>("wde", cfg());
+  auto* cond = b.add<Scripted>("cond", cfg());
+  auto* do_b = b.add<Scripted>("do", cfg());
+  auto* else_b = b.add<Scripted>("else", cfg());
+  cond->script = {Status::Success};
+  do_b->script = {Status::Failure};
+  else_b->script = {Status::Success};
+  wde->addChild(cond);
+  wde->addChild(do_b);
+  wde->addChild(else_b);
+  EXPECT_EQ(wde->executeTick(), Status::Failure);  // do's Failure propagates
+  EXPECT_EQ(else_b->ticks, 0);                      // else not taken
+  EXPECT_EQ(do_b->halts, 1);  // terminal -> all children reset to Idle
+}
+
+TEST(WhileDoElse, ElseRunsAcrossTicksReEvaluatingCondition) {
+  // The else-side mirror of ReEvaluatesConditionEveryTick: while `else` runs
+  // across ticks, the condition is still re-ticked every tick (not latched).
+  Bag b;
+  auto* wde = b.add<WhileDoElseNode>("wde", cfg());
+  auto* cond = b.add<Scripted>("cond", cfg());
+  auto* do_b = b.add<Scripted>("do", cfg());
+  auto* else_b = b.add<Scripted>("else", cfg());
+  cond->script = {Status::Failure};  // stays Failure
+  do_b->script = {Status::Success};
+  else_b->script = {Status::Running, Status::Success};
+  wde->addChild(cond);
+  wde->addChild(do_b);
+  wde->addChild(else_b);
+  EXPECT_EQ(wde->executeTick(), Status::Running);  // else running
+  EXPECT_EQ(wde->executeTick(), Status::Success);  // else completes
+  EXPECT_EQ(cond->ticks, 2);  // re-evaluated every tick, not latched
+  EXPECT_EQ(else_b->ticks, 2);
+  EXPECT_EQ(do_b->ticks, 0);
+}

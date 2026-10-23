@@ -22,8 +22,8 @@ class ControlNode : public TreeNode {
   const std::vector<TreeNode*>& children() const { return children_; }
 
   // Allowed child-count range, validated at tree build. The generic Control
-  // rule is ">= 1"; nodes with a stricter shape (IfThenElse, Switch) override
-  // these.
+  // rule is ">= 1"; nodes with a stricter shape (IfThenElse, WhileDoElse,
+  // Switch) override these.
   virtual size_t minChildren() const { return 1; }
   virtual size_t maxChildren() const {
     return std::numeric_limits<size_t>::max();
@@ -356,6 +356,54 @@ class IfThenElseNode : public ControlNode {
   }
 
   size_t branch_ = 0;  // 0 = evaluate condition, 1 = then, 2 = else
+};
+
+//---------------------------------------------------------------------
+/// Reactive counterpart of IfThenElse (2 or 3 children). Child 0 is the
+/// condition (any node), child 1 the `do` branch, child 2 the optional `else`
+/// branch. Unlike IfThenElse the condition is not latched: it is re-evaluated
+/// every tick, ticked first even while a branch is Running. While the condition
+/// is Running the node returns Running. Otherwise condition Success selects
+/// `do` and Failure selects `else` (or no branch when there is no `else`); a
+/// branch other than the selected one that a previous tick left Running is
+/// halted, so flipping the condition stops the previously running branch. The
+/// selected branch is then ticked and its status returned; on a terminal status
+/// (or Failure with no `else`) all children (the condition included) are
+/// reset to Idle so the next tick re-evaluates the condition from Idle. Holds no
+/// latch state, so the base ControlNode::halt() (halt running children, reset to
+/// Idle) is sufficient.
+class WhileDoElseNode : public ControlNode {
+ public:
+  using ControlNode::ControlNode;
+
+  size_t minChildren() const override { return 2; }
+  size_t maxChildren() const override { return 3; }
+
+ protected:
+  Status tick() override {
+    Status cond = children_[0]->executeTick();
+    if (cond == Status::Running) {
+      return Status::Running;  // condition still deciding; defer
+    }
+    if (cond == Status::Failure && children_.size() < 3) {
+      resetChildren();  // no else: stop a running `do`, reset the condition
+      return Status::Failure;
+    }
+
+    const size_t selected = (cond == Status::Success) ? 1 : 2;  // do : else
+    const size_t other = (selected == 1) ? 2 : 1;
+    // Reactive: a branch left Running that is not the one now selected is halted
+    // before the selected branch runs (guard index 2 for the 2-child form).
+    if (other < children_.size()) {
+      haltChild(other);
+    }
+
+    Status result = children_[selected]->executeTick();
+    if (result != Status::Running) {
+      resetChildren();  // terminal: re-evaluate the condition from Idle next tick
+    }
+    return result;
+  }
 };
 
 //---------------------------------------------------------------------

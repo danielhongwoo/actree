@@ -16,12 +16,15 @@ and queued next.
 
 ## Now (in progress)
 
-- **Built-in node: WhileDoElse** (owner: main session; handoff:
-  [`active/whiledoelse.md`](active/whiledoelse.md)) - spec approved and committed
-  (`689baf5`); implementation next, then the code-review loop.
+- Nothing in progress. See Next for ready-to-start tasks.
 
 ## Done (recent milestones)
 
+- **Built-in node: WhileDoElse** - reactive counterpart of IfThenElse: the
+  condition is re-evaluated every tick (not latched), a de-selected running
+  branch is halted on a condition flip, and a terminal result (or no-else
+  Failure) resets all children incl the condition to Idle. Spec, implementation,
+  and 12 tests (78 total); code-review loop (no blockers) (`689baf5` spec).
 - **Built-in nodes: IfThenElse, Switch, SetBlackboard** - spec (reviewed) and
   implementation; a ControlNode child-count range hook; 65 tests (`4ae9c64`
   spec).
