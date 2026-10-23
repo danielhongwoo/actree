@@ -16,12 +16,15 @@ changed, update this log.
   (GoogleTest) are exempt.
 - **JSON parsing uses the vendored yyjson library (MIT)** instead of a hand-
   rolled parser. Reason: robustness (Unicode, number precision, deep nesting)
-  and it clears the dependency policy - no exceptions (C error codes), allocation
-  bounded via its allocator, single-file and auditable, and it also serializes
-  (reusable for the planned web transport). Parsing happens only at tree build,
-  never on the tick path. Evaluated against jsmn / RapidJSON SAX / PicoJSON and
-  others in [external-libraries.md](external-libraries.md); nlohmann/json and
-  simdjson were rejected for exceptions / per-element allocation / size.
+  and it clears the dependency policy - no exceptions (C error codes),
+  single-file and auditable, and it also serializes (reusable for the planned
+  web transport). It allocates with the C runtime by default; this is
+  policy-compliant because parsing happens only at tree build, never on the tick
+  path (and yyjson can be put on a fixed pool via `yyjson_alc_pool_init` if
+  parse-time determinism is ever required - not done today). Evaluated against
+  jsmn / RapidJSON SAX / PicoJSON and others in
+  [external-libraries.md](external-libraries.md); nlohmann/json and simdjson were
+  rejected for exceptions / per-element allocation / size.
 - **Unify the async action model**. No coroutine variants; the engine
   core is single-threaded and long-running work is tick-based (returns RUNNING).
   Reason: to resolve the "unclear structure" complaint. (Refined: an

@@ -39,7 +39,7 @@ well-tested library.
 | Library | Lang / model | Exceptions | Allocation | Serialize | Size | Fit |
 |---|---|---|---|---|---|---|
 | jsmn | C / tokens | none (error codes) | zero (caller token buffer) | no | ~470 lines, 1 header | best minimalist; needs token-walking glue; parse-only |
-| yyjson | C / DOM (+mutable) | none (error codes) | custom allocator (bounded via a pool buffer) | yes | 1 .c + 1 .h | best balance: robust + serialize + bounded alloc |
+| yyjson | C / DOM (+mutable) | none (error codes) | C runtime by default; optional fixed pool | yes | 1 .c + 1 .h | best balance: robust + serialize + poolable |
 | RapidJSON (SAX) | C++ / SAX (+DOM) | none (configurable ASSERT) | pool allocator (bounded) | yes (Writer) | many headers, large | robust but the heaviest; macro/template heavy |
 | PicoJSON | C++ / DOM | none (error string) | std containers (uncontrolled) | yes | 1 header, small | simple but weak allocation control |
 | sheredom/json.h | C / DOM | none | single malloc block | no | 1 header, small | simple; parse-only |
@@ -54,9 +54,13 @@ Rejected (violate the policy):
 
 ### Recommendation
 
-- **Best balance: yyjson** - no exceptions (C error codes), allocation bounded
-  via a user pool buffer, single-file, and it also serializes (reusable for the
-  planned web transport in P2/P3).
+- **Best balance: yyjson** - no exceptions (C error codes), single-file, and it
+  also serializes (reusable for the planned web transport in P2/P3). It allocates
+  with the C runtime by default; because parsing happens only at tree build (not
+  on the tick path), that is policy-compliant as-is. If parse-time determinism is
+  ever required, yyjson can run on a **fixed memory pool**
+  (`yyjson_alc_pool_init` sized from `yyjson_read_max_memory_usage`) without a
+  library change - we do not do this today.
 - **Most minimal: jsmn** - zero-allocation, no exceptions, tiny; the closest to
   the predictable-memory posture, at the cost of writing the token -> `NodeDef`
   glue and having no serialization.
@@ -65,8 +69,9 @@ Rejected (violate the policy):
 
 ### Decision
 
-**Chosen: yyjson (MIT).** Best balance of robustness, no-exceptions, bounded
-allocation, and serialization for the planned web transport. Vendored as a
+**Chosen: yyjson (MIT).** Best balance of robustness, no-exceptions, build-time-
+only allocation (poolable if determinism is later needed), and serialization for
+the planned web transport. Vendored as a
 single `.c`/`.h` pair under `third_party/yyjson` (compiled into the `actree`
 library; the header is a private include, not part of the public API). The
 hand-rolled `src/json.cpp` and `include/actree/json.h` were removed. The public
