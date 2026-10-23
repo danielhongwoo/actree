@@ -13,16 +13,15 @@ and queued next.
 
 ## Now (in progress)
 
-- **Observation and instrumentation implementation** - building the optional
-  status-change observer + pre-tick override hook per core.md (code
-  writer/reviewer loop).
+- (nothing active)
 
 ## Done (recent milestones)
 
 - **Subtree + blackboard scope** - spec (reviewed) and implementation; 38 tests
   (`8e4821e` spec, `913b2c6` impl).
-- **Observation and instrumentation hooks** - spec only, not yet implemented
-  (`1852260`).
+- **Observation and instrumentation hooks** - spec and implementation
+  (status-change observer + pre-tick override hook), 45 tests (`1852260` spec,
+  `3a004a6` impl).
 - **Multi-agent review workflow** - `spec-reviewer` and `code-reviewer`
   subagents plus shared checklists (`abb5a70`, `09c3ffa`).
 - **BT.CPP v3/v4 comparison** - reference doc (`6425ac6`).
@@ -30,11 +29,6 @@ and queued next.
 
 ## Next (queued, ready to start)
 
-- **Observation and instrumentation implementation**: the spec is written
-  (core.md "Observation and instrumentation") but not implemented. Build the
-  optional status-change observer + pre-tick override hook (observer interfaces,
-  zero cost when unused). Foundation for the monitor, record/replay, debugger,
-  and fault injection. Finalize the interface signatures first.
 - **Quick builtin nodes**: `SetBlackboard`, `IfThenElse`, `Switch` - small and
   self-contained (one node + tests each). Good incremental wins.
 - **clang-tidy google-* fix**: `NOLINT(google-explicit-constructor)` on the
