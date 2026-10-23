@@ -14,7 +14,8 @@ of data flow.
   nodes, blackboard/port and blackboard scope, subtrees, factory, tree
   execution.
 - **Non-goals**: scripting/pre-post-conditions, the SKIPPED status,
-  logging/visualization, additional nodes (IfThenElse, etc.). The node manifest
+  logging/visualization, and further convenience nodes not yet specified
+  (`WhileDoElse`, `Delay`, `ManualSelector`, etc.). The node manifest
   and the concrete subtree representation (JSON) are covered in
   [tree-format.md](tree-format.md).
 
@@ -116,6 +117,33 @@ Control nodes:
   success threshold can no longer be met); otherwise `Running`. Threshold ports:
   `success_count` (default -1 = all), `failure_count` (default 1). A negative
   value is relative to the child count.
+- `IfThenElse`: **2 or 3 children**. Child 0 is the condition (any node; its
+  `Success`/`Failure` selects the branch, `Running` defers the decision), child 1
+  the `then` branch, child 2 the optional `else` branch. Tick child 0 first;
+  while it is `Running`, return `Running`. On child 0 `Success` run the `then`
+  branch, on `Failure` run the `else` branch (or return `Failure` immediately
+  when there is no `else`). The chosen branch is **latched**: while it is latched
+  child 0 is not ticked again, and a `Running` branch keeps returning `Running`
+  across ticks. When the branch reaches `Success`/`Failure` the node returns that
+  status and resets - it halts the branch child and clears the latch, so the next
+  tick re-evaluates child 0 from `Idle`. Not reactive. `halt()` halts whichever
+  child is `Running` and clears the latch.
+- `Switch`: **2 or more children** - `N` case branches (`N >= 1`) followed by
+  exactly one default branch, so `children = N + 1` (a default-only `Switch` is
+  not allowed). Port `variable` holds the value to match, read as a string; ports
+  `case_1 .. case_N` hold the string case values for children `0 .. N-1`; the
+  last child is always the default. Each tick, read `variable` and select the
+  first child (lowest index) whose `case_i` equals it by string comparison, or
+  the default child if none match. A `variable` that resolves to no value (absent
+  key, or a stored value not retrievable as a string) selects the default; a
+  missing or empty `case_i` port simply never matches a non-empty `variable`.
+  `Switch` holds no latch: every tick re-reads `variable` and re-selects,
+  including after the selected child returned a terminal status. **Reactive to
+  the variable**: if no child is currently `Running` (first tick, or after a
+  terminal result) the selected child is ticked directly; if the selection
+  changes while a child is `Running`, that running child is halted before the new
+  selection is ticked. Return the selected child's status. `halt()` halts the
+  currently `Running` child (if any) and resets to `Idle`.
 
 Decorator nodes:
 
@@ -130,6 +158,26 @@ Decorator nodes:
   on a child failure. `Success` on success, `Failure` when exhausted.
 - `Timeout` (port `msec`): on exceeding the time limit, halt the child and
   return `Failure`.
+
+Action nodes:
+
+- `SetBlackboard` (ports `output_key`, `value`): writes into the blackboard
+  entry named by `output_key`, then returns `Success`. `output_key` is a literal
+  key name (not a `{ref}`), resolved and written in the node's own scope, so a
+  boundary binding on that key is honored. `value` is either a literal, stored as
+  a string, or a `{src}` reference: the current value of `src` is copied as the
+  stored `BlackboardValue` unchanged (so the alternative is preserved - except
+  that a `src` resolved across a boundary to a literal binding reads as a string,
+  and is copied as such). `SetBlackboard` returns `Failure` if the copy source
+  `{src}` has no value (nothing to copy) or if the write is rejected (for example
+  `output_key` resolves to a read-only literal-bound key); a literal `value`
+  written to a writable key always succeeds. A leaf node (no children).
+
+Child-count rules. Beyond the generic category rule (Leaf 0, Decorator 1,
+Control >= 1), a built-in node type MAY declare a stricter child-count range
+(`IfThenElse` = 2 or 3; `Switch` >= 2). The build MUST validate the attached
+child count against that range as part of the same build-time structural check,
+returning an error `Result` on violation.
 
 ## blackboard and port
 

@@ -50,6 +50,45 @@ A node is a JSON object with the following fields.
 The format is standard JSON: object/array/string/number/boolean/null and the
 usual escapes (`\n \t \" \\ \uXXXX`).
 
+### Built-in node ports
+
+The normative behavior of these nodes is in [core.md](core.md); this fixes only
+their JSON shape.
+
+- `IfThenElse`: a control node with 2 children (condition, then) or 3 (condition,
+  then, else). No special ports.
+
+```json
+{ "type": "IfThenElse", "children": [
+  { "type": "IsDoorOpen" },
+  { "type": "WalkThrough" },
+  { "type": "OpenDoor" }
+] }
+```
+
+- `Switch`: a control node with `N` case branches plus a final default branch
+  (`children` length `N + 1`, so `N` is fixed by the child count). Port
+  `variable` is the value to match; ports `case_1 .. case_N` give the case values
+  for children `0 .. N-1`. The last child is always the default (it has no
+  `case_i`); it runs when `variable` matches no case.
+
+```json
+{ "type": "Switch",
+  "ports": { "variable": "{color}", "case_1": "red", "case_2": "green" },
+  "children": [
+    { "type": "HandleRed" },
+    { "type": "HandleGreen" },
+    { "type": "HandleDefault" }
+  ] }
+```
+
+- `SetBlackboard`: a leaf action. Port `output_key` names the entry to write;
+  `value` is the literal to store, or a `{src}` reference to copy.
+
+```json
+{ "type": "SetBlackboard", "ports": { "output_key": "answer", "value": "42" } }
+```
+
 ## Subtrees
 
 A subtree is a tree reused inside another tree. The core semantics (child scope,
@@ -134,6 +173,8 @@ BT.CPP `providedPorts()`).
   required flag, default value, description.
 - Undecided: where it is declared (in C++ via `providedPorts()` vs an external
   JSON), how types are notated, the format the analyzer/editor read.
+- Must accommodate **variadic port sets**: `Switch` uses `case_1 .. case_N`
+  where `N` depends on the child count, so a fixed port list cannot express it.
 
 ## Simplification (on hold)
 

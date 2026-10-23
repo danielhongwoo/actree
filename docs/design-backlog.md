@@ -167,6 +167,20 @@ tightly, but the gain is small against the cost (`reinterpret_cast`, alignment,
 object-lifetime management for non-trivial types, strict-aliasing handling), and
 those are themselves MISRA-sensitive.
 
+**Reaffirmed (storage re-examined 2026): keep the bounded variant.** Per-type
+maps buy little here - the widest alternative is `std::string`, so the variant's
+per-slot size waste is small - while costing key-identity complexity, so they
+stay not-taken. Two boundaries are intentional, not gaps:
+- **Large values go off the blackboard, through a user-owned side channel** (an
+  immutable snapshot behind a `shared_ptr`, etc.), as the Objectives and the
+  `ThreadedActionNode` contract already state. Putting bulk data in the variant
+  would make the copy-returning accessor copy it on every read.
+- **A hybrid "small types in the variant, user types in `std::any`/a tag+cast"**
+  is rejected: it reintroduces RTTI or `reinterpret_cast`, which the MISRA-
+  informed rules forbid. If first-class user-defined blackboard values are ever
+  needed, the posture-preserving path is the templated `Blackboard<Types...>`
+  below (a closed, compile-time-extensible set), not type erasure.
+
 **Still open (not part of this decision)**:
 - **Build-time slot resolution**: resolve a port's `{key}` to a concrete
   slot/handle once at tree build, and do direct typed access at tick time (no
@@ -250,8 +264,9 @@ the ones that fit but still need their own design/implementation scope.
 - `TryCatch` (control): run children `1..N-1` as a try-sequence; on any failure,
   run child `N` as a cleanup/catch and return `Failure`. Useful for guaranteed
   cleanup without scripting.
-- Already planned (features.md section 9), reaffirmed as good fits:
-  `IfThenElse`, `WhileDoElse`, `Switch`, `Delay`, `SetBlackboard`.
+- Still-planned convenience nodes (not yet specified): `WhileDoElse`, `Delay`,
+  `ManualSelector`. (`IfThenElse`, `Switch`, and `SetBlackboard` have since been
+  promoted into the core spec.)
 
 **Optional wake-up signal** (execution efficiency): let a completing
 `ThreadedActionNode` prompt an immediate re-tick instead of waiting for the next
