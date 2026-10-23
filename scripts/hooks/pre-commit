@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Pre-commit: if the commit touches core C++ (include/ or src/), confirm every
+# added/changed line is covered by the test suite (scripts/coverage_diff.sh).
+# Blocks the commit on an uncovered changed line.
+#
+# Bypass (when the uncovered lines are intentionally exempt - defensive
+# unreachable code, trivial accessors, etc. - see the coverage note in
+# docs-for-agent/code-review-checklist.md):
+#   ACTREE_SKIP_COVERAGE=1 git commit ...   (or: git commit --no-verify)
+set -euo pipefail
+
+if [ "${ACTREE_SKIP_COVERAGE:-0}" = "1" ]; then
+  exit 0
+fi
+
+ROOT="$(git rev-parse --show-toplevel)"
+
+# Only run when staged changes include a core C++ source/header.
+if ! git diff --cached --name-only | grep -Eq '^(include/|src/).*\.(h|hpp|cpp|cc)$'; then
+  exit 0
+fi
+
+echo "pre-commit: checking coverage of changed lines (include/, src/)..."
+if "$ROOT/scripts/coverage_diff.sh" HEAD; then
+  exit 0
+fi
+
+cat >&2 <<'MSG'
+
+pre-commit: the lines above (added/changed in include/ or src/) are not covered
+by any test. Per the coverage standard (a diagnostic, not a quota): add a test
+for a normative or error path, or - if the line is genuinely exempt (defensive
+unreachable, trivial accessor, vendored code, terminate/OOM) - bypass with:
+
+  ACTREE_SKIP_COVERAGE=1 git commit ...
+
+MSG
+exit 1

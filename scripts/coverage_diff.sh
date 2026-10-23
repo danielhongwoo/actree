@@ -63,4 +63,5 @@ git diff --unified=0 "$BASE" -- 'include/**/*.h' 'src/**/*.cpp' 'include/*.h' 's
     }
     END {
       if (!found) print "All added/changed lines in include/ and src/ are covered."
+      exit(found ? 1 : 0)   # nonzero when any changed line is uncovered
     }'

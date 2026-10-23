@@ -51,6 +51,14 @@ is the same blocking gate, and the user approves the final diff before commit.
 The orchestrator runs the build and tests and provides the results to the
 reviewers, who judge the code statically.
 
+Every code implementation also runs a **coverage check** before the review gate:
+`scripts/coverage_diff.sh` must report that all added/changed lines in `include/`
+and `src/` are covered, or each uncovered line is justified as exempt per the
+coverage note in the checklist (lens F). The same check runs mechanically as a
+git pre-commit hook (`scripts/hooks/pre-commit`, installed by
+`scripts/install-hooks.sh`), which blocks a commit on an unjustified uncovered
+line (bypass with `ACTREE_SKIP_COVERAGE=1` for exempt lines).
+
 ## Documentation rules
 
 - **Language/characters**: all docs are written in English and use **ASCII
@@ -82,12 +90,15 @@ reviewers, who judge the code statically.
 - Build: `cmake -S . -B build && cmake --build build`
 - Test: `ctest --test-dir build --output-on-failure`
 - Example: `./build/actree_example trees/sample.json`
-- Coverage: `scripts/coverage.sh` (builds with `-DACTREE_COVERAGE=ON`, runs the
-  suite, reports coverage for `include/actree` and `src` via llvm-cov).
+- Coverage: `scripts/coverage.sh` (whole-tree report) and
+  `scripts/coverage_diff.sh [BASE]` (lists only the added/changed lines a change
+  left uncovered; exits nonzero if any). Both build with `-DACTREE_COVERAGE=ON`.
+- Git hooks: run `scripts/install-hooks.sh` once after cloning to install the
+  pre-commit coverage check.
 - Tests live in per-topic files under `tests/` sharing `tests/test_helpers.h`;
   all compile into the single `actree_tests` target.
-- The core library is written in C++17 with no external dependencies. Only the
-  tests use GoogleTest (FetchContent).
+- The core library is C++17 with one vendored dependency (yyjson, JSON parsing);
+  only the tests use GoogleTest (FetchContent). See docs/external-libraries.md.
 
 ## Coding rules
 

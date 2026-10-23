@@ -87,7 +87,9 @@ Sequence dereferences end()") over vague concerns.
   is a signal to find the untested path and decide "cover it" (normative/error
   path) or "exempt it" (one of the above) - never to pad the number with weak
   tests. Run `scripts/coverage.sh` and, for a change, `scripts/coverage_diff.sh`
-  to see which specific lines a change left uncovered.
+  to see which specific lines a change left uncovered. The pre-commit hook runs
+  `coverage_diff.sh` and blocks a commit on an uncovered changed line; an
+  intentionally exempt line is bypassed with `ACTREE_SKIP_COVERAGE=1`.
 
 ### G. Style and clarity
 
