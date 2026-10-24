@@ -264,9 +264,9 @@ the ones that fit but still need their own design/implementation scope.
 - `TryCatch` (control): run children `1..N-1` as a try-sequence; on any failure,
   run child `N` as a cleanup/catch and return `Failure`. Useful for guaranteed
   cleanup without scripting.
-- Still-planned convenience nodes (not yet specified): `ManualSelector`.
-  (`IfThenElse`, `WhileDoElse`, `Switch`, `Delay`, and `SetBlackboard` have since
-  been promoted into the core spec.)
+- No convenience nodes remain planned here: `IfThenElse`, `WhileDoElse`,
+  `Switch`, `Delay`, and `SetBlackboard` were promoted into the core spec, and
+  `ManualSelector` is a non-goal (interactive; see decisions.md).
 
 **Injectable time source for time-based nodes** (surfaced while specifying
 `Delay`): `Timeout` and now `Delay` specify behavior in milliseconds of elapsed

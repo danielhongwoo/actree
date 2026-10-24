@@ -63,10 +63,11 @@ and queued next.
 
 ## Next (queued, ready to start)
 
-- **More builtin nodes**: `ManualSelector` - small and self-contained, but first
-  reconcile its status: `decisions.md` lists it as a non-goal (interactive),
-  while here and `design-backlog.md` list it as planned. Decide whether and how
-  it fits the headless tick loop before specifying.
+- **More builtin nodes**: the candidate convenience nodes queued in
+  `decisions.md` / `design-backlog.md` - `RunOnce` (decorator), `ParallelAll`,
+  and `TryCatch` (control). Each is small and self-contained; pick one, write its
+  spec (spec-before-code), then implement. (`ManualSelector` was dropped as a
+  non-goal - interactive; see `decisions.md`.)
 
 ## Later (needs design or a prerequisite)
 
