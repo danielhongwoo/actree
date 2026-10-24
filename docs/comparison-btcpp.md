@@ -74,12 +74,12 @@ optimization.
 | Fallback | yes | yes | present |
 | ReactiveSequence / ReactiveFallback | yes | yes | present |
 | Parallel | yes | yes | present |
-| ParallelAll | no | yes | none |
-| IfThenElse | yes | yes | roadmap |
-| WhileDoElse | yes | yes | roadmap |
-| Switch2..6 | yes | yes | roadmap |
-| ManualSelector | yes | yes | roadmap |
-| TryCatch | no | yes | none |
+| ParallelAll | no | yes | roadmap |
+| IfThenElse | yes | yes | present |
+| WhileDoElse | yes | yes | present |
+| Switch2..6 | yes | yes | present |
+| ManualSelector | yes | yes | non-goal |
+| TryCatch | no | yes | roadmap |
 
 ## 4. Decorator nodes
 
@@ -91,14 +91,14 @@ optimization.
 | RetryUntilSuccessful | yes | yes | present |
 | KeepRunningUntilFailure | yes | yes | present |
 | Timeout | yes | yes | present |
-| Delay | yes | yes | present (spec) |
-| RunOnce | no | yes | none |
+| Delay | yes | yes | present |
+| RunOnce | no | yes | present |
 | Loop (queue consumer: Int/Bool/Double/String) | no | yes | none |
 | ConsumeQueue | yes | yes | none |
 | BlackboardPrecondition (Check Int/Double/String/Bool) | yes | no (replaced by script Precondition) | non-goal |
 | Precondition (script) | no | yes | non-goal (scripting) |
 | SkipUnlessUpdated / WaitValueUpdate (entry-updated) | no | yes | none |
-| SubTree | yes | yes | present (spec) |
+| SubTree | yes | yes | present |
 | SubTreePlus | yes | no (merged into SubTree) | present (as the single SubTree + remap) |
 
 ## 5. Action / utility nodes
@@ -106,7 +106,7 @@ optimization.
 | Node | v3 | v4 | actree |
 |---|---|---|---|
 | AlwaysSuccess / AlwaysFailure | yes | yes | none (trivial to add) |
-| SetBlackboard | yes | yes | roadmap |
+| SetBlackboard | yes | yes | present |
 | UnsetBlackboard | no | yes | none |
 | Sleep | no | yes | none |
 | Script / ScriptCondition | no | yes | non-goal (scripting) |
@@ -140,7 +140,7 @@ frustration with "unclear structure", and inline scripts work against that goal.
 
 | Feature | BT.CPP v3/v4 | actree |
 |---|---|---|
-| SubTree node + child scope | yes | present (spec) |
+| SubTree node + child scope | yes | present |
 | Boundary port remapping | yes | present (bidirectional, or literal) |
 | Isolation by default | yes | present |
 | autoremap (same-name forwarding) | yes | non-goal for now (deferred, additive) |
