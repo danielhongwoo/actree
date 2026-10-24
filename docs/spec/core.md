@@ -119,6 +119,35 @@ Control nodes:
   success threshold can no longer be met); otherwise `Running`. Threshold ports:
   `success_count` (default -1 = all), `failure_count` (default 1). A negative
   value is relative to the child count.
+- `ParallelAll`: evaluates **all** of its children (it does not short-circuit on
+  the first child to resolve, the way `Sequence`/`Fallback` do), but unlike
+  `Parallel` it ticks each child **at most once per round** (a round is one
+  entry-to-verdict span: from all children `Idle` to the tick that produces a
+  verdict and resets them) and **never halts a child early to return a
+  verdict** - it runs every child to completion first, then decides. Each tick, tick every not-yet-completed child once; a child that
+  has reached a terminal status is not ticked again and its result is remembered
+  for the rest of the round. While any child is still `Running`, return
+  `Running` - even once enough children have already failed to meet the
+  threshold. There is no early-failure path: unlike `Parallel` (which can fail as
+  soon as its failure threshold is met or its success threshold becomes
+  unreachable), `ParallelAll` always waits for every child before deciding. The
+  verdict is produced on the tick on which the **last** child reaches a terminal
+  status (so an all-synchronous `ParallelAll` decides on its first tick): it
+  resets all children to `Idle` (so a later entry re-runs them all) and returns
+  `Failure` if the number of failed children >= the failure threshold, otherwise
+  `Success`. Threshold port: `failure_count` (default 1; an absent, unresolved,
+  or non-integer value reads as the default). A negative value counts relative to
+  the child count - it resolves to `child count + 1 + value`, so `-1` means all
+  children must fail and `-2` all but one (mirroring `-1` = "all" for
+  `success_count` in `Parallel`). Because `ParallelAll` always produces a verdict
+  at round end, the effective threshold is then clamped to between 1 and the
+  child count inclusive so that both outcomes stay reachable: the low end fails
+  on any single child failure, the high end only when every child fails. There is
+  no `success_count`. `ParallelAll` takes 1 or more children (the generic
+  control-node range); a single-child `ParallelAll` relays that child's terminal
+  result. `halt()` is the normal control-node halt (halt any `Running` children,
+  reset to `Idle`); a child is stopped early only by the node's own `halt()`,
+  never by a verdict.
 - `IfThenElse`: **2 or 3 children**. Child 0 is the condition (any node; its
   `Success`/`Failure` selects the branch, `Running` defers the decision), child 1
   the `then` branch, child 2 the optional `else` branch. Tick child 0 first;
