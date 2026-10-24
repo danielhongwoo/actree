@@ -225,6 +225,7 @@ classDiagram
     ControlNode <|-- ReactiveSequenceNode
     ControlNode <|-- ReactiveFallbackNode
     ControlNode <|-- ParallelNode
+    ControlNode <|-- ParallelAllNode
 ```
 
 **Decorator nodes** (section 5).
@@ -383,6 +384,16 @@ The Parallel thresholds are tuned by input ports (optional):
 - `failure_count` : default `1` (= any one failure fails)
 - A negative value is relative to the child count (`-1` is all, `-2` is one
   fewer than all).
+
+- **`ParallelAll`** - the **predictable sibling of `Parallel`**: it **never halts
+  a child early**. It ticks every child to completion first (each child runs
+  exactly once per round, not re-ticked after it finishes) and returns `RUNNING`
+  until all are done, even once enough have already failed. Then it returns
+  `FAILURE` if at least `failure_count` children failed, otherwise `SUCCESS`.
+  There is no `success_count`.
+
+- `failure_count` : default `1` (negative is relative to the child count, `-1` =
+  all must fail), clamped to `[1, child count]` so both outcomes stay reachable.
 
 ---
 

@@ -129,6 +129,21 @@ TEST(Factory, RunOnceBuildsAndLatches) {
   EXPECT_EQ(calls, 1);                          // child ticked exactly once
 }
 
+TEST(Factory, ParallelAllBuildsAndReadsFailureCount) {
+  ActionTreeFactory factory;
+  factory.registerSimpleAction("ok", [](TreeNode&) { return Status::Success; });
+  factory.registerSimpleAction("bad", [](TreeNode&) { return Status::Failure; });
+  // failure_count=2 tolerates a single failing child (the default of 1 would
+  // fail here), so this also checks the port is parsed and applied.
+  Result<Tree> built = factory.createTreeFromJson(R"({
+    "root": { "type": "ParallelAll", "ports": { "failure_count": "2" },
+      "children": [ { "type": "ok" }, { "type": "bad" }, { "type": "ok" } ] }
+  })");
+  ASSERT_TRUE(built.hasValue()) << built.error();
+  Tree& tree = built.value();
+  EXPECT_EQ(tree.tickOnce(), Status::Success);  // 1 failure < threshold 2
+}
+
 TEST(SetBlackboard, StoresLiteralAndCopiesReference) {
   ActionTreeFactory factory;
   factory.registerSimpleAction("expect", [](TreeNode& n) {

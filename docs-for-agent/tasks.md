@@ -27,6 +27,17 @@ and queued next.
 
 ## Done (recent milestones)
 
+- **Built-in node: ParallelAll** - control node that ticks all children to
+  completion without halting any early (the predictable sibling of `Parallel`):
+  each tick it ticks every not-yet-completed child once and returns `Running`
+  until all are terminal, even once enough have failed, then returns `Failure`
+  if the number of failed children reaches the failure threshold else `Success`.
+  Port `failure_count` (default 1; negative is relative to the child count, read
+  as the default when absent/non-integer) is clamped to `[1, child count]`; no
+  `success_count`. Spec (reviewed; 2 blockers resolved - port-default and
+  threshold-clamp), implementation, 17 tests (111 total), diff coverage clean
+  (the lone defensive unreachable `Idle` branch exempt), and a demo in the
+  async/parallel example.
 - **Built-in node: RunOnce** - decorator that runs its child to completion once,
   then latches that terminal result and replays it for the node's lifetime
   without re-ticking the child. The latch is the node's recorded status, so a
@@ -77,11 +88,12 @@ and queued next.
 
 ## Next (queued, ready to start)
 
-- **More builtin nodes**: the candidate convenience nodes queued in
-  `decisions.md` / `design-backlog.md` - `ParallelAll` and `TryCatch` (control).
-  Each is small and self-contained; pick one, write its spec (spec-before-code),
-  then implement. (`RunOnce` is done; `ManualSelector` was dropped as a non-goal -
-  interactive; see `decisions.md`.)
+- **More builtin nodes**: the one remaining candidate convenience node queued in
+  `decisions.md` / `design-backlog.md` - `TryCatch` (control): run children
+  `1..N-1` as a try-sequence, and on any failure run child `N` as a
+  cleanup/catch and return `Failure`. Write its spec (spec-before-code), then
+  implement. (`RunOnce` and `ParallelAll` are done; `ManualSelector` was dropped
+  as a non-goal - interactive; see `decisions.md`.)
 
 ## Later (needs design or a prerequisite)
 

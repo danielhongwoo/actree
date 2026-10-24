@@ -254,19 +254,13 @@ the ones that fit but still need their own design/implementation scope.
 
 **Candidate built-in nodes** (structural, no scripting, bounded - all fit):
 
-- `RunOnce` (decorator): tick the child to completion once, then on later ticks
-  return the latched result forever. BT.CPP's `then_skip` option relies on
-  `SKIPPED`, which actree does not have - so actree would keep only the
-  latch-the-result behavior.
-- `ParallelAll` (control): tick all children exactly once (never halting them
-  early), then return based on a failure threshold. A more predictable sibling
-  of `Parallel`.
 - `TryCatch` (control): run children `1..N-1` as a try-sequence; on any failure,
   run child `N` as a cleanup/catch and return `Failure`. Useful for guaranteed
   cleanup without scripting.
-- No convenience nodes remain planned here: `IfThenElse`, `WhileDoElse`,
-  `Switch`, `Delay`, and `SetBlackboard` were promoted into the core spec, and
-  `ManualSelector` is a non-goal (interactive; see decisions.md).
+- No other convenience nodes remain planned here: `RunOnce`, `IfThenElse`,
+  `WhileDoElse`, `Switch`, `Delay`, `ParallelAll`, and `SetBlackboard` were
+  promoted into the core spec, and `ManualSelector` is a non-goal (interactive;
+  see decisions.md).
 
 **Injectable time source for time-based nodes** (surfaced while specifying
 `Delay`): `Timeout` and now `Delay` specify behavior in milliseconds of elapsed
@@ -291,6 +285,17 @@ stamp field per blackboard entry; and the "skip when unchanged" variant wants a
 no-op outcome that actree currently lacks (ties to the `SKIPPED` non-goal) - so
 the node set must be chosen to return a defined `Success`/`Failure`/`Running`
 instead.
+
+---
+
+## 7. Tick-path allocation in the Parallel nodes (cleanup; pre-existing, low priority)
+
+`ParallelNode` and `ParallelAllNode` track per-round child completion with a
+`std::set<size_t>`, which heap-allocates on the tick path - against the
+no-allocation-after-init posture ([cpp-coding-guidelines](cpp-coding-guidelines.md) 3.1).
+Both could size a completion-flag buffer once at build, or derive "already done"
+from each child's terminal `status()` and drop the set entirely. Deferred so the
+two parallel nodes are changed together and stay consistent.
 
 ---
 

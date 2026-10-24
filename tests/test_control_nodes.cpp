@@ -135,6 +135,262 @@ TEST(Parallel, FailureThreshold) {
   EXPECT_EQ(par->executeTick(), Status::Failure);  // one failure, threshold 1
 }
 
+TEST(ParallelAll, AllSuccessOnFirstTick) {
+  // All-synchronous children decide on the first tick (no extra Running tick).
+  Bag b;
+  auto* pa = b.add<ParallelAllNode>("pa", cfg());
+  auto* a = b.add<Scripted>("a", cfg());
+  auto* c = b.add<Scripted>("c", cfg());
+  a->script = {Status::Success};
+  c->script = {Status::Success};
+  pa->addChild(a);
+  pa->addChild(c);
+  EXPECT_EQ(pa->executeTick(), Status::Success);
+}
+
+TEST(ParallelAll, DefaultFailsOnAnyOneFailure) {
+  // Default failure_count=1: any single failure fails (after all have run).
+  Bag b;
+  auto* pa = b.add<ParallelAllNode>("pa", cfg());
+  auto* a = b.add<Scripted>("a", cfg());
+  auto* c = b.add<Scripted>("c", cfg());
+  a->script = {Status::Success};
+  c->script = {Status::Failure};
+  pa->addChild(a);
+  pa->addChild(c);
+  EXPECT_EQ(pa->executeTick(), Status::Failure);
+}
+
+TEST(ParallelAll, WaitsForAllNoShortCircuitNoEarlyHalt) {
+  // A fails on tick 1 while C is still Running: the node must stay Running (no
+  // early-failure short-circuit) and must NOT halt the failed child; the
+  // verdict comes only once C also finishes.
+  Bag b;
+  auto* pa = b.add<ParallelAllNode>("pa", cfg());
+  auto* a = b.add<Scripted>("a", cfg());
+  auto* c = b.add<Scripted>("c", cfg());
+  a->script = {Status::Failure};
+  c->script = {Status::Running, Status::Success};
+  pa->addChild(a);
+  pa->addChild(c);
+  EXPECT_EQ(pa->executeTick(), Status::Running);  // A failed but C still running
+  EXPECT_EQ(a->halts, 0);  // failed child is not halted early
+  EXPECT_EQ(a->ticks, 1);
+  EXPECT_EQ(pa->executeTick(), Status::Failure);  // C done -> verdict (A failed)
+  EXPECT_EQ(a->ticks, 1);  // completed child is not re-ticked
+}
+
+TEST(ParallelAll, CompletedChildNotRetickedAcrossTicks) {
+  Bag b;
+  auto* pa = b.add<ParallelAllNode>("pa", cfg());
+  auto* a = b.add<Scripted>("a", cfg());
+  auto* c = b.add<Scripted>("c", cfg());
+  a->script = {Status::Success};
+  c->script = {Status::Running, Status::Running, Status::Success};
+  pa->addChild(a);
+  pa->addChild(c);
+  EXPECT_EQ(pa->executeTick(), Status::Running);
+  EXPECT_EQ(pa->executeTick(), Status::Running);
+  EXPECT_EQ(pa->executeTick(), Status::Success);
+  EXPECT_EQ(a->ticks, 1);  // ticked once, then remembered
+  EXPECT_EQ(c->ticks, 3);
+}
+
+TEST(ParallelAll, FailureThresholdReached) {
+  // failure_count=2 with 2 of 3 children failing -> Failure (2 >= 2).
+  Bag b;
+  auto* pa = b.add<ParallelAllNode>("pa", cfgPorts({{"failure_count", "2"}}));
+  auto* a = b.add<Scripted>("a", cfg());
+  auto* c = b.add<Scripted>("c", cfg());
+  auto* d = b.add<Scripted>("d", cfg());
+  a->script = {Status::Failure};
+  c->script = {Status::Failure};
+  d->script = {Status::Success};
+  pa->addChild(a);
+  pa->addChild(c);
+  pa->addChild(d);
+  EXPECT_EQ(pa->executeTick(), Status::Failure);
+}
+
+TEST(ParallelAll, FailureThresholdNotReached) {
+  // failure_count=2 with only 1 of 3 children failing -> Success (1 < 2).
+  Bag b;
+  auto* pa = b.add<ParallelAllNode>("pa", cfgPorts({{"failure_count", "2"}}));
+  auto* a = b.add<Scripted>("a", cfg());
+  auto* c = b.add<Scripted>("c", cfg());
+  auto* d = b.add<Scripted>("d", cfg());
+  a->script = {Status::Failure};
+  c->script = {Status::Success};
+  d->script = {Status::Success};
+  pa->addChild(a);
+  pa->addChild(c);
+  pa->addChild(d);
+  EXPECT_EQ(pa->executeTick(), Status::Success);
+}
+
+TEST(ParallelAll, NegativeThresholdMeansAllMustFail) {
+  // failure_count=-1 resolves to "all children must fail"; one success keeps
+  // the node from failing.
+  Bag b;
+  auto* pa = b.add<ParallelAllNode>("pa", cfgPorts({{"failure_count", "-1"}}));
+  auto* a = b.add<Scripted>("a", cfg());
+  auto* c = b.add<Scripted>("c", cfg());
+  auto* d = b.add<Scripted>("d", cfg());
+  a->script = {Status::Failure};
+  c->script = {Status::Failure};
+  d->script = {Status::Success};
+  pa->addChild(a);
+  pa->addChild(c);
+  pa->addChild(d);
+  EXPECT_EQ(pa->executeTick(), Status::Success);  // not all failed
+}
+
+TEST(ParallelAll, NegativeThresholdAllFailed) {
+  Bag b;
+  auto* pa = b.add<ParallelAllNode>("pa", cfgPorts({{"failure_count", "-1"}}));
+  auto* a = b.add<Scripted>("a", cfg());
+  auto* c = b.add<Scripted>("c", cfg());
+  auto* d = b.add<Scripted>("d", cfg());
+  a->script = {Status::Failure};
+  c->script = {Status::Failure};
+  d->script = {Status::Failure};
+  pa->addChild(a);
+  pa->addChild(c);
+  pa->addChild(d);
+  EXPECT_EQ(pa->executeTick(), Status::Failure);  // all failed -> fail
+}
+
+TEST(ParallelAll, ThresholdClampedLowToOne) {
+  // failure_count=0 clamps up to 1: a single failure fails.
+  Bag b;
+  auto* pa = b.add<ParallelAllNode>("pa", cfgPorts({{"failure_count", "0"}}));
+  auto* a = b.add<Scripted>("a", cfg());
+  auto* c = b.add<Scripted>("c", cfg());
+  a->script = {Status::Failure};
+  c->script = {Status::Success};
+  pa->addChild(a);
+  pa->addChild(c);
+  EXPECT_EQ(pa->executeTick(), Status::Failure);
+}
+
+TEST(ParallelAll, ThresholdClampedHighToChildCount) {
+  // failure_count=5 with 3 children clamps down to 3: fails only if all fail.
+  Bag b;
+  auto* pa = b.add<ParallelAllNode>("pa", cfgPorts({{"failure_count", "5"}}));
+  auto* a = b.add<Scripted>("a", cfg());
+  auto* c = b.add<Scripted>("c", cfg());
+  auto* d = b.add<Scripted>("d", cfg());
+  a->script = {Status::Failure};
+  c->script = {Status::Failure};
+  d->script = {Status::Success};
+  pa->addChild(a);
+  pa->addChild(c);
+  pa->addChild(d);
+  EXPECT_EQ(pa->executeTick(), Status::Success);  // 2 of 3 failed, needs all 3
+}
+
+TEST(ParallelAll, NonIntegerPortReadsAsDefault) {
+  // A non-integer failure_count falls back to the default (1).
+  Bag b;
+  auto* pa = b.add<ParallelAllNode>("pa", cfgPorts({{"failure_count", "abc"}}));
+  auto* a = b.add<Scripted>("a", cfg());
+  auto* c = b.add<Scripted>("c", cfg());
+  a->script = {Status::Failure};
+  c->script = {Status::Success};
+  pa->addChild(a);
+  pa->addChild(c);
+  EXPECT_EQ(pa->executeTick(), Status::Failure);  // default 1 -> any failure
+}
+
+TEST(ParallelAll, ResetsAndRerunsOnReentry) {
+  // After a verdict the node resets all children, so a later tick re-runs them.
+  Bag b;
+  auto* pa = b.add<ParallelAllNode>("pa", cfg());
+  auto* a = b.add<Scripted>("a", cfg());
+  auto* c = b.add<Scripted>("c", cfg());
+  a->script = {Status::Success};
+  c->script = {Status::Success};
+  pa->addChild(a);
+  pa->addChild(c);
+  EXPECT_EQ(pa->executeTick(), Status::Success);
+  EXPECT_EQ(pa->executeTick(), Status::Success);
+  EXPECT_EQ(a->ticks, 2);  // re-run on the second entry
+  EXPECT_EQ(c->ticks, 2);
+}
+
+TEST(ParallelAll, HaltResetsRunningChildren) {
+  // halt() while children are Running halts them and resets the node to Idle.
+  Bag b;
+  auto* pa = b.add<ParallelAllNode>("pa", cfg());
+  auto* a = b.add<Scripted>("a", cfg());
+  auto* c = b.add<Scripted>("c", cfg());
+  a->script = {Status::Running, Status::Success};
+  c->script = {Status::Running, Status::Success};
+  pa->addChild(a);
+  pa->addChild(c);
+  EXPECT_EQ(pa->executeTick(), Status::Running);
+  pa->halt();
+  EXPECT_EQ(a->halts, 1);
+  EXPECT_EQ(c->halts, 1);
+  EXPECT_EQ(pa->status(), Status::Idle);
+  pa->executeTick();
+  EXPECT_EQ(a->ticks, 2);  // re-ticked from Idle after halt
+}
+
+TEST(ParallelAll, SingleChildRelaysResult) {
+  Bag b;
+  auto* pa = b.add<ParallelAllNode>("pa", cfg());
+  auto* a = b.add<Scripted>("a", cfg());
+  a->script = {Status::Failure};
+  pa->addChild(a);
+  EXPECT_EQ(pa->executeTick(), Status::Failure);  // 1 child, threshold clamps to 1
+}
+
+TEST(ParallelAll, NegativeThresholdAllButOne) {
+  // failure_count=-2 with 3 children resolves to "all but one" = threshold 2.
+  Bag b;
+  auto* tolerated =
+      b.add<ParallelAllNode>("tolerated", cfgPorts({{"failure_count", "-2"}}));
+  auto* a1 = b.add<Scripted>("a1", cfg());
+  auto* c1 = b.add<Scripted>("c1", cfg());
+  auto* d1 = b.add<Scripted>("d1", cfg());
+  a1->script = {Status::Failure};
+  c1->script = {Status::Success};
+  d1->script = {Status::Success};
+  tolerated->addChild(a1);
+  tolerated->addChild(c1);
+  tolerated->addChild(d1);
+  EXPECT_EQ(tolerated->executeTick(), Status::Success);  // 1 failure < 2
+
+  auto* tripped =
+      b.add<ParallelAllNode>("tripped", cfgPorts({{"failure_count", "-2"}}));
+  auto* a2 = b.add<Scripted>("a2", cfg());
+  auto* c2 = b.add<Scripted>("c2", cfg());
+  auto* d2 = b.add<Scripted>("d2", cfg());
+  a2->script = {Status::Failure};
+  c2->script = {Status::Failure};
+  d2->script = {Status::Success};
+  tripped->addChild(a2);
+  tripped->addChild(c2);
+  tripped->addChild(d2);
+  EXPECT_EQ(tripped->executeTick(), Status::Failure);  // 2 failures >= 2
+}
+
+TEST(ParallelAll, VerdictRecomputedPerRound) {
+  // A failing round followed by a passing round: the verdict must reflect THIS
+  // round's failures, not stale counts/state from the previous round.
+  Bag b;
+  auto* pa = b.add<ParallelAllNode>("pa", cfg());
+  auto* a = b.add<FailsThenSucceeds>("a", cfg());
+  auto* c = b.add<Scripted>("c", cfg());
+  a->threshold = 1;  // fails on round 1, then succeeds on round 2
+  c->script = {Status::Success};
+  pa->addChild(a);
+  pa->addChild(c);
+  EXPECT_EQ(pa->executeTick(), Status::Failure);  // round 1: a fails
+  EXPECT_EQ(pa->executeTick(), Status::Success);  // round 2: a succeeds, recount
+}
+
 TEST(IfThenElse, RunsThenOnConditionSuccess) {
   Bag b;
   auto* ite = b.add<IfThenElseNode>("ite", cfg());

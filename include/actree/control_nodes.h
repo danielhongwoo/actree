@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <limits>
 #include <set>
@@ -303,6 +304,86 @@ class ParallelNode : public ControlNode {
 
   int success_threshold_ = -1;  // default: all children
   int failure_threshold_ = 1;   // default: any one failure
+  std::set<size_t> completed_;
+};
+
+//---------------------------------------------------------------------
+/// Ticks all children to completion without halting any early. Each tick it
+/// ticks every not-yet-completed child once (a completed child's terminal
+/// result is remembered, not re-ticked) and returns Running until every child
+/// is terminal - even once enough have failed to meet the threshold. On the
+/// tick the last child finishes, it resets all children and returns Failure if
+/// the number of failed children reaches the failure threshold, otherwise
+/// Success. A more predictable sibling of Parallel: every child runs exactly
+/// once per round, and a child is stopped early only by halt(), never by a
+/// verdict.
+///
+/// The threshold comes from port "failure_count" (default 1; an absent,
+/// unresolved, or non-integer value is read as the default). A negative value
+/// is relative to the child count (-1 == all must fail). The resolved threshold
+/// is clamped to [1, child count] so both outcomes stay reachable.
+class ParallelAllNode : public ControlNode {
+ public:
+  using ControlNode::ControlNode;
+
+  void halt() override {
+    completed_.clear();
+    ControlNode::halt();
+  }
+
+ protected:
+  Status tick() override {
+    const size_t count = children_.size();
+    size_t failure_num = 0;
+
+    for (size_t i = 0; i < count; ++i) {
+      const bool already_done = completed_.count(i) != 0;
+      const Status child =
+          already_done ? children_[i]->status() : children_[i]->executeTick();
+
+      switch (child) {
+        case Status::Success:
+          completed_.insert(i);
+          break;
+        case Status::Failure:
+          completed_.insert(i);
+          ++failure_num;
+          break;
+        case Status::Running:
+          break;
+        case Status::Idle:
+          // unreachable: executeTick() rejects an Idle result upstream, and a
+          // remembered (already-done) child is terminal by construction.
+          throw LogicError("A child must never return Idle");
+      }
+    }
+
+    if (completed_.size() < count) {
+      return Status::Running;
+    }
+
+    const size_t failure_th =
+        resolveFailureThreshold(getInput<int>("failure_count").value_or(1));
+    completed_.clear();
+    resetChildren();
+    return (failure_num >= failure_th) ? Status::Failure : Status::Success;
+  }
+
+ private:
+  // Resolve a failure_count value to an absolute threshold: a negative value is
+  // relative to the child count (child count + value + 1), then clamp to
+  // [1, child count] so a verdict always keeps both outcomes reachable.
+  size_t resolveFailureThreshold(int failure_count) const {
+    const auto count = static_cast<long>(children_.size());
+    long th = failure_count;
+    if (th < 0) {
+      th = count + th + 1;  // relative to child count; -1 == all
+    }
+    th = std::max(th, 1L);     // clamp low: at least one failure fails
+    th = std::min(th, count);  // clamp high: at most all children
+    return static_cast<size_t>(th);
+  }
+
   std::set<size_t> completed_;
 };
 

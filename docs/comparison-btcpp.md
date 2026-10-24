@@ -74,7 +74,7 @@ optimization.
 | Fallback | yes | yes | present |
 | ReactiveSequence / ReactiveFallback | yes | yes | present |
 | Parallel | yes | yes | present |
-| ParallelAll | no | yes | roadmap |
+| ParallelAll | no | yes | present |
 | IfThenElse | yes | yes | present |
 | WhileDoElse | yes | yes | present |
 | Switch2..6 | yes | yes | present |
