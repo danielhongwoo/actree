@@ -48,7 +48,10 @@ The same loop applies to code. The order of one code iteration is:
 
 1. Implement against the approved spec and write the tests. Build and run the
    tests (`ctest`) freely during this step to catch compile errors and
-   regressions - that is cheap and expected.
+   regressions - that is cheap and expected. For a new built-in node or other
+   major feature, also add or extend an example under `examples/` (see
+   [examples/README.md](examples/README.md)) in the same change - treat the
+   example as part of the feature's definition-of-done.
 2. Code review: spawn the `code-reviewer` subagent against
    `docs-for-agent/code-review-checklist.md` (once per lens group in parallel
    for a thorough pass; read-only). The orchestrator provides the build/test
@@ -124,7 +127,9 @@ guarantee:
 
 - Build: `cmake -S . -B build && cmake --build build`
 - Test: `ctest --test-dir build --output-on-failure`
-- Example: `./build/actree_example trees/sample.json`
+- Examples: standalone concept apps under `examples/` (see
+  [examples/README.md](examples/README.md)), e.g. `./build/actree_ex_reactive`;
+  `./build/actree_example trees/sample.json` loads a tree from a file.
 - Coverage: `scripts/coverage.sh` (whole-tree report) and
   `scripts/coverage_diff.sh [BASE]` (lists only the added/changed lines a change
   left uncovered; exits nonzero if any). Both build with `-DACTREE_COVERAGE=ON`.

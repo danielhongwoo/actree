@@ -73,27 +73,19 @@ if (built) {
 
 ## Examples
 
-`actree_example` loads a tree from a JSON file and ticks it to completion,
-printing each node as it runs so the tick order is visible. The runner registers
-a small palette of demo leaf nodes (`Say`, `Succeed`, `Fail`, `RunFor`,
-`CheckFlag`, `TrueForTicks`, plus the robot-themed nodes used by `sample.json`);
-the control, decorator, and built-in action nodes come from the library.
+The `examples/` directory holds a set of standalone apps, each focused on one
+concept: control flow, async actions and Parallel, reactive nodes, decorators,
+time-based decorators, the blackboard, subtrees, and building a tree in C++.
+They build with the project and print each node as it runs, so a run shows the
+tick order.
 
 ```sh
-./build/actree_example trees/<name>.json
+./build/actree_ex_reactive                 # one concept per app
+./build/actree_example trees/sample.json   # or load a tree from a JSON file
 ```
 
-| Tree | Demonstrates |
-|---|---|
-| `sample.json` | Sequence, SequenceWithMemory, RetryUntilSuccessful, and a stateful async action |
-| `fallback.json` | Fallback recovering after its primary child fails |
-| `parallel.json` | Parallel with `success_count` 2; the still-running child is halted once the threshold is met |
-| `switch.json` | Switch selecting a case by a blackboard `variable` (written with SetBlackboard) |
-| `ifthenelse.json` | IfThenElse taking the else branch from a blackboard-driven condition |
-| `reactive.json` | ReactiveSequence re-checking its guard every tick and halting the running child when the guard turns false (ends in FAILURE by design) |
-| `whiledoelse.json` | WhileDoElse halting the `do` branch when the condition flips, then running `else` |
-| `decorators.json` | Repeat, Inverter, ForceSuccess, and Delay (a 50 ms deferral) |
-| `subtree.json` | A named SubTree with boundary `remap`, reading a parent value through its own scope |
+See [examples/README.md](examples/README.md) for the full list and what each app
+demonstrates.
 
 ## Documentation
 

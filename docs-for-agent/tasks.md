@@ -26,6 +26,11 @@ and queued next.
 
 ## Done (recent milestones)
 
+- **Examples suite** - split the single JSON-runner example into standalone
+  concept apps under `examples/` (control flow, async/Parallel, reactive,
+  decorators, time, blackboard, subtree, programmatic build), covering every
+  built-in node family; shared demo leaves in `examples/demo_nodes.h`. Standing
+  rule now in CLAUDE.md: a new major feature ships with an example.
 - **Built-in node: Delay** - decorator that defers its child: on entry it
   latches `delay_msec` and a start time and returns `Running` without ticking
   the child until the real-time delay elapses, then ticks the child each tick

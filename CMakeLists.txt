@@ -44,9 +44,26 @@ target_include_directories(actree PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_include_directories(actree PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/third_party/yyjson)
 
-# --- Example --------------------------------------------------------
-add_executable(actree_example examples/main.cpp)
+# --- Examples -------------------------------------------------------
+# Each example is a standalone app focused on one concept (see examples/
+# README.md). file_runner is the generic "load a .json tree" runner, kept as
+# actree_example for the trees/sample.json walkthrough; the rest build as
+# actree_ex_<concept>.
+add_executable(actree_example examples/file_runner.cpp)
 target_link_libraries(actree_example PRIVATE actree)
+
+foreach(ex
+    sequence_fallback
+    async_parallel
+    reactive
+    decorators
+    time
+    blackboard
+    subtree
+    programmatic)
+  add_executable(actree_ex_${ex} examples/${ex}.cpp)
+  target_link_libraries(actree_ex_${ex} PRIVATE actree)
+endforeach()
 
 # --- Tests (GoogleTest via FetchContent) ----------------------------
 enable_testing()
