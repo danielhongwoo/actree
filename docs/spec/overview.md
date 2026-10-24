@@ -22,7 +22,7 @@ behavior before spreading out into implementation.
 ## Component relationships
 
 ```mermaid
-flowchart LR
+flowchart TD
     editor -- "author JSON tree" --> format[BT definition format]
     format --> core
     runner -- "load/tick" --> core

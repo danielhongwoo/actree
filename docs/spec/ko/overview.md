@@ -22,7 +22,7 @@ actree 기반 행동 트리 시스템의 스펙을 **컴포넌트별로 나누�
 ## Component relationships
 
 ```mermaid
-flowchart LR
+flowchart TD
     editor -- "author JSON tree" --> format[BT definition format]
     format --> core
     runner -- "load/tick" --> core
