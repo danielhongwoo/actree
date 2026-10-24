@@ -1,0 +1,10 @@
+{
+  "root": {
+    "type": "Fallback",
+    "children": [
+      { "type": "Fail", "name": "try-primary" },
+      { "type": "Say", "name": "recover",
+        "ports": { "message": "primary failed; recovering" } }
+    ]
+  }
+}

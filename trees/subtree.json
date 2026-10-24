@@ -1,0 +1,20 @@
+{
+  "root": "Main",
+  "trees": {
+    "Main": {
+      "type": "Sequence",
+      "children": [
+        { "type": "SetBlackboard",
+          "ports": { "output_key": "target", "value": "ball" } },
+        { "type": "SubTree", "id": "Grasp", "remap": { "object": "{target}" } }
+      ]
+    },
+    "Grasp": {
+      "type": "Sequence",
+      "children": [
+        { "type": "Say", "name": "approach", "ports": { "message": "{object}" } },
+        { "type": "Say", "name": "grab", "ports": { "message": "grabbing it" } }
+      ]
+    }
+  }
+}

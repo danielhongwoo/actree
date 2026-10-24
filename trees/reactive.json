@@ -1,0 +1,9 @@
+{
+  "root": {
+    "type": "ReactiveSequence",
+    "children": [
+      { "type": "TrueForTicks", "name": "guard", "ports": { "ticks": "3" } },
+      { "type": "RunFor", "name": "guarded-work", "ports": { "ticks": "10" } }
+    ]
+  }
+}

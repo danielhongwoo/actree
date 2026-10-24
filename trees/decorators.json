@@ -1,0 +1,24 @@
+{
+  "root": {
+    "type": "Sequence",
+    "children": [
+      { "type": "Repeat", "ports": { "num_cycles": "3" },
+        "children": [
+          { "type": "Say", "name": "beep", "ports": { "message": "beep" } }
+        ]
+      },
+      { "type": "Inverter",
+        "children": [ { "type": "Fail", "name": "expected-failure" } ]
+      },
+      { "type": "ForceSuccess",
+        "children": [ { "type": "Fail", "name": "ignored-failure" } ]
+      },
+      { "type": "Delay", "ports": { "delay_msec": "50" },
+        "children": [
+          { "type": "Say", "name": "delayed",
+            "ports": { "message": "ran after a 50ms delay" } }
+        ]
+      }
+    ]
+  }
+}

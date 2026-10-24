@@ -1,0 +1,11 @@
+{
+  "root": {
+    "type": "WhileDoElse",
+    "children": [
+      { "type": "TrueForTicks", "name": "while-cond", "ports": { "ticks": "2" } },
+      { "type": "RunFor", "name": "do-work", "ports": { "ticks": "10" } },
+      { "type": "Say", "name": "else-branch",
+        "ports": { "message": "condition turned false" } }
+    ]
+  }
+}
