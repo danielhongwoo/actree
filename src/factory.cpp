@@ -127,6 +127,7 @@ ActionTreeFactory::ActionTreeFactory() {
   registerBuilder("Repeat", makeBuilder<RepeatNode>());
   registerBuilder("RetryUntilSuccessful", makeBuilder<RetryNode>());
   registerBuilder("Timeout", makeBuilder<TimeoutNode>());
+  registerBuilder("Delay", makeBuilder<DelayNode>());
 
   // Action nodes
   registerBuilder("SetBlackboard", makeBuilder<SetBlackboardNode>());

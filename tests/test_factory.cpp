@@ -97,6 +97,19 @@ TEST(Factory, NameFieldAndInvalidPortType) {
   EXPECT_FALSE(bad.hasValue());
 }
 
+// Delay is registered and builds as a one-child decorator; delay_msec 0 ticks
+// the child on the first tick.
+TEST(Factory, DelayBuildsAndTicksChild) {
+  ActionTreeFactory factory;
+  factory.registerSimpleAction("ok", [](TreeNode&) { return Status::Success; });
+  Result<Tree> built = factory.createTreeFromJson(R"({
+    "root": { "type": "Delay", "ports": { "delay_msec": 0 },
+              "children": [ { "type": "ok" } ] }
+  })");
+  ASSERT_TRUE(built.hasValue()) << built.error();
+  EXPECT_EQ(built.value().tickOnce(), Status::Success);
+}
+
 TEST(SetBlackboard, StoresLiteralAndCopiesReference) {
   ActionTreeFactory factory;
   factory.registerSimpleAction("expect", [](TreeNode& n) {

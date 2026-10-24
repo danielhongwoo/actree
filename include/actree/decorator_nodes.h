@@ -234,4 +234,45 @@ class TimeoutNode : public DecoratorNode {
   std::chrono::steady_clock::time_point deadline_{};
 };
 
+/// Defers its child: on entry, waits `delay_msec` of real time returning
+/// `Running` without ticking the child; once elapsed, ticks the child every
+/// tick and returns its status (the delay is not re-applied while it runs). On
+/// the child's terminal status it returns to Idle, so a later entry waits again.
+/// Reads the delay once at entry from port "delay_msec" (default 0 = no wait);
+/// an absent, unresolved or non-integer value reads as the default.
+class DelayNode : public DecoratorNode {
+ public:
+  using DecoratorNode::DecoratorNode;
+
+  void halt() override {
+    started_ = false;
+    DecoratorNode::halt();
+  }
+
+ protected:
+  Status tick() override {
+    const auto now = std::chrono::steady_clock::now();
+    if (!started_) {
+      started_ = true;
+      // Latch the delay at entry (unlike TimeoutNode, which re-reads every
+      // tick). An absent/unresolved/non-integer port reads as the default 0, so
+      // reset to it rather than keeping a previous value.
+      const int delay_msec = getInput<int>("delay_msec").value_or(0);
+      deadline_ = now + std::chrono::milliseconds(delay_msec);
+    }
+    if (now < deadline_) {
+      return Status::Running;  // still waiting; do not tick the child
+    }
+    Status child = child_->executeTick();
+    if (child != Status::Running) {
+      started_ = false;  // terminal -> back to Idle; a later entry re-waits
+    }
+    return child;
+  }
+
+ private:
+  bool started_ = false;
+  std::chrono::steady_clock::time_point deadline_{};
+};
+
 }  // namespace actree

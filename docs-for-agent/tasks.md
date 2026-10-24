@@ -16,10 +16,6 @@ and queued next.
 
 ## Now (in progress)
 
-- **Built-in node: Delay** (owner: main session; handoff:
-  [`active/delay.md`](active/delay.md)) - spec approved and committed
-  (`1dec6af`); implementation next (mirror `TimeoutNode`), then the code-review
-  loop.
 - **Bilingual docs (en authoritative / ko translation)** (owner: main session;
   handoff: [`active/bilingual-docs.md`](active/bilingual-docs.md)) - foundation
   done (structure, ASCII-check exemption, CLAUDE.md policy, `prd.md` moved to
@@ -30,6 +26,13 @@ and queued next.
 
 ## Done (recent milestones)
 
+- **Built-in node: Delay** - decorator that defers its child: on entry it
+  latches `delay_msec` and a start time and returns `Running` without ticking
+  the child until the real-time delay elapses, then ticks the child each tick
+  (the delay is not re-applied) and returns to Idle on a terminal result so a
+  later entry re-waits. An absent/unresolved/non-integer port reads as the
+  default 0 (no wait). Implementation + 9 tests (87 total); code-review loop
+  (no blockers) (`1dec6af` spec).
 - **Built-in node: WhileDoElse** - reactive counterpart of IfThenElse: the
   condition is re-evaluated every tick (not latched), a de-selected running
   branch is halted on a condition flip, and a terminal result (or no-else
