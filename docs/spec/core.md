@@ -41,7 +41,9 @@ enum class Status { Idle, Running, Success, Failure };
   - `virtual Status tick()` (protected, pure virtual): each node's actual
     behavior.
   - `virtual void halt()`: stops a `Running` node and its descendants, resetting
-    to `Idle`.
+    to `Idle`. (A node MAY retain a latched terminal result across `halt()` where
+    its own rule says so; `RunOnce` is the one built-in that does, staying at its
+    terminal status instead of resetting - see its rule below.)
   - `status()`, `name()`, `uid()`, `registrationId()`, `config()`.
   - `getInput<T>(key) -> std::optional<T>`, `setOutput<T>(key, value) -> bool`.
 - **Category (`NodeCategory`) and child-count invariants** (enforced at tree
@@ -169,6 +171,29 @@ Decorator nodes:
   `Success`/`Failure` respectively.
 - `KeepRunningUntilFailure`: `Running` while the child keeps succeeding,
   `Failure` on failure.
+- `RunOnce` (no ports): runs its child to completion once, then latches that
+  result and replays it for the rest of the node's lifetime. On the entry tick
+  (any tick taken while the node is `Idle` with nothing latched: the first tick,
+  or the first tick after an in-progress `halt()` reset described below) and
+  every later tick until the child completes, the node ticks the child and
+  returns `Running` while the child is `Running`. When the node first records a
+  terminal status - normally because the child returned `Success` or `Failure`
+  (a terminal result forced through the pre-tick hook counts the same) - it
+  latches that status and is considered completed. Once completed, every
+  `executeTick()` records (and `status()` reports) the latched terminal status
+  and the child is NOT ticked again; the node never returns to `Idle` or
+  `Running` thereafter. The latch is retained for the node's lifetime and is NOT
+  cleared by `halt()`: a `halt()` on a completed `RunOnce` is a no-op - the
+  recorded status stays at the latched terminal value, so it causes no status
+  change and no observer notification - and a reactive parent that halts and
+  later re-selects a completed `RunOnce` still gets the latched result without
+  the child running again. This is a deliberate, node-specific exception to the
+  general rule that `halt()` resets a node to `Idle` (see the Node model). By
+  contrast, a `halt()` taken while the first run is still in progress - the child
+  is `Running` and nothing has been latched yet - halts the child and resets the
+  node to `Idle` (the normal halt), so a later entry starts the run over. (actree
+  has no `SKIPPED` status, so a completed `RunOnce` replays the child's actual
+  result rather than reporting a skip.)
 - `Repeat` (port `num_cycles`, default 1, -1 = infinite): repeat until the child
   succeeds the given number of times. Immediately `Failure` on a child failure.
 - `RetryUntilSuccessful` (port `num_attempts`, default 1, -1 = infinite): retry
