@@ -26,7 +26,7 @@ Then run any of them:
 | `actree_ex_sequence_fallback` | ordered control flow | Sequence, Fallback, SequenceWithMemory |
 | `actree_ex_async_parallel` | async actions and Parallel | Parallel (with a stateful async action) |
 | `actree_ex_reactive` | re-evaluate children every tick | ReactiveSequence, ReactiveFallback, WhileDoElse |
-| `actree_ex_decorators` | result and repeat decorators | Inverter, ForceSuccess, ForceFailure, Repeat, RetryUntilSuccessful, KeepRunningUntilFailure |
+| `actree_ex_decorators` | result and repeat decorators | Inverter, ForceSuccess, ForceFailure, Repeat, RetryUntilSuccessful, KeepRunningUntilFailure, RunOnce |
 | `actree_ex_time` | time-based decorators | Delay, Timeout |
 | `actree_ex_blackboard` | shared data and branching | SetBlackboard, Switch, IfThenElse |
 | `actree_ex_subtree` | composition and scope | SubTree (with a boundary remap) |

@@ -6,8 +6,11 @@
 //  - Repeat                  re-runs the child until it succeeds num_cycles times.
 //  - RetryUntilSuccessful    re-runs the child on failure up to num_attempts.
 //  - KeepRunningUntilFailure re-runs the child while it succeeds; ends on failure.
+//  - RunOnce                 runs the child once, then replays the latched result.
 //
 // (Delay and Timeout, the time-based decorators, are in examples/time.cpp.)
+
+#include <iostream>
 
 #include "actree/actree.h"
 #include "demo_nodes.h"
@@ -61,6 +64,36 @@ int main() {
     "root": { "type": "KeepRunningUntilFailure",
       "children": [ { "type": "TrueForTicks", "name": "guard", "ports": { "ticks": "3" } } ] }
   })");
+
+  // RunOnce runs its child to completion once, then replays that result for the
+  // rest of its life without re-running the child - even across a halt(). We
+  // tick by hand to show it: "init" runs only on tick 1; tick 2 and a tick after
+  // halt() replay Success without running "init" again.
+  factory.registerSimpleAction("init-once", [calls = 0](TreeNode& n) mutable {
+    ++calls;
+    std::cout << "  [init-once] " << n.name() << " ran (call " << calls << ")\n";
+    return Status::Success;
+  });
+  Result<Tree> built = factory.createTreeFromJson(R"({
+    "root": { "type": "RunOnce",
+      "children": [ { "type": "init-once", "name": "init" } ] }
+  })");
+  if (!built) {
+    std::cerr << "error: " << built.error() << "\n";
+    return 2;
+  }
+  Tree& tree = built.value();
+  std::cout << "=== RunOnce runs the child once, then replays (even across halt) ===\n";
+  std::cout << "tick 1 (child runs):\n";
+  Status t1 = tree.tickOnce();
+  std::cout << "  -> " << toString(t1) << "\n";
+  std::cout << "tick 2 (replayed, child not run):\n";
+  Status t2 = tree.tickOnce();
+  std::cout << "  -> " << toString(t2) << "\n";
+  tree.halt();  // completed RunOnce: halt is a no-op, the latch survives
+  std::cout << "tick 3 after halt() (still replayed, child still not run):\n";
+  Status t3 = tree.tickOnce();
+  std::cout << "  -> " << toString(t3) << "\n\n";
 
   return rc;
 }

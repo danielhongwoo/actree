@@ -177,3 +177,122 @@ TEST(Decorator, DelayElapsesThenTicksChildWithoutReapplying) {
   EXPECT_EQ(delay->executeTick(), Status::Running);
   EXPECT_EQ(a->ticks, 3);
 }
+
+// RunOnce ticks its child once to a terminal status, then replays that status on
+// every later tick without ticking the child again.
+TEST(Decorator, RunOnceRunsChildOnceThenReplaysSuccess) {
+  Bag b;
+  auto* once = b.add<RunOnceNode>("once", cfg());
+  auto* a = b.add<Scripted>("a", cfg());
+  a->script = {Status::Success};
+  once->setChild(a);
+  EXPECT_EQ(once->executeTick(), Status::Success);
+  EXPECT_EQ(a->ticks, 1);
+  EXPECT_EQ(once->status(), Status::Success);
+  EXPECT_EQ(once->executeTick(), Status::Success);  // replay, not re-run
+  EXPECT_EQ(once->executeTick(), Status::Success);
+  EXPECT_EQ(a->ticks, 1);  // child ticked exactly once
+}
+
+// A latched Failure replays as Failure.
+TEST(Decorator, RunOnceLatchesFailure) {
+  Bag b;
+  auto* once = b.add<RunOnceNode>("once", cfg());
+  auto* a = b.add<Scripted>("a", cfg());
+  a->script = {Status::Failure};
+  once->setChild(a);
+  EXPECT_EQ(once->executeTick(), Status::Failure);
+  EXPECT_EQ(once->executeTick(), Status::Failure);  // replay
+  EXPECT_EQ(a->ticks, 1);
+}
+
+// Running is not "completed": the child keeps being ticked until it returns a
+// terminal status, which is then latched and replayed.
+TEST(Decorator, RunOnceRunsRunningChildToCompletion) {
+  Bag b;
+  auto* once = b.add<RunOnceNode>("once", cfg());
+  auto* a = b.add<Scripted>("a", cfg());
+  a->script = {Status::Running, Status::Running, Status::Success};
+  once->setChild(a);
+  EXPECT_EQ(once->executeTick(), Status::Running);
+  EXPECT_EQ(once->executeTick(), Status::Running);
+  EXPECT_EQ(once->executeTick(), Status::Success);  // latches here
+  EXPECT_EQ(a->ticks, 3);
+  EXPECT_EQ(once->executeTick(), Status::Success);  // replay
+  EXPECT_EQ(a->ticks, 3);  // child not ticked again
+}
+
+// halt() on a completed RunOnce is a no-op: the latched terminal status is kept
+// (not reset to Idle), the child is not halted, and a later tick still replays
+// without re-running the child.
+TEST(Decorator, RunOnceCompletedHaltIsNoOp) {
+  Bag b;
+  auto* once = b.add<RunOnceNode>("once", cfg());
+  auto* a = b.add<Scripted>("a", cfg());
+  a->script = {Status::Success};
+  once->setChild(a);
+  EXPECT_EQ(once->executeTick(), Status::Success);
+  EXPECT_EQ(a->ticks, 1);
+  once->halt();
+  EXPECT_EQ(once->status(), Status::Success);  // still latched, not Idle
+  EXPECT_EQ(a->halts, 0);                       // completed child not halted
+  EXPECT_EQ(once->executeTick(), Status::Success);  // still replays
+  EXPECT_EQ(a->ticks, 1);                       // child never re-run
+}
+
+// halt() while the first run is still in progress resets the node to Idle and
+// halts the running child; a later entry starts the run over.
+TEST(Decorator, RunOnceInProgressHaltResetsAndReenters) {
+  Bag b;
+  auto* once = b.add<RunOnceNode>("once", cfg());
+  auto* a = b.add<Scripted>("a", cfg());
+  a->script = {Status::Running, Status::Success};
+  once->setChild(a);
+  EXPECT_EQ(once->executeTick(), Status::Running);
+  EXPECT_EQ(a->ticks, 1);
+  once->halt();
+  EXPECT_EQ(once->status(), Status::Idle);  // in-progress halt resets
+  EXPECT_EQ(a->halts, 1);                    // running child halted
+  EXPECT_EQ(once->executeTick(), Status::Running);  // re-entry runs child again
+  EXPECT_EQ(a->ticks, 2);
+}
+
+// A terminal result forced on the RunOnce node through the pre-tick hook latches
+// the same as a real completion: the hook bypasses tick() (so the child is never
+// reached), and a later tick replays the latched status without ticking the
+// child. This guards the "forced result counts the same" clause against a future
+// refactor that moves the latch out of the recorded status.
+TEST(Decorator, RunOnceForcedTerminalLatches) {
+  ActionTreeFactory factory;
+  int ticks = 0;
+  factory.registerSimpleAction("counter", [&ticks](TreeNode&) {
+    ++ticks;
+    return Status::Success;
+  });
+  Result<Tree> built = factory.createTreeFromJson(R"({
+    "root": { "type": "RunOnce", "children": [ { "type": "counter" } ] }
+  })");
+  ASSERT_TRUE(built.hasValue()) << built.error();
+  Tree& tree = built.value();
+
+  // Force Failure on the RunOnce node's entry tick only; nullopt thereafter.
+  struct ForceOnceOnRoot : PreTickHook {
+    const TreeNode* target = nullptr;
+    bool fired = false;
+    std::optional<Status> onPreTick(const TreeNode& node,
+                                    uint64_t) noexcept override {
+      if (!fired && &node == target) {
+        fired = true;
+        return Status::Failure;
+      }
+      return std::nullopt;
+    }
+  } hook;
+  hook.target = tree.root();
+  tree.setPreTickHook(&hook);
+
+  EXPECT_EQ(tree.tickOnce(), Status::Failure);  // forced terminal, latched
+  EXPECT_EQ(ticks, 0);                          // tick() bypassed, child untouched
+  EXPECT_EQ(tree.tickOnce(), Status::Failure);  // replayed from the latch
+  EXPECT_EQ(ticks, 0);                          // child still never ticked
+}

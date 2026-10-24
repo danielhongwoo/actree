@@ -124,6 +124,7 @@ ActionTreeFactory::ActionTreeFactory() {
   registerBuilder("ForceFailure", makeBuilder<ForceFailureNode>());
   registerBuilder("KeepRunningUntilFailure",
                   makeBuilder<KeepRunningUntilFailureNode>());
+  registerBuilder("RunOnce", makeBuilder<RunOnceNode>());
   registerBuilder("Repeat", makeBuilder<RepeatNode>());
   registerBuilder("RetryUntilSuccessful", makeBuilder<RetryNode>());
   registerBuilder("Timeout", makeBuilder<TimeoutNode>());

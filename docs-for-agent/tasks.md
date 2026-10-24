@@ -9,7 +9,8 @@ and queued next.
   [`design-backlog.md`](../docs/design-backlog.md).
 - "Done" lists only recent milestones for a quick progress view; the full,
   authoritative record is git history and `decisions.md`. Trim old entries
-  rather than letting the list grow without bound.
+  rather than letting the list grow without bound. Each entry notes its gate
+  evidence (test count and the diff-coverage result).
 - Running across multiple sessions / worktrees: see
   [`sessions.md`](sessions.md). A `Now` entry carries `owner:` and has a handoff
   note in [`active/`](active); claim before starting, hand back when done.
@@ -26,6 +27,14 @@ and queued next.
 
 ## Done (recent milestones)
 
+- **Built-in node: RunOnce** - decorator that runs its child to completion once,
+  then latches that terminal result and replays it for the node's lifetime
+  without re-ticking the child. The latch is the node's recorded status, so a
+  pre-tick-forced terminal latches the same; `halt()` on a completed `RunOnce` is
+  a deliberate no-op (the terminal status survives halt), while an in-progress
+  halt resets to Idle and re-runs on re-entry. Spec (reviewed), implementation,
+  7 tests (94 total), diff coverage clean (all added include/src lines covered),
+  and a demo in the decorators example.
 - **Examples suite** - split the single JSON-runner example into standalone
   concept apps under `examples/` (control flow, async/Parallel, reactive,
   decorators, time, blackboard, subtree, programmatic build), covering every
@@ -69,10 +78,10 @@ and queued next.
 ## Next (queued, ready to start)
 
 - **More builtin nodes**: the candidate convenience nodes queued in
-  `decisions.md` / `design-backlog.md` - `RunOnce` (decorator), `ParallelAll`,
-  and `TryCatch` (control). Each is small and self-contained; pick one, write its
-  spec (spec-before-code), then implement. (`ManualSelector` was dropped as a
-  non-goal - interactive; see `decisions.md`.)
+  `decisions.md` / `design-backlog.md` - `ParallelAll` and `TryCatch` (control).
+  Each is small and self-contained; pick one, write its spec (spec-before-code),
+  then implement. (`RunOnce` is done; `ManualSelector` was dropped as a non-goal -
+  interactive; see `decisions.md`.)
 
 ## Later (needs design or a prerequisite)
 

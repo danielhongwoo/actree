@@ -237,9 +237,11 @@ classDiagram
     DecoratorNode <|-- ForceSuccessNode
     DecoratorNode <|-- ForceFailureNode
     DecoratorNode <|-- KeepRunningUntilFailureNode
+    DecoratorNode <|-- RunOnceNode
     DecoratorNode <|-- RepeatNode
     DecoratorNode <|-- RetryNode
     DecoratorNode <|-- TimeoutNode
+    DecoratorNode <|-- DelayNode
 ```
 
 - **`TreeNode`**: the abstract base of every node. Provides the common interface
@@ -394,9 +396,11 @@ Wrap a **single** child to change its result or repeat/limit it.
 | `ForceSuccess` | `RUNNING` if the child is `RUNNING`, otherwise always `SUCCESS`. | - |
 | `ForceFailure` | `RUNNING` if the child is `RUNNING`, otherwise always `FAILURE`. | - |
 | `KeepRunningUntilFailure` | stays `RUNNING` while the child keeps succeeding, and `FAILURE` once the child fails. | - |
+| `RunOnce` | runs the child once to a terminal result, then replays that result on every later tick without re-running the child. The latch survives `halt()`. | - |
 | `Repeat` | repeats until the child succeeds `num_cycles` times. If the child fails mid-way, immediately `FAILURE`. | `num_cycles` (default 1, `-1` is infinite) |
 | `RetryUntilSuccessful` | retries up to `num_attempts` times when the child fails. `SUCCESS` on success, `FAILURE` when all attempts are used up. | `num_attempts` (default 1, `-1` is infinite) |
 | `Timeout` | if the child does not finish within `msec` milliseconds, halts the child and returns `FAILURE`. | `msec` |
+| `Delay` | defers the child by `delay_msec` of real time (returns `RUNNING` without ticking the child), then ticks it to completion. | `delay_msec` (default 0) |
 
 ---
 
@@ -533,12 +537,8 @@ Accessors: `tree.root()`, `tree.blackboard()`, `tree.nodes()`.
 This is the P1 (core engine) scope, so the following are **not supported** yet.
 
 - **XML input** and BehaviorTree.CPP-compatible XML import (JSON only for now)
-- **Subtrees** and subtree port remapping
 - **Scripting and pre/post-conditions** (`_skipIf`, `_failureIf`, etc.) and the
   `SKIPPED` status
-- More built-in nodes still to come: `ManualSelector`, etc.
-  (`IfThenElse`, `WhileDoElse`, `Switch`, `Delay`, and `SetBlackboard` are
-  specified in the core spec; `Delay` is spec-only, not yet implemented.)
 - **Logging/visualization** (P2: web browser monitor, WebSocket status
   streaming)
 - **Remote editing and hot-reload** (P3)

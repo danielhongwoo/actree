@@ -116,6 +116,39 @@ class KeepRunningUntilFailureNode : public DecoratorNode {
   }
 };
 
+/// Runs its child to completion once, then latches that terminal result and
+/// replays it for the node's lifetime without ticking the child again. The
+/// latch is the node's own recorded status: a terminal `status()` means the
+/// child already completed, so the child is not ticked again. Unlike the other
+/// decorators, `halt()` on a completed `RunOnce` is a no-op - the latched
+/// terminal status is kept (not reset to `Idle`), so a reactive parent that
+/// halts and re-selects it never re-runs the child. A `halt()` while the first
+/// run is still in progress (child `Running`, nothing latched) resets to `Idle`
+/// as usual, so a later entry starts the run over. (actree has no `SKIPPED`
+/// status, so a completed `RunOnce` replays the child's actual result.)
+class RunOnceNode : public DecoratorNode {
+ public:
+  using DecoratorNode::DecoratorNode;
+
+  void halt() override {
+    if (status() == Status::Success || status() == Status::Failure) {
+      return;  // completed: keep the latched terminal status
+    }
+    DecoratorNode::halt();  // in progress: normal halt (reset to Idle)
+  }
+
+ protected:
+  Status tick() override {
+    // status() here is the previously recorded status (executeTick records it
+    // after tick). A terminal value means the child already completed once:
+    // replay it without ticking the child again. Otherwise run the child.
+    if (status() == Status::Success || status() == Status::Failure) {
+      return status();
+    }
+    return child_->executeTick();
+  }
+};
+
 /// Repeats the child until it succeeds `num_cycles` times. If the child fails,
 /// returns Failure immediately. num_cycles == -1 means forever.
 /// Reads the count from port "num_cycles" when present.

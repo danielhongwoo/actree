@@ -110,6 +110,25 @@ TEST(Factory, DelayBuildsAndTicksChild) {
   EXPECT_EQ(built.value().tickOnce(), Status::Success);
 }
 
+// RunOnce is registered and builds as a one-child decorator; it ticks the child
+// once and replays the latched result on later ticks.
+TEST(Factory, RunOnceBuildsAndLatches) {
+  ActionTreeFactory factory;
+  int calls = 0;
+  factory.registerSimpleAction("count", [&calls](TreeNode&) {
+    ++calls;
+    return Status::Success;
+  });
+  Result<Tree> built = factory.createTreeFromJson(R"({
+    "root": { "type": "RunOnce", "children": [ { "type": "count" } ] }
+  })");
+  ASSERT_TRUE(built.hasValue()) << built.error();
+  Tree& tree = built.value();
+  EXPECT_EQ(tree.tickOnce(), Status::Success);
+  EXPECT_EQ(tree.tickOnce(), Status::Success);  // replay
+  EXPECT_EQ(calls, 1);                          // child ticked exactly once
+}
+
 TEST(SetBlackboard, StoresLiteralAndCopiesReference) {
   ActionTreeFactory factory;
   factory.registerSimpleAction("expect", [](TreeNode& n) {
