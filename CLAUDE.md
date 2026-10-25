@@ -87,8 +87,9 @@ guarantee:
   place non-ASCII (Korean) is allowed is the Korean translation files (see
   "Bilingual docs").
 - **Bilingual docs (English authoritative, Korean translation)**: the
-  requirements (`docs/requirements/prd.md`) and the design specs
-  (`docs/spec/*.md`) are kept in two languages. English is the single source of
+  requirements (`docs/requirements/prd.md`), the design specs
+  (`docs/spec/*.md`), and the features overview (`docs/features.md`) are kept in
+  two languages. English is the single source of
   truth; the Korean version is a translation that follows it, and on any
   divergence the English wins (translate the English change; do not change
   meaning in the Korean alone). File convention:
@@ -96,6 +97,8 @@ guarantee:
       `docs/requirements/prd.ko.md` (sibling file, `.ko.md` suffix).
     - specs: English `docs/spec/<name>.md`, Korean `docs/spec/ko/<name>.md` (a
       `ko/` subdirectory mirroring the English file names).
+    - features overview: English `docs/features.md`, Korean
+      `docs/features.ko.md` (sibling file, `.ko.md` suffix).
   Translate (or re-translate) a doc **only after its English version has been
   reviewed and is stable** - e.g. once a spec has passed its review loop and is
   approved - **not** on every intermediate English edit, so review churn does
