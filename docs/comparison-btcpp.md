@@ -15,9 +15,9 @@ C++ BT library and actree's semantic reference, so this document records, from
 several angles, what actree's core covers relative to BT.CPP v3 and v4 - and,
 just as importantly, where actree deliberately diverges.
 
-This compares actree's **core spec** (not only what is implemented today; some
-specified items such as subtrees are not yet implemented) against BT.CPP's
-shipped features.
+This compares actree's **core spec** against BT.CPP's shipped features. The core
+engine is now implemented, so for the core a `present` row is also shipped today
+(the node manifest is the one item still only `proposed`).
 
 ## How to read the tables
 
@@ -38,11 +38,11 @@ Each actree cell uses one of:
   top: a scripting language with pre/post conditions and the `SKIPPED` status,
   node substitution for testing, an event-driven wake-up mechanism, and the
   Groot2 observability stack.
-- Most of what actree lacks falls into three buckets: **convenience built-in
-  nodes** (largely roadmap), **tooling subsystems** (replaced by actree's planned
-  web monitor / remote editing, which is the project's reason to exist), and a
-  few features that are **deliberate non-goals** (notably scripting and
-  `SKIPPED`).
+- With the convenience **built-in nodes** now largely present, what actree still
+  lacks is mainly **tooling subsystems** (replaced by actree's planned web monitor
+  / remote editing, which is the project's reason to exist) and a few
+  **deliberate non-goals** (notably scripting and `SKIPPED`); only a few minor or
+  queue-based nodes remain unadded or are non-goals.
 
 ## 1. Status model
 
