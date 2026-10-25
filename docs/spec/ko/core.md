@@ -12,7 +12,7 @@
 ## Scope and non-goals
 
 - **Scope**: status, 노드 모델과 생명주기, 내장 노드의 반환 규칙, 블랙보드/포트
-  및 블랙보드 스코프, 서브트리, 팩토리, 트리 실행.
+  및 블랙보드 스코프, 서브트리, 팩토리(다중 문서 `include` 합성 포함), 트리 실행.
 - **Non-goals**: 스크립팅/사전-사후조건, SKIPPED status,
   로깅/시각화, 그리고 아직 명세되지 않은 추가 편의 노드(`ManualSelector` 등).
   노드 매니페스트와 구체적인 서브트리 표현(JSON)은
@@ -451,12 +451,63 @@ status 스트림에 블랙보드 스냅샷을 더한 것 위에 세워진다(값
   `registerSimpleAction/Condition`, `registerBuilder`, `isRegistered`.
 - 생성은 **반환 기반**이다(예외가 아님,
   [../cpp-coding-guidelines.md](../../cpp-coding-guidelines.md) 참조):
-  - `createTreeFromJson(text) -> Result<Tree>`
+  - `createTreeFromJson(text) -> Result<Tree>` (비어 있지 않은 `include`를 선언한
+    문서는 거부)
+  - `createTreeFromJson(text, resolver) -> Result<Tree>` (`include`를 따라감)
+  - `createTreeFromFile(path) -> Result<Tree>` (파일시스템 편의; `include`를
+    따라감)
   - `createTreeFromDefinition(NodeDef) -> Result<Tree>` (단일 익명 트리)
   - `createTreeFromDefinition(TreeSet) -> Result<Tree>` (이름 붙은 트리 + 서브트리)
-  - `parseDefinitionFromJson(text) -> Result<TreeSet>`
-  - `TreeSet`은 진입 트리와 `SubTree` 참조를 확장하는 데 쓰이는 이름 붙은 트리
-    테이블을 보유한다.
+  - `parseDefinitionFromJson(text) -> Result<TreeSet>` (비어 있지 않은 `include`를
+    선언한 문서는 거부)
+  - `parseDefinitionFromJson(text, resolver) -> Result<TreeSet>` (`include`를
+    따라가며 병합된 이름 붙은 트리 테이블을 반환)
+  - `parseDefinitionFromFile(path) -> Result<TreeSet>` (파일시스템 편의;
+    `include`를 따라감)
+  - `NodeDef`는 파싱된 단일 노드 트리 IR(익명 트리 하나)이고, `TreeSet`은 진입
+    트리와 `SubTree` 참조를 확장하는 데 쓰이는 이름 붙은 트리 테이블이다.
+- **다중 문서 합성(`include`).** `SourceResolver`는 `include` 참조를 문서로
+  해석한다: `(ref, from) -> Result<ResolvedDocument>`이며, `ResolvedDocument`는
+  `{ id, text }`다. `ref`는 식별자가 `from`인 문서에 적힌 그대로의 참조
+  문자열이고, resolver는 참조된 문서의 `text`와 안정적인 canonical `id`를
+  반환한다(두 해석이 같은 문서를 가리키는 것은 그 `id`가 같을 때 그리고
+  그때뿐이다). 합성은 `id`를 키로 삼아, 둘 이상의 경로로 도달한 문서를 중복
+  제거하고(한 번만 병합, 중복 아님), include 사이클을 검출하며(현재 include
+  경로에 이미 있는 `id`로 재진입 - 직접 self-include 포함 - 은 에러 Result), 또한
+  그 문서 자신의 `include` 엔트리를 해석할 때 넘기는 `from`으로 쓴다. 엔트리
+  문서의 식별자는 진입 호출에 따라 다르다: `createTreeFromFile(path)` /
+  `parseDefinitionFromFile(path)` 경로에서는 엔트리 파일의 canonical 경로다(그리고
+  엔트리 자신의 `include` 엔트리에 대한 `from`이 된다). bare
+  `createTreeFromJson(text, resolver)` / `parseDefinitionFromJson(text, resolver)`
+  경로에서는 엔트리 텍스트가 resolver를 거치지 않고 직접 주어지므로, 엔트리는
+  resolver가 만들어내는 모든 `id`와 구별되는 고유 식별자를 가지며, 자신의
+  `include` 엔트리는 빈 `from`으로 해석된다(resolver가 이를 엔트리 컨텍스트로
+  해석한다). 합성(`include`를 따라가고, 이름 붙은 트리 테이블을 병합하고, 중복
+  이름과 사이클을 검출하는 일)은 전적으로 resolver를 통해 이루어지며 자체적으로
+  I/O를 하지 않는다. 따라서 호스트 무관(파일시스템, 인메모리, 네트워크)이다. 해석
+  실패(not found, 읽기 에러, 거부된 참조)는 에러 Result를 반환하며, 그 메시지는
+  실패한 참조와 그 참조원 문서를 식별하는 것이 좋다(SHOULD). `include`는 문서
+  텍스트 수준 지시자로, `*FromJson` / `*FromFile` 경로에서만 해석된다.
+  `*FromDefinition` 진입점은 이미 병합된 구조를 받으므로 해석할 것이 없다. resolver
+  없는 `createTreeFromJson(text)`와 `parseDefinitionFromJson(text)`는 비어 있지
+  않은 `include`를 선언한 문서를 에러 Result로 거부하며, 그 메시지는 `include`에
+  resolver가 필요함을 알리는 것이 좋다(SHOULD).
+- **파일시스템 로더(`createTreeFromFile` / `parseDefinitionFromFile`).** 이들은
+  파일시스템 resolver를 공급한다. 참조는 참조원 파일의 디렉터리를 기준으로
+  해석되고 어휘적으로 정규화된다(디스크를 건드리지 않고 `..`를 해소). confinement
+  검사는 이 정규화된 경로에 적용되며, 그다음 존재하는 컴포넌트의 symlink를 해소해
+  문서의 canonical `id`를 만든다. confinement 루트는 엔트리 파일의 canonical 절대
+  디렉터리이며(`id`에 쓰는 것과 같은 정규화), 한 번 계산해 로드 전체 동안
+  고정된다(경로 traversal 가드). 정규화된 대상이 그 루트 밖으로 벗어나는 참조,
+  symlink로 루트를 벗어나는 대상, 그리고 기본 정책상 절대 참조는 각각 트리 생성이
+  에러 Result를 반환하게 한다. 대상이 존재하지 않는 참조는 confinement 에러가
+  아니라 not-found 해석 실패다. 가드와 문서 식별자 양쪽의 경로 비교는 호스트
+  플랫폼의 관례(대소문자와 구분자)를 따른다. 그래서 대소문자만 다른 두 경로 표기는
+  대소문자 비구분 호스트에서는 한 문서(한 번만 병합)지만 대소문자 구분
+  호스트에서는 둘(양쪽이 같은 트리 이름이면 중복 이름 에러)이다. 파일시스템이 아닌
+  resolver는 자신의 `id`를 정의하므로 영향받지 않는다. `include` 포맷 계약과 이
+  confinement 완화에 대한 open question은 [tree-format.md](../tree-format.md)에
+  있다.
 - `Tree`: `tickOnce() -> Status`, `tickWhileRunning() -> Status`, `halt()`,
   `root()`, `blackboard()`, `nodes()`, 그리고 선택적 계측 탭
   `setObserver(TreeObserver*)` / `setPreTickHook(PreTickHook*)`(기본적으로 꺼짐;
