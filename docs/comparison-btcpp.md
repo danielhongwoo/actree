@@ -151,6 +151,7 @@ frustration with "unclear structure", and inline scripts work against that goal.
 |---|---|---|---|
 | XML | yes (primary) | yes (primary) | none |
 | JSON | no | yes (added) | present (primary) |
+| Multi-file composition (`include`) | yes (`<include>`) | yes (`<include>`) | present (`include`, JSON) |
 
 actree is JSON-native by choice (a natural fit for web transport and editing).
 It does not aim for XML or BT.CPP-compatible import.

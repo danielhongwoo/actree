@@ -11,8 +11,8 @@ of data flow.
 ## Scope and non-goals
 
 - **Scope**: status, the node model and lifecycle, the return rules of built-in
-  nodes, blackboard/port and blackboard scope, subtrees, factory, tree
-  execution.
+  nodes, blackboard/port and blackboard scope, subtrees, factory (with
+  multi-document `include` composition), tree execution.
 - **Non-goals**: scripting/pre-post-conditions, the SKIPPED status,
   logging/visualization, and further convenience nodes not yet specified
   (`ManualSelector`, etc.). The node manifest
@@ -482,12 +482,70 @@ supports snapshotting).
   `registerSimpleAction/Condition`, `registerBuilder`, `isRegistered`.
 - Creation is **return-based** (not exceptions, see
   [../cpp-coding-guidelines.md](../cpp-coding-guidelines.md)):
-  - `createTreeFromJson(text) -> Result<Tree>`
+  - `createTreeFromJson(text) -> Result<Tree>` (rejects a document declaring a
+    non-empty `include`)
+  - `createTreeFromJson(text, resolver) -> Result<Tree>` (follows `include`)
+  - `createTreeFromFile(path) -> Result<Tree>` (filesystem convenience; follows
+    `include`)
   - `createTreeFromDefinition(NodeDef) -> Result<Tree>` (single anonymous tree)
   - `createTreeFromDefinition(TreeSet) -> Result<Tree>` (named trees + subtrees)
-  - `parseDefinitionFromJson(text) -> Result<TreeSet>`
-  - `TreeSet` holds the entry tree plus the named-tree table used to expand
-    `SubTree` references.
+  - `parseDefinitionFromJson(text) -> Result<TreeSet>` (rejects a document
+    declaring a non-empty `include`)
+  - `parseDefinitionFromJson(text, resolver) -> Result<TreeSet>` (follows
+    `include`, returning the merged named-tree table)
+  - `parseDefinitionFromFile(path) -> Result<TreeSet>` (filesystem convenience;
+    follows `include`)
+  - `NodeDef` is the parsed single-node tree IR (one anonymous tree); `TreeSet`
+    is the entry tree plus the named-tree table used to expand `SubTree`
+    references.
+- **Multi-document composition (`include`).** A `SourceResolver` resolves an
+  `include` reference to a document: `(ref, from) -> Result<ResolvedDocument>`,
+  where `ResolvedDocument` is `{ id, text }`. `ref` is the reference string
+  exactly as written in the document whose identity is `from`; the resolver
+  returns the referenced document's `text` and a stable canonical `id` (two
+  resolutions denote the same document iff their `id`s are equal). Composition
+  uses `id` as the key to deduplicate a document reached along more than one path
+  (merged once, not a duplicate), to detect include cycles (re-entering an `id`
+  already on the current include path - including a direct self-include - is an
+  error Result), and as the `from` passed when resolving that document's own
+  `include` entries. The entry document's identity depends on the entry call: on
+  the `createTreeFromFile(path)` / `parseDefinitionFromFile(path)` paths it is the
+  entry file's canonical path (and the `from` for the entry's own `include`
+  entries); on the bare `createTreeFromJson(text, resolver)` /
+  `parseDefinitionFromJson(text, resolver)` path the entry text is supplied
+  directly rather than fetched through the resolver, so the entry has a
+  distinguished identity distinct from every resolver-produced `id`, and its own
+  `include` entries are resolved with an empty `from` that the resolver interprets
+  as the entry context.
+  Composition - following `include`, merging the named-tree tables, and detecting
+  duplicate names and cycles - is driven entirely through the resolver and
+  performs no I/O of its own, so it is host-agnostic (filesystem, in-memory, or
+  network). A resolution failure (not found, read error, or a rejected reference)
+  returns an error Result that SHOULD identify the failing reference and its
+  referring document. `include` is a document-text-level directive resolved only
+  on the `*FromJson` / `*FromFile` paths; the `*FromDefinition` entry points
+  receive already-merged structures and have nothing to resolve. The resolver-less
+  `createTreeFromJson(text)` and `parseDefinitionFromJson(text)` reject a document
+  that declares a non-empty `include` with an error Result whose message SHOULD
+  indicate that `include` requires a resolver.
+- **Filesystem loader (`createTreeFromFile` / `parseDefinitionFromFile`).** These
+  supply a filesystem resolver. A reference is resolved against the referring
+  file's directory and lexically normalized (resolving `..` without touching the
+  disk); the confinement check applies to this normalized path; symlinks on
+  existing components are then resolved to form the document's canonical `id`. The
+  confinement root is the canonical absolute directory of the entry file - the
+  same normalization used for `id`s - computed once and fixed for the whole load
+  (a path-traversal guard). A reference whose normalized target falls outside that
+  root, a target that escapes it through a symlink, and an absolute reference
+  under the default policy each make creation return an error Result; a reference
+  whose target does not exist is a not-found resolution failure, not a confinement
+  error. Path comparison for both the guard and document identity follows the host
+  platform's convention (case and separator), so two path spellings that differ
+  only in case are one document (merged once) on a case-insensitive host but two
+  (the same tree name in both then a duplicate-name error) on a case-sensitive
+  host; a non-filesystem resolver defines its own `id` and is unaffected. The
+  `include` format contract, and the open question of relaxing this confinement,
+  are in [tree-format.md](tree-format.md).
 - `Tree`: `tickOnce() -> Status`, `tickWhileRunning() -> Status`, `halt()`,
   `root()`, `blackboard()`, `nodes()`, and the optional instrumentation taps
   `setObserver(TreeObserver*)` / `setPreTickHook(PreTickHook*)` (off by default;

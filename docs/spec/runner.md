@@ -26,7 +26,9 @@ The host process that loads a built BT, runs it (ticks), and exposes
 
 ## Normative behavior (to be written)
 
-- Load: JSON -> `createTreeFromJson` -> `Tree`.
+- Load: a single-document tree via `createTreeFromJson`; a tree split across
+  files from its entry file via `createTreeFromFile` (which follows `include`).
+  Both yield a `Tree`.
 - Tick loop: periodic `tickOnce()`; emit each transition as a log/stream.
 - Hot-reload: on receiving new JSON, data-driven rebuild (rebuild from the
   registered node palette). Keep the process but **restart the tree** (no

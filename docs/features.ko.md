@@ -511,7 +511,7 @@ if (!built) {
 }
 
 Result<Tree>    b2  = factory.createTreeFromDefinition(nodeDef);              // from an in-memory IR (NodeDef)
-Result<NodeDef> def = ActionTreeFactory::parseDefinitionFromJson(jsonText);  // parse only
+Result<TreeSet> def = ActionTreeFactory::parseDefinitionFromJson(jsonText);  // parse only
 ```
 
 `Result<T>` API: `hasValue()` / `explicit operator bool`, `value()`, `error()`.

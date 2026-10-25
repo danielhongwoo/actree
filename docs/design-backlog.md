@@ -293,6 +293,17 @@ Both could size a completion-flag buffer once at build, or derive "already done"
 from each child's terminal `status()` and drop the set entirely. Deferred so the
 two parallel nodes are changed together and stay consistent.
 
+## 8. `<filesystem>` link dependency from `createTreeFromFile` (constraint; low priority)
+
+The multi-document `include` loader puts the filesystem convenience
+(`createTreeFromFile` / `parseDefinitionFromFile`) in the core library, which
+pulls in `<filesystem>`. C++17 makes it available, but it is not header-only at
+link time on older toolchains: GCC < 9 needs `-lstdc++fs` and libc++ < 9 needs
+`-lc++fs`. The core is otherwise deliberately near-dependency-free and
+C++17-portable (easy to adopt elsewhere, e.g. ROS), so downstream adopters on
+those toolchains must add the link flag; modern toolchains need nothing. Recorded
+as a constraint only - the decision (filesystem convenience in the core) stands.
+
 ---
 
 ## Promotion rule
