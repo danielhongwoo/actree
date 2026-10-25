@@ -254,13 +254,9 @@ the ones that fit but still need their own design/implementation scope.
 
 **Candidate built-in nodes** (structural, no scripting, bounded - all fit):
 
-- `TryCatch` (control): run children `1..N-1` as a try-sequence; on any failure,
-  run child `N` as a cleanup/catch and return `Failure`. Useful for guaranteed
-  cleanup without scripting.
-- No other convenience nodes remain planned here: `RunOnce`, `IfThenElse`,
-  `WhileDoElse`, `Switch`, `Delay`, `ParallelAll`, and `SetBlackboard` were
-  promoted into the core spec, and `ManualSelector` is a non-goal (interactive;
-  see decisions.md).
+- None remain: `RunOnce`, `IfThenElse`, `WhileDoElse`, `Switch`, `Delay`,
+  `ParallelAll`, `TryCatch`, and `SetBlackboard` were all promoted into the core
+  spec, and `ManualSelector` is a non-goal (interactive; see decisions.md).
 
 **Injectable time source for time-based nodes** (surfaced while specifying
 `Delay`): `Timeout` and now `Delay` specify behavior in milliseconds of elapsed

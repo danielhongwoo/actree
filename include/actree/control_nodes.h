@@ -545,4 +545,76 @@ class SwitchNode : public ControlNode {
   std::vector<std::string> case_keys_;  // "case_1".."case_N", built once
 };
 
+//---------------------------------------------------------------------
+/// 2 or more children: children 0..N-2 are the "try" body and the last child is
+/// the "catch". Runs the try body in order like a Sequence (a Running try child
+/// is remembered and resumed; each Success advances), but a try Failure routes
+/// to the catch instead of resetting. If every try child succeeds, returns
+/// Success and never ticks the catch. On the first try Failure it commits to the
+/// catch and ticks it in the same tick, returning Failure once the catch reaches
+/// a terminal status - regardless of the catch's own result (the catch is
+/// cleanup, not a recovery path); a Running catch keeps the node Running. The
+/// catch commitment is a run-local latch, cleared on a terminal result or
+/// halt(), so a later entry restarts at the try body. Not reactive.
+class TryCatchNode : public ControlNode {
+ public:
+  using ControlNode::ControlNode;
+
+  size_t minChildren() const override { return 2; }
+
+  void halt() override {
+    current_ = 0;
+    in_catch_ = false;
+    ControlNode::halt();
+  }
+
+ protected:
+  Status tick() override {
+    const size_t catch_idx = children_.size() - 1;
+
+    // Try phase: run children [current_ .. catch_idx) as a sequence. A Running
+    // try child keeps the node Running (resumed next tick); the first Failure
+    // commits to the catch in this same tick.
+    if (!in_catch_) {
+      while (current_ < catch_idx) {
+        const Status child = children_[current_]->executeTick();
+        if (child == Status::Running) {
+          return Status::Running;
+        }
+        if (child == Status::Failure) {
+          // Commit to the catch; current_ is left as-is (reset() clears it).
+          in_catch_ = true;
+          break;
+        }
+        ++current_;  // Success: advance to the next try child
+      }
+      if (!in_catch_) {
+        reset();
+        return Status::Success;  // every try child succeeded
+      }
+    }
+
+    // Catch phase: run the catch child to completion. The verdict is Failure
+    // regardless of the catch's own result.
+    const Status catch_result = children_[catch_idx]->executeTick();
+    if (catch_result == Status::Running) {
+      return Status::Running;
+    }
+    reset();
+    return Status::Failure;
+  }
+
+ private:
+  // Return to the try phase, resetting all children to Idle so a later entry
+  // restarts from the first try child.
+  void reset() {
+    resetChildren();
+    current_ = 0;
+    in_catch_ = false;
+  }
+
+  size_t current_ = 0;     // current try child while in the try phase
+  bool in_catch_ = false;  // latched once a try child fails
+};
+
 }  // namespace actree

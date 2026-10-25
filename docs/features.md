@@ -226,6 +226,7 @@ classDiagram
     ControlNode <|-- ReactiveFallbackNode
     ControlNode <|-- ParallelNode
     ControlNode <|-- ParallelAllNode
+    ControlNode <|-- TryCatchNode
 ```
 
 **Decorator nodes** (section 5).
@@ -394,6 +395,15 @@ The Parallel thresholds are tuned by input ports (optional):
 
 - `failure_count` : default `1` (negative is relative to the child count, `-1` =
   all must fail), clamped to `[1, child count]` so both outcomes stay reachable.
+
+### Error handling
+
+- **`TryCatch`** - **2 or more children**: children `0 .. N-2` are the **try**
+  body (run in order like a `Sequence`), and the last child is the **catch**. If
+  every try child succeeds, `SUCCESS` and the catch is skipped. If a try child
+  fails, the later try children are skipped and the catch runs (in the same tick)
+  as cleanup; the node then returns `FAILURE` regardless of the catch's own
+  result. A way to guarantee cleanup/rollback without scripting.
 
 ---
 

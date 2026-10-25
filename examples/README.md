@@ -12,6 +12,7 @@ The examples build with the project:
 Then run any of them:
 
     ./build/actree_ex_sequence_fallback
+    ./build/actree_ex_try_catch
     ./build/actree_ex_async_parallel
     ./build/actree_ex_reactive
     ./build/actree_ex_decorators
@@ -24,6 +25,7 @@ Then run any of them:
 | App | Concept | Built-in nodes shown |
 |---|---|---|
 | `actree_ex_sequence_fallback` | ordered control flow | Sequence, Fallback, SequenceWithMemory |
+| `actree_ex_try_catch` | error handling / guaranteed cleanup | TryCatch |
 | `actree_ex_async_parallel` | async actions, Parallel, and ParallelAll | Parallel, ParallelAll (with a stateful async action) |
 | `actree_ex_reactive` | re-evaluate children every tick | ReactiveSequence, ReactiveFallback, WhileDoElse |
 | `actree_ex_decorators` | result and repeat decorators | Inverter, ForceSuccess, ForceFailure, Repeat, RetryUntilSuccessful, KeepRunningUntilFailure, RunOnce |

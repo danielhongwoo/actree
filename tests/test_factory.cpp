@@ -144,6 +144,26 @@ TEST(Factory, ParallelAllBuildsAndReadsFailureCount) {
   EXPECT_EQ(tree.tickOnce(), Status::Success);  // 1 failure < threshold 2
 }
 
+TEST(Factory, TryCatchBuildsAndRunsCatchOnFailure) {
+  ActionTreeFactory factory;
+  factory.registerSimpleAction("ok", [](TreeNode&) { return Status::Success; });
+  factory.registerSimpleAction("bad", [](TreeNode&) { return Status::Failure; });
+  int cleanups = 0;
+  factory.registerSimpleAction("cleanup", [&cleanups](TreeNode&) {
+    ++cleanups;
+    return Status::Success;
+  });
+  // try body [ok, bad]; bad fails -> the catch (cleanup) runs, node is Failure.
+  Result<Tree> built = factory.createTreeFromJson(R"({
+    "root": { "type": "TryCatch", "children": [
+      { "type": "ok" }, { "type": "bad" }, { "type": "cleanup" } ] }
+  })");
+  ASSERT_TRUE(built.hasValue()) << built.error();
+  Tree& tree = built.value();
+  EXPECT_EQ(tree.tickOnce(), Status::Failure);
+  EXPECT_EQ(cleanups, 1);  // catch ran exactly once
+}
+
 TEST(SetBlackboard, StoresLiteralAndCopiesReference) {
   ActionTreeFactory factory;
   factory.registerSimpleAction("expect", [](TreeNode& n) {
@@ -229,6 +249,19 @@ TEST(BuiltinChildCount, IfThenElseAndSwitchRangesAreEnforced) {
   EXPECT_TRUE(factory
                   .createTreeFromJson(R"({
     "root": { "type": "WhileDoElse", "children": [
+      { "type": "ok" }, { "type": "ok" } ] }
+  })")
+                  .hasValue());
+  // TryCatch needs >= 2 (at least one try child plus the catch): 1 child fails.
+  EXPECT_FALSE(factory
+                   .createTreeFromJson(R"({
+    "root": { "type": "TryCatch", "children": [ { "type": "ok" } ] }
+  })")
+                   .hasValue());
+  // A valid 2-child TryCatch builds.
+  EXPECT_TRUE(factory
+                  .createTreeFromJson(R"({
+    "root": { "type": "TryCatch", "children": [
       { "type": "ok" }, { "type": "ok" } ] }
   })")
                   .hasValue());

@@ -54,6 +54,7 @@ target_link_libraries(actree_example PRIVATE actree)
 
 foreach(ex
     sequence_fallback
+    try_catch
     async_parallel
     reactive
     decorators

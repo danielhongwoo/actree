@@ -118,6 +118,7 @@ ActionTreeFactory::ActionTreeFactory() {
   registerBuilder("IfThenElse", makeBuilder<IfThenElseNode>());
   registerBuilder("WhileDoElse", makeBuilder<WhileDoElseNode>());
   registerBuilder("Switch", makeBuilder<SwitchNode>());
+  registerBuilder("TryCatch", makeBuilder<TryCatchNode>());
 
   // Decorator nodes
   registerBuilder("Inverter", makeBuilder<InverterNode>());

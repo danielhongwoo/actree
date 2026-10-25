@@ -27,6 +27,16 @@ and queued next.
 
 ## Done (recent milestones)
 
+- **Built-in node: TryCatch** - control node for error handling: children
+  `0..N-2` are the try body (run in order like a `Sequence`), the last child is
+  the catch. All try children succeeding -> `Success` (catch skipped); the first
+  try `Failure` skips the later try children, runs the catch in the same tick as
+  cleanup, and returns `Failure` regardless of the catch's own result. The catch
+  commitment is a run-local latch cleared on a terminal result or `halt()`;
+  re-entry restarts at the try body, and `N >= 2` is enforced at build. Spec
+  (reviewed; 1 blocker resolved - the same-tick failure->catch handoff; a
+  `tree-format.md` JSON-shape entry added), implementation, 14 tests (125 total),
+  diff coverage clean (no exempt lines), and a demo in a new `try_catch` example.
 - **Built-in node: ParallelAll** - control node that ticks all children to
   completion without halting any early (the predictable sibling of `Parallel`):
   each tick it ticks every not-yet-completed child once and returns `Running`
@@ -88,12 +98,10 @@ and queued next.
 
 ## Next (queued, ready to start)
 
-- **More builtin nodes**: the one remaining candidate convenience node queued in
-  `decisions.md` / `design-backlog.md` - `TryCatch` (control): run children
-  `1..N-1` as a try-sequence, and on any failure run child `N` as a
-  cleanup/catch and return `Failure`. Write its spec (spec-before-code), then
-  implement. (`RunOnce` and `ParallelAll` are done; `ManualSelector` was dropped
-  as a non-goal - interactive; see `decisions.md`.)
+- **Built-in nodes: complete.** The queued convenience nodes are all done
+  (`RunOnce`, `ParallelAll`, `TryCatch`; `ManualSelector` was dropped as a
+  non-goal). No further built-in nodes are planned - the next directions need
+  design or a prerequisite (see `Later` below and the roadmap in `prd.md`).
 
 ## Later (needs design or a prerequisite)
 

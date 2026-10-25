@@ -836,3 +836,215 @@ TEST(WhileDoElse, ElseRunsAcrossTicksReEvaluatingCondition) {
   EXPECT_EQ(else_b->ticks, 2);
   EXPECT_EQ(do_b->ticks, 0);
 }
+
+TEST(TryCatch, AllTrySucceedReturnsSuccessCatchNotTicked) {
+  Bag b;
+  auto* tc = b.add<TryCatchNode>("tc", cfg());
+  auto* try_a = b.add<Scripted>("try_a", cfg());
+  auto* try_b = b.add<Scripted>("try_b", cfg());
+  auto* catch_c = b.add<Scripted>("catch", cfg());
+  try_a->script = {Status::Success};
+  try_b->script = {Status::Success};
+  catch_c->script = {Status::Success};
+  tc->addChild(try_a);
+  tc->addChild(try_b);
+  tc->addChild(catch_c);
+  EXPECT_EQ(tc->executeTick(), Status::Success);
+  EXPECT_EQ(catch_c->ticks, 0);  // catch never ticked when the try body succeeds
+}
+
+TEST(TryCatch, TryFailureRunsCatchSameTick) {
+  // A synchronous try failure routes to the catch IN THE SAME TICK: one
+  // executeTick returns Failure, not Running-then-Failure.
+  Bag b;
+  auto* tc = b.add<TryCatchNode>("tc", cfg());
+  auto* try_a = b.add<Scripted>("try_a", cfg());
+  auto* catch_c = b.add<Scripted>("catch", cfg());
+  try_a->script = {Status::Failure};
+  catch_c->script = {Status::Success};
+  tc->addChild(try_a);
+  tc->addChild(catch_c);
+  EXPECT_EQ(tc->executeTick(), Status::Failure);
+  EXPECT_EQ(try_a->ticks, 1);
+  EXPECT_EQ(catch_c->ticks, 1);  // catch ran in the same tick
+}
+
+TEST(TryCatch, CatchSuccessStillNodeFailure) {
+  Bag b;
+  auto* tc = b.add<TryCatchNode>("tc", cfg());
+  auto* try_a = b.add<Scripted>("try_a", cfg());
+  auto* catch_c = b.add<Scripted>("catch", cfg());
+  try_a->script = {Status::Failure};
+  catch_c->script = {Status::Success};  // catch succeeds...
+  tc->addChild(try_a);
+  tc->addChild(catch_c);
+  EXPECT_EQ(tc->executeTick(), Status::Failure);  // ...node is still Failure
+}
+
+TEST(TryCatch, CatchFailureStillNodeFailure) {
+  Bag b;
+  auto* tc = b.add<TryCatchNode>("tc", cfg());
+  auto* try_a = b.add<Scripted>("try_a", cfg());
+  auto* catch_c = b.add<Scripted>("catch", cfg());
+  try_a->script = {Status::Failure};
+  catch_c->script = {Status::Failure};  // catch also fails
+  tc->addChild(try_a);
+  tc->addChild(catch_c);
+  EXPECT_EQ(tc->executeTick(), Status::Failure);
+}
+
+TEST(TryCatch, RunningCatchKeepsNodeRunningThenFailure) {
+  Bag b;
+  auto* tc = b.add<TryCatchNode>("tc", cfg());
+  auto* try_a = b.add<Scripted>("try_a", cfg());
+  auto* catch_c = b.add<Scripted>("catch", cfg());
+  try_a->script = {Status::Failure};
+  catch_c->script = {Status::Running, Status::Success};
+  tc->addChild(try_a);
+  tc->addChild(catch_c);
+  EXPECT_EQ(tc->executeTick(), Status::Running);  // catch running
+  EXPECT_EQ(tc->executeTick(), Status::Failure);  // catch done -> Failure
+  EXPECT_EQ(try_a->ticks, 1);  // failed try child not re-ticked during catch
+}
+
+TEST(TryCatch, RunningTryChildThenFailureRoutesToCatch) {
+  // A try child that was Running and then fails is that first failure and does
+  // not advance; it routes to the catch.
+  Bag b;
+  auto* tc = b.add<TryCatchNode>("tc", cfg());
+  auto* try_a = b.add<Scripted>("try_a", cfg());
+  auto* catch_c = b.add<Scripted>("catch", cfg());
+  try_a->script = {Status::Running, Status::Failure};
+  catch_c->script = {Status::Success};
+  tc->addChild(try_a);
+  tc->addChild(catch_c);
+  EXPECT_EQ(tc->executeTick(), Status::Running);  // try child running
+  EXPECT_EQ(catch_c->ticks, 0);                   // catch not yet ticked
+  EXPECT_EQ(tc->executeTick(), Status::Failure);  // try fails -> catch -> Failure
+  EXPECT_EQ(try_a->ticks, 2);
+  EXPECT_EQ(catch_c->ticks, 1);
+}
+
+TEST(TryCatch, LaterTryChildrenNotTickedAfterFailure) {
+  Bag b;
+  auto* tc = b.add<TryCatchNode>("tc", cfg());
+  auto* try_a = b.add<Scripted>("try_a", cfg());
+  auto* try_b = b.add<Scripted>("try_b", cfg());
+  auto* catch_c = b.add<Scripted>("catch", cfg());
+  try_a->script = {Status::Failure};
+  try_b->script = {Status::Success};
+  catch_c->script = {Status::Success};
+  tc->addChild(try_a);
+  tc->addChild(try_b);
+  tc->addChild(catch_c);
+  EXPECT_EQ(tc->executeTick(), Status::Failure);
+  EXPECT_EQ(try_b->ticks, 0);   // a later try child is never ticked
+  EXPECT_EQ(catch_c->ticks, 1);
+}
+
+TEST(TryCatch, AdvancesThroughTrySuccessThenCatchOnLaterFailure) {
+  // try_a succeeds and the body advances to try_b, which fails -> catch runs.
+  Bag b;
+  auto* tc = b.add<TryCatchNode>("tc", cfg());
+  auto* try_a = b.add<Scripted>("try_a", cfg());
+  auto* try_b = b.add<Scripted>("try_b", cfg());
+  auto* catch_c = b.add<Scripted>("catch", cfg());
+  try_a->script = {Status::Success};
+  try_b->script = {Status::Failure};
+  catch_c->script = {Status::Success};
+  tc->addChild(try_a);
+  tc->addChild(try_b);
+  tc->addChild(catch_c);
+  EXPECT_EQ(tc->executeTick(), Status::Failure);
+  EXPECT_EQ(try_a->ticks, 1);
+  EXPECT_EQ(try_b->ticks, 1);
+  EXPECT_EQ(catch_c->ticks, 1);
+}
+
+TEST(TryCatch, ReentryRestartsAtTryBody) {
+  // Round 1 fails through the catch; round 2 the try body succeeds, so the
+  // catch is not ticked again (latch cleared, restart at the try body).
+  Bag b;
+  auto* tc = b.add<TryCatchNode>("tc", cfg());
+  auto* try_a = b.add<FailsThenSucceeds>("try_a", cfg());
+  auto* catch_c = b.add<Scripted>("catch", cfg());
+  try_a->threshold = 1;  // fails round 1, then succeeds round 2
+  catch_c->script = {Status::Success};
+  tc->addChild(try_a);
+  tc->addChild(catch_c);
+  EXPECT_EQ(tc->executeTick(), Status::Failure);  // round 1: try fails -> catch
+  EXPECT_EQ(tc->executeTick(), Status::Success);  // round 2: try succeeds
+  EXPECT_EQ(catch_c->ticks, 1);  // catch ran only in round 1
+}
+
+TEST(TryCatch, HaltResetsRunningTryChild) {
+  Bag b;
+  auto* tc = b.add<TryCatchNode>("tc", cfg());
+  auto* try_a = b.add<Scripted>("try_a", cfg());
+  auto* catch_c = b.add<Scripted>("catch", cfg());
+  try_a->script = {Status::Running, Status::Success};
+  catch_c->script = {Status::Success};
+  tc->addChild(try_a);
+  tc->addChild(catch_c);
+  EXPECT_EQ(tc->executeTick(), Status::Running);
+  tc->halt();
+  EXPECT_EQ(try_a->halts, 1);
+  EXPECT_EQ(tc->status(), Status::Idle);
+  tc->executeTick();
+  EXPECT_EQ(try_a->ticks, 2);    // re-ticked from the start after halt
+  EXPECT_EQ(catch_c->ticks, 0);  // the catch was never involved
+  EXPECT_EQ(catch_c->halts, 0);
+}
+
+TEST(TryCatch, HaltInCatchPhaseResetsAndClearsLatch) {
+  Bag b;
+  auto* tc = b.add<TryCatchNode>("tc", cfg());
+  auto* try_a = b.add<Scripted>("try_a", cfg());
+  auto* catch_c = b.add<Scripted>("catch", cfg());
+  try_a->script = {Status::Failure};
+  catch_c->script = {Status::Running, Status::Success};
+  tc->addChild(try_a);
+  tc->addChild(catch_c);
+  EXPECT_EQ(tc->executeTick(), Status::Running);  // in catch phase, catch running
+  tc->halt();
+  EXPECT_EQ(catch_c->halts, 1);
+  EXPECT_EQ(tc->status(), Status::Idle);
+  tc->executeTick();            // restarts at the try body (latch cleared)
+  EXPECT_EQ(try_a->ticks, 2);   // try child ticked again (not jumped into catch)
+  EXPECT_EQ(catch_c->ticks, 2);  // then the catch re-ran this round
+}
+
+TEST(TryCatch, RemembersTryPositionAcrossTicks) {
+  // An earlier try child succeeds, then a later try child is Running across
+  // ticks: the earlier child is not re-ticked (current_ is remembered).
+  Bag b;
+  auto* tc = b.add<TryCatchNode>("tc", cfg());
+  auto* try_a = b.add<Scripted>("try_a", cfg());
+  auto* try_b = b.add<Scripted>("try_b", cfg());
+  auto* catch_c = b.add<Scripted>("catch", cfg());
+  try_a->script = {Status::Success};
+  try_b->script = {Status::Running, Status::Success};
+  catch_c->script = {Status::Success};
+  tc->addChild(try_a);
+  tc->addChild(try_b);
+  tc->addChild(catch_c);
+  EXPECT_EQ(tc->executeTick(), Status::Running);  // try_a ok, try_b running
+  EXPECT_EQ(tc->executeTick(), Status::Success);  // try_b completes
+  EXPECT_EQ(try_a->ticks, 1);   // earlier try child not re-ticked
+  EXPECT_EQ(try_b->ticks, 2);
+  EXPECT_EQ(catch_c->ticks, 0);
+}
+
+TEST(TryCatch, TwoChildTrySucceeds) {
+  // The minimal form: one try child and one catch; the try succeeds -> Success.
+  Bag b;
+  auto* tc = b.add<TryCatchNode>("tc", cfg());
+  auto* try_a = b.add<Scripted>("try_a", cfg());
+  auto* catch_c = b.add<Scripted>("catch", cfg());
+  try_a->script = {Status::Success};
+  catch_c->script = {Status::Success};
+  tc->addChild(try_a);
+  tc->addChild(catch_c);
+  EXPECT_EQ(tc->executeTick(), Status::Success);
+  EXPECT_EQ(catch_c->ticks, 0);
+}

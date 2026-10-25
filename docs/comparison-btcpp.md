@@ -79,7 +79,7 @@ optimization.
 | WhileDoElse | yes | yes | present |
 | Switch2..6 | yes | yes | present |
 | ManualSelector | yes | yes | non-goal |
-| TryCatch | no | yes | roadmap |
+| TryCatch | no | yes | present |
 
 ## 4. Decorator nodes
 
