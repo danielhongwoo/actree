@@ -94,6 +94,17 @@ their JSON shape.
   ] }
 ```
 
+- `TryCatch`: a control node with 2 or more children - children `0 .. N-2` are
+  the try body and the last child is the catch. No special ports.
+
+```json
+{ "type": "TryCatch", "children": [
+  { "type": "RiskyStep" },
+  { "type": "DependentStep" },
+  { "type": "Cleanup" }
+] }
+```
+
 - `SetBlackboard`: a leaf action. Port `output_key` names the entry to write;
   `value` is the literal to store, or a `{src}` reference to copy.
 

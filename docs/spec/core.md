@@ -192,6 +192,29 @@ Control nodes:
   changes while a child is `Running`, that running child is halted before the new
   selection is ticked. Return the selected child's status. `halt()` halts the
   currently `Running` child (if any) and resets to `Idle`.
+- `TryCatch`: **2 or more children** - children `0 .. N-2` are the **try** body
+  and the last child (`N-1`) is the **catch** (a 2-child `TryCatch` is one try
+  child and one catch). Run the try body in order like a `Sequence` (tick from
+  the front; a `Running` try child is remembered and resumed next tick; each
+  `Success` advances to the next try child), with one difference: a try `Failure`
+  does not reset progress the way a bare `Sequence` would - it routes to the
+  catch. If every try child succeeds, return `Success` and never tick the catch.
+  On the tick a try child returns `Failure` (including a try child that was
+  `Running` and then fails - that is its first failure, and it does not advance),
+  switch to the catch: the later try children are not ticked, and the node ticks
+  the catch child in that **same tick** (as a `Sequence` advances within one
+  tick). If the catch resolves synchronously the node returns `Failure` on that
+  tick; otherwise it returns `Running` and resumes the catch on later ticks. Once
+  the catch reaches a terminal status (`Success` or `Failure`), return `Failure`
+  **regardless of the catch's own result** - the catch is cleanup, not a recovery
+  path, so a catch `Success` does not make the node `Success`. The catch phase is
+  **latched** (run-local): while it is latched the try body is not ticked again.
+  On a terminal result (the all-succeeded `Success` or the post-catch `Failure`)
+  the node resets all children to `Idle` and clears the catch latch, so a later
+  entry restarts from the try body. Not reactive: a `Running` try child is
+  awaited, not re-evaluated. `halt()` halts whichever child is `Running` (a try
+  child or the catch), resets to `Idle`, and clears the catch latch (a no-op when
+  the node is already `Idle` or terminal).
 
 Decorator nodes:
 
@@ -266,7 +289,8 @@ Action nodes:
 
 Child-count rules. Beyond the generic category rule (Leaf 0, Decorator 1,
 Control >= 1), a built-in node type MAY declare a stricter child-count range
-(`IfThenElse` = 2 or 3; `WhileDoElse` = 2 or 3; `Switch` >= 2). The build MUST
+(`IfThenElse` = 2 or 3; `WhileDoElse` = 2 or 3; `Switch` >= 2; `TryCatch` >= 2).
+The build MUST
 validate the attached child count against that range as part of the same
 build-time structural check, returning an error `Result` on violation.
 
