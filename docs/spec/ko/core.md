@@ -38,7 +38,9 @@ enum class Status { Idle, Running, Success, Failure };
     (유일한 공개 실행 경로).
   - `virtual Status tick()` (protected, 순수 가상): 각 노드의 실제 동작.
   - `virtual void halt()`: `Running` 노드와 그 자손을 중단하고 `Idle`로
-    리셋한다.
+    리셋한다. (노드는 자신의 규칙이 그렇게 정하면 `halt()`를 가로질러 래치된
+    종료 결과를 유지할 수 있다(MAY). `RunOnce`가 그렇게 하는 유일한 내장
+    노드로, 리셋하지 않고 종료 status에 머문다 - 아래 그 규칙 참고.)
   - `status()`, `name()`, `uid()`, `registrationId()`, `config()`.
   - `getInput<T>(key) -> std::optional<T>`, `setOutput<T>(key, value) -> bool`.
 - **카테고리(`NodeCategory`)와 자식 수 불변식**(트리 생성 시 강제):
@@ -110,6 +112,31 @@ Control 노드:
   실패 수 >= 실패 임계값(또는 성공 임계값을 더 이상 만족할 수 없는 경우)이면
   `Failure`, 그 외에는 `Running`. 임계값 포트: `success_count`(기본 -1 = 전체),
   `failure_count`(기본 1). 음수 값은 자식 수에 대한 상대값이다.
+- `ParallelAll`: 자신의 **모든** 자식을 평가한다(`Sequence`/`Fallback`처럼 먼저
+  결판난 자식에서 즉시 끝내지 않는다). 다만 `Parallel`과 달리 각 자식을 **라운드당
+  최대 한 번** 틱하고(라운드는 하나의 진입-판정 구간이다: 모든 자식이 `Idle`인
+  상태부터 판정을 내고 자식들을 리셋하는 틱까지), 판정을 위해 **자식을 조기에
+  중단하지 않는다** - 모든 자식을 먼저 완료까지 실행한 뒤 결정한다. 매 틱, 아직
+  완료되지 않은 모든 자식을 한 번씩 틱한다. 종료 status에 도달한 자식은 다시
+  틱되지 않고 그 결과가 라운드의 나머지 동안 기억된다. 어떤 자식이라도 아직
+  `Running`이면 `Running`을 반환한다 - 실패가 임계값을 만족할 만큼 쌓인 뒤에도
+  그렇다. 조기 실패 경로가 없다: `Parallel`(실패 임계값이 충족되거나 성공 임계값이
+  도달 불가능해지는 즉시 실패할 수 있는)과 달리 `ParallelAll`은 항상 모든 자식을
+  기다린 뒤 결정한다. 판정은 **마지막** 자식이 종료 status에 도달하는 틱에
+  내려진다(그래서 전부 동기인 `ParallelAll`은 첫 틱에 결정한다): 모든 자식을
+  `Idle`로 리셋하고(그래서 이후 진입이 전부 다시 실행한다) 실패한 자식 수 >= 실패
+  임계값이면 `Failure`, 아니면 `Success`를 반환한다. 임계값 포트:
+  `failure_count`(기본 1; 없거나 해석 불가하거나 비정수인 값은 기본값으로 읽힌다).
+  음수 값은 자식 수에 대한 상대값으로 `child count + 1 + value`로 해석되므로,
+  `-1`은 모든 자식이 실패해야 함을, `-2`는 하나를 뺀 전부를 뜻한다(`Parallel`의
+  `success_count`에서 `-1` = "전체"인 것과 같은 방식). `ParallelAll`은 라운드 끝에
+  항상 판정을 내므로, 유효 임계값은 두 결과가 모두 도달 가능하도록 1과 자식 수
+  사이(포함)로 클램프된다: 낮은 끝은 자식 하나만 실패해도 실패하고, 높은 끝은 모든
+  자식이 실패할 때만 실패한다. `success_count`는 없다. `ParallelAll`은 자식 1개
+  이상을 받는다(일반 control 노드 범위). 자식이 하나면 그 자식의 종료 결과를 그대로
+  전달한다. `halt()`는 일반 control-node halt이다(`Running`인 자식을 중단하고
+  `Idle`로 리셋). 자식은 오직 노드 자신의 `halt()`로만 조기에 멈추며, 판정으로는
+  멈추지 않는다.
 - `IfThenElse`: **자식 2개 또는 3개**. 자식 0은 컨디션(임의의 노드; 그
   `Success`/`Failure`가 분기를 선택하고, `Running`은 결정을 미룬다), 자식 1은
   `then` 분기, 자식 2는 선택적 `else` 분기다. 먼저 자식 0을 틱한다. 그것이
@@ -152,6 +179,26 @@ Control 노드:
   자식을 직접 틱한다. 어떤 자식이 `Running`인 동안 선택이 바뀌면, 그 실행 중인
   자식을 중단한 후 새 선택을 틱한다. 선택된 자식의 status를 반환한다. `halt()`는
   현재 `Running`인 자식(있다면)을 중단하고 `Idle`로 리셋한다.
+- `TryCatch`: **자식 2개 이상** - 자식 `0 .. N-2`가 **try** 본문이고 마지막
+  자식(`N-1`)이 **catch**다(2자식 `TryCatch`는 try 자식 하나와 catch 하나). try
+  본문을 `Sequence`처럼 순서대로 실행한다(앞에서부터 틱하고, `Running`인 try
+  자식은 기억되어 다음 틱에 재개되며, 각 `Success`는 다음 try 자식으로 전진). 단
+  한 가지 차이가 있다: try `Failure`는 맨 `Sequence`처럼 진행을 리셋하지 않고
+  catch로 라우팅된다. 모든 try 자식이 성공하면 `Success`를 반환하고 catch는
+  틱하지 않는다. try 자식이 `Failure`를 반환하는 틱에(이전에 `Running`이었다가
+  실패하는 try 자식 포함 - 그것이 그 첫 실패이며 전진하지 않는다) catch로
+  전환한다: 이후 try 자식들은 틱되지 않고, 노드는 catch 자식을 **같은 틱에**
+  틱한다(`Sequence`가 한 틱 안에서 전진하듯). catch가 동기로 결판나면 노드는 그
+  틱에 `Failure`를 반환하고, 아니면 `Running`을 반환하며 이후 틱에 catch를
+  재개한다. catch가 종료 status(`Success` 또는 `Failure`)에 도달하면, catch 자신의
+  결과와 **무관하게** `Failure`를 반환한다 - catch는 복구 경로가 아니라 정리이므로
+  catch `Success`가 노드를 `Success`로 만들지 않는다. catch 단계는 **래치된다**
+  (실행 로컬): 래치된 동안 try 본문은 다시 틱되지 않는다. 종료 결과(전부 성공한
+  `Success` 또는 catch 후의 `Failure`)에서 노드는 모든 자식을 `Idle`로 리셋하고
+  catch 래치를 지운다. 그래서 이후 진입은 try 본문부터 다시 시작한다. 반응형이
+  아니다: `Running`인 try 자식은 재평가되지 않고 기다려진다. `halt()`는 `Running`인
+  자식(try 자식이든 catch든)을 중단하고 `Idle`로 리셋하며 catch 래치를 지운다
+  (노드가 이미 `Idle`이거나 종료 상태면 no-op).
 
 Decorator 노드:
 
@@ -160,6 +207,25 @@ Decorator 노드:
   `Success`/`Failure`.
 - `KeepRunningUntilFailure`: 자식이 계속 성공하는 동안 `Running`, 실패 시
   `Failure`.
+- `RunOnce` (포트 없음): 자식을 한 번 완료까지 실행한 뒤 그 결과를 래치하고
+  노드의 남은 수명 동안 재생한다. 진입 틱(아무것도 래치되지 않은 채 노드가
+  `Idle`인 동안 수행되는 틱: 첫 틱, 또는 아래에 설명된 진행 중 `halt()` 리셋
+  이후의 첫 틱)과 자식이 완료될 때까지의 이후 매 틱에서, 노드는 자식을 틱하고
+  자식이 `Running`인 동안 `Running`을 반환한다. 노드가 종료 status를 처음
+  기록하면 - 보통 자식이 `Success`나 `Failure`를 반환했기 때문이며(pre-tick 훅을
+  통해 강제된 종료 결과도 동일하게 친다) - 그 status를 래치하고 완료된 것으로
+  본다. 완료되면 모든 `executeTick()`이 래치된 종료 status를 기록하고(`status()`도
+  그것을 보고하며) 자식은 다시 틱되지 않는다. 노드는 이후 결코 `Idle`이나
+  `Running`으로 돌아가지 않는다. 래치는 노드 수명 동안 유지되며 `halt()`로 지워지지
+  않는다: 완료된 `RunOnce`에 대한 `halt()`는 no-op다 - 기록된 status가 래치된 종료
+  값에 머물러 status 변화도 옵저버 알림도 일으키지 않는다 - 그리고 halt 후 완료된
+  `RunOnce`를 다시 선택하는 반응형 부모도 자식을 다시 실행하지 않고 래치된 결과를
+  받는다. 이는 `halt()`가 노드를 `Idle`로 리셋한다는 일반 규칙에 대한 의도적이고
+  노드 특유의 예외다(Node model 참고). 반면 첫 실행이 아직 진행 중일 때 - 자식이
+  `Running`이고 아직 아무것도 래치되지 않았을 때 - 취해진 `halt()`는 자식을
+  중단하고 노드를 `Idle`로 리셋한다(일반 halt). 그래서 이후 진입이 실행을
+  처음부터 다시 시작한다. (actree에는 `SKIPPED` status가 없으므로, 완료된
+  `RunOnce`는 skip을 보고하는 대신 자식의 실제 결과를 재생한다.)
 - `Repeat` (포트 `num_cycles`, 기본 1, -1 = 무한): 자식이 주어진 횟수만큼
   성공할 때까지 반복한다. 자식 실패 시 즉시 `Failure`.
 - `RetryUntilSuccessful` (포트 `num_attempts`, 기본 1, -1 = 무한): 자식 실패 시
@@ -199,7 +265,8 @@ Action 노드:
 
 자식 수 규칙. 일반 카테고리 규칙(Leaf 0, Decorator 1, Control >= 1) 외에, 내장
 노드 타입은 더 엄격한 자식 수 범위를 선언할 수 있다(MAY)(`IfThenElse` = 2 또는
-3; `WhileDoElse` = 2 또는 3; `Switch` >= 2). 빌드는 동일한 빌드 타임 구조 검사의
+3; `WhileDoElse` = 2 또는 3; `Switch` >= 2; `TryCatch` >= 2). 빌드는 동일한 빌드
+타임 구조 검사의
 일부로 부착된 자식 수를 그 범위에 대해 검증해야 하며(MUST), 위반 시 오류
 `Result`를 반환한다.
 
