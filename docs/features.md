@@ -10,7 +10,9 @@ blocking calls. For what is not supported yet, see section 9.
 - Namespace: `actree`
 - Build: C++17, CMake static library target `actree`
 
-New to BTs? Start with "0. Core concepts" below.
+New to BTs? Start with "0. Core concepts" below, or follow the step-by-step
+[tutorial](tutorial/README.md), which builds up the same ideas with runnable
+programs.
 
 ---
 

@@ -5,7 +5,8 @@ A lightweight C++17 behavior tree core engine with a near dependency-free core
 with a single, tick-based way of handling asynchronous actions (no coroutines),
 plus an optional thread-backed node for genuinely blocking calls.
 
-New to behavior trees? Start with "Core concepts" in [docs/features.md](docs/features.md).
+New to behavior trees? Follow the step-by-step [tutorial](docs/tutorial/README.md),
+or start with "Core concepts" in [docs/features.md](docs/features.md).
 
 ## Objectives
 
@@ -90,6 +91,7 @@ demonstrates.
 ## Documentation
 
 - [docs/features.md](docs/features.md) - full reference of supported features
+- [docs/tutorial/README.md](docs/tutorial/README.md) - step-by-step tutorial in ten chapters
 - [docs/spec/overview.md](docs/spec/overview.md) - per-component specs (core/editor/runner/analyzer + contracts)
 - [docs/cpp-coding-guidelines.md](docs/cpp-coding-guidelines.md) - coding rules
 - [docs/requirements/prd.md](docs/requirements/prd.md) - vision and roadmap (requirements layer)

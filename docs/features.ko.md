@@ -11,7 +11,8 @@ C++17 행동 트리(BT) 코어 엔진 `actree`가 제공하는 기능을 설명�
 - 네임스페이스: `actree`
 - 빌드: C++17, CMake 정적 라이브러리 타깃 `actree`
 
-BT가 처음인가? 아래 "0. Core concepts"부터 시작하라.
+BT가 처음인가? 아래 "0. Core concepts"부터 시작하거나, 같은 개념을 실행 가능한
+프로그램으로 차근차근 쌓아 가는 단계별 [튜토리얼](tutorial/ko/README.md)을 따라가라.
 
 ---
 

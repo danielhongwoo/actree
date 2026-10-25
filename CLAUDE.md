@@ -88,10 +88,10 @@ guarantee:
   "Bilingual docs").
 - **Bilingual docs (English authoritative, Korean translation)**: the
   requirements (`docs/requirements/prd.md`), the design specs
-  (`docs/spec/*.md`), and the features overview (`docs/features.md`) are kept in
-  two languages. English is the single source of
-  truth; the Korean version is a translation that follows it, and on any
-  divergence the English wins (translate the English change; do not change
+  (`docs/spec/*.md`), the features overview (`docs/features.md`), and the
+  tutorial (`docs/tutorial/*.md`) are kept in two languages. English is the
+  single source of truth; the Korean version is a translation that follows it,
+  and on any divergence the English wins (translate the English change; do not change
   meaning in the Korean alone). File convention:
     - requirements: English `docs/requirements/prd.md`, Korean
       `docs/requirements/prd.ko.md` (sibling file, `.ko.md` suffix).
@@ -99,6 +99,9 @@ guarantee:
       `ko/` subdirectory mirroring the English file names).
     - features overview: English `docs/features.md`, Korean
       `docs/features.ko.md` (sibling file, `.ko.md` suffix).
+    - tutorial: English `docs/tutorial/<name>.md`, Korean
+      `docs/tutorial/ko/<name>.md` (a `ko/` subdirectory mirroring the English
+      file names).
   Translate (or re-translate) a doc **only after its English version has been
   reviewed and is stable** - e.g. once a spec has passed its review loop and is
   approved - **not** on every intermediate English edit, so review churn does
