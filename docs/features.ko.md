@@ -477,6 +477,38 @@ template<class T> bool setOutput(key, value);        // output port: writes to t
 > object/array/string/number/boolean/null과 일반적인 이스케이프
 > (`\n \t \" \\ \uXXXX`).
 
+### Splitting a tree across files (`include`)
+
+큰 동작은 여러 JSON 문서로 나눌 수 있다. 문서는 최상위 `include` 배열에 다른
+문서를 나열하며, 도달 가능한 모든 문서의 이름 붙은 트리(`trees`)가 **하나의 평면
+네임스페이스**로 병합된다. 따라서 한 파일의 `SubTree`가 다른 파일에 정의된 트리를
+확장할 수 있다.
+
+```json
+// patrol.json - a library document: named trees only, no root needed
+{ "trees": { "Patrol": { "type": "Sequence", "children": [ ... ] } } }
+
+// mission.json - the entry document: it MUST select the root
+{
+  "include": ["patrol.json"],
+  "root": "Mission",
+  "trees": {
+    "Mission": { "type": "Sequence", "children": [
+      { "type": "Say", "ports": { "message": "begin" } },
+      { "type": "SubTree", "id": "Patrol" }
+    ] }
+  }
+}
+```
+
+- `include`는 문서 최상위에서만 허용되며, 노드 안에서는 쓸 수 없다.
+- include는 전이적일 수 있다. 여러 경로로 도달하는 문서(다이아몬드)는 한 번만
+  병합된다.
+- 에러(트리 빌드 시 에러 Result로 반환): 서로 다른 두 문서가 같은 트리 이름을
+  정의하는 경우(조용한 덮어쓰기 없음), include 순환(자기 자신 include 포함),
+  로드할 수 없는 참조.
+- 합성은 전부 빌드 시점에 일어나며, 결과 트리는 단일 문서 트리와 똑같이 틱된다.
+
 ---
 
 ## 8. Factory and tree execution
@@ -515,6 +547,42 @@ Result<TreeSet> def = ActionTreeFactory::parseDefinitionFromJson(jsonText);  // 
 ```
 
 `Result<T>` API: `hasValue()` / `explicit operator bool`, `value()`, `error()`.
+
+### Loading multiple documents (files or a custom source)
+
+일반 `createTreeFromJson(text)` / `parseDefinitionFromJson(text)`는 다른 문서를
+가져올 방법이 없으므로 비어 있지 않은 `include`를 가진 문서를 거부한다. 다중 문서
+트리를 로드하는 방법은 두 가지다.
+
+```cpp
+// 1) From the filesystem: includes resolve relative to the referring file.
+Result<Tree>    t1 = factory.createTreeFromFile("trees/mission.json");
+Result<TreeSet> d1 = ActionTreeFactory::parseDefinitionFromFile("trees/mission.json");
+
+// 2) From any other source (in-memory, network, editor, ...): pass a resolver.
+SourceResolver resolver = [&](const std::string& ref, const std::string& from)
+    -> Result<ResolvedDocument> {
+  // ref: the include string as written; from: id of the referring document
+  // (empty for the in-memory entry document). Return a non-empty, stable id
+  // that identifies the document, plus its JSON text, or an error Result.
+  auto it = docs.find(ref);  // e.g. std::map<std::string, std::string> docs
+  if (it == docs.end()) return Result<ResolvedDocument>::failure("no such doc: " + ref);
+  return ResolvedDocument{ref, it->second};
+};
+Result<Tree>    t2 = factory.createTreeFromJson(entryJson, resolver);
+Result<TreeSet> d2 = ActionTreeFactory::parseDefinitionFromJson(entryJson, resolver);
+```
+
+- **파일시스템 로딩**은 엔트리 파일의 디렉터리 하위 트리로 제한된다. 절대 경로
+  참조와 `..` 또는 심볼릭 링크를 통한 탈출은 에러이며, 없는 파일은 읽기 에러다.
+  문서의 식별자는 정규화된(심볼릭 링크를 해석한) 경로이므로, 같은 파일을 서로 다른
+  경로로 표기해도 하나의 문서로 본다.
+- **사용자 정의 resolver**: 반환하는 `id`가 다이아몬드 중복 제거, 순환 감지,
+  이름 중복 검사에 쓰이는 문서 식별자다.
+- 모든 실패(읽을 수 없는 참조, 트리 이름 중복, include 순환, 잘못된 트리)는 다른
+  생성 API와 마찬가지로 에러 Result로 돌아온다.
+
+`examples/multi_file.cpp` 예제(`./build/actree_ex_multi_file`)를 참고.
 
 ### Ticking
 

@@ -498,6 +498,39 @@ The top level allows either `{"root": <node>}` or a node object itself.
 > [docs/external-libraries.md](external-libraries.md)): object/array/string/
 > number/boolean/null and the usual escapes (`\n \t \" \\ \uXXXX`).
 
+### Splitting a tree across files (`include`)
+
+A large behavior can be split into several JSON documents. A document lists
+other documents in a top-level `include` array; the named trees (`trees`) of
+every reachable document merge into **one flat namespace**, so a `SubTree` in one
+file can expand a tree defined in another.
+
+```json
+// patrol.json - a library document: named trees only, no root needed
+{ "trees": { "Patrol": { "type": "Sequence", "children": [ ... ] } } }
+
+// mission.json - the entry document: it MUST select the root
+{
+  "include": ["patrol.json"],
+  "root": "Mission",
+  "trees": {
+    "Mission": { "type": "Sequence", "children": [
+      { "type": "Say", "ports": { "message": "begin" } },
+      { "type": "SubTree", "id": "Patrol" }
+    ] }
+  }
+}
+```
+
+- `include` is allowed only at the document top level, never inside a node.
+- Includes may be transitive. A document reached along several paths (a
+  diamond) is merged once.
+- Errors (returned as an error Result at tree build): the same tree name defined
+  by two different documents (no silent override), an include cycle (including a
+  self-include), and a reference that cannot be loaded.
+- Composition happens entirely at build time; the resulting tree ticks exactly
+  like a single-document tree.
+
 ---
 
 ## 8. Factory and tree execution
@@ -536,6 +569,43 @@ Result<TreeSet> def = ActionTreeFactory::parseDefinitionFromJson(jsonText);  // 
 ```
 
 `Result<T>` API: `hasValue()` / `explicit operator bool`, `value()`, `error()`.
+
+### Loading multiple documents (files or a custom source)
+
+The plain `createTreeFromJson(text)` / `parseDefinitionFromJson(text)` reject a
+document with a non-empty `include`, since they have no way to fetch the other
+documents. Two ways to load a multi-document tree:
+
+```cpp
+// 1) From the filesystem: includes resolve relative to the referring file.
+Result<Tree>    t1 = factory.createTreeFromFile("trees/mission.json");
+Result<TreeSet> d1 = ActionTreeFactory::parseDefinitionFromFile("trees/mission.json");
+
+// 2) From any other source (in-memory, network, editor, ...): pass a resolver.
+SourceResolver resolver = [&](const std::string& ref, const std::string& from)
+    -> Result<ResolvedDocument> {
+  // ref: the include string as written; from: id of the referring document
+  // (empty for the in-memory entry document). Return a non-empty, stable id
+  // that identifies the document, plus its JSON text, or an error Result.
+  auto it = docs.find(ref);  // e.g. std::map<std::string, std::string> docs
+  if (it == docs.end()) return Result<ResolvedDocument>::failure("no such doc: " + ref);
+  return ResolvedDocument{ref, it->second};
+};
+Result<Tree>    t2 = factory.createTreeFromJson(entryJson, resolver);
+Result<TreeSet> d2 = ActionTreeFactory::parseDefinitionFromJson(entryJson, resolver);
+```
+
+- **Filesystem loading** is confined to the entry file's directory subtree:
+  absolute references and escapes via `..` or symlinks are errors, and a missing
+  file is a read error. A document's identity is its canonical
+  (symlink-resolved) path, so two spellings of the same file count as one
+  document.
+- **Custom resolver**: the `id` it returns is the document identity used for
+  diamond dedup, cycle detection, and duplicate-name checks.
+- Every failure (unreadable reference, duplicate tree name, include cycle,
+  invalid tree) comes back as an error Result, like the other creation APIs.
+
+See the `examples/multi_file.cpp` example (`./build/actree_ex_multi_file`).
 
 ### Ticking
 
