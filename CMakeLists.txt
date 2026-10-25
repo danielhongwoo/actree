@@ -61,6 +61,7 @@ foreach(ex
     time
     blackboard
     subtree
+    multi_file
     programmatic)
   add_executable(actree_ex_${ex} examples/${ex}.cpp)
   target_link_libraries(actree_ex_${ex} PRIVATE actree)
@@ -84,6 +85,7 @@ add_executable(actree_tests
   tests/test_factory.cpp
   tests/test_subtree_scope.cpp
   tests/test_instrumentation.cpp
+  tests/test_includes.cpp
 )
 target_link_libraries(actree_tests PRIVATE actree GTest::gtest_main)
 

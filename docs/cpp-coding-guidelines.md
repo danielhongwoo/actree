@@ -327,6 +327,10 @@ rule or are noise against the house style. Disabled, with the reason:
 - `performance-enum-size`, `readability-implicit-bool-conversion`,
   `readability-redundant-member-init`, `modernize-return-braced-init-list` -
   noise or in tension with other house rules (e.g. "initialize every member").
+- `bugprone-easily-swappable-parameters` - fires on any two adjacent
+  same-type parameters, which recur in legitimate signatures (the
+  `SourceResolver`'s `(ref, from)`, a path-containment `(root, path)` check);
+  too noisy for the value.
 
 A handful of single, intentional sites keep the check active globally and are
 waived locally with `NOLINT`: the `Result<T>` implicit constructor

@@ -19,6 +19,7 @@ Then run any of them:
     ./build/actree_ex_time
     ./build/actree_ex_blackboard
     ./build/actree_ex_subtree
+    ./build/actree_ex_multi_file
     ./build/actree_ex_programmatic
     ./build/actree_example trees/sample.json
 
@@ -32,6 +33,7 @@ Then run any of them:
 | `actree_ex_time` | time-based decorators | Delay, Timeout |
 | `actree_ex_blackboard` | shared data and branching | SetBlackboard, Switch, IfThenElse |
 | `actree_ex_subtree` | composition and scope | SubTree (with a boundary remap) |
+| `actree_ex_multi_file` | split a tree across JSON files | `include` + createTreeFromFile (SubTree across files) |
 | `actree_ex_programmatic` | build a tree in C++ | createTreeFromDefinition (no JSON) |
 | `actree_example` (file_runner) | load a tree from a `.json` file | runs `trees/sample.json` |
 

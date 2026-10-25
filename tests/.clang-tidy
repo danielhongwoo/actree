@@ -14,5 +14,6 @@ Checks: >
   -bugprone-exception-escape,
   -readability-uppercase-literal-suffix,
   -readability-named-parameter,
-  -readability-isolate-declaration
+  -readability-isolate-declaration,
+  -readability-trailing-comma
 ...

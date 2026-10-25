@@ -30,7 +30,8 @@ Checks: >
   -cppcoreguidelines-non-private-member-variables-in-classes,
   -misc-non-private-member-variables-in-classes,
   -readability-redundant-member-init,
-  -modernize-return-braced-init-list
+  -modernize-return-braced-init-list,
+  -bugprone-easily-swappable-parameters
 
 WarningsAsErrors: ''
 HeaderFilterRegex: 'include/actree/.*'

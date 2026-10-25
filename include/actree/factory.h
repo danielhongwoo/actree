@@ -32,6 +32,24 @@ struct TreeSet {
   std::unordered_map<std::string, NodeDef> trees;
 };
 
+/// A document resolved from an `include` reference: its stable canonical
+/// identity and its JSON text. Two resolutions denote the same document iff
+/// their `id`s are equal; composition keys dedup and cycle detection on `id`.
+/// `id` MUST be non-empty: the empty id is reserved for the in-memory entry
+/// document (see SourceResolver), so a resolver returning it is an error.
+struct ResolvedDocument {
+  std::string id;
+  std::string text;
+};
+
+/// Resolves an `include` reference `ref` (exactly as written in the document
+/// whose identity is `from`) to the referenced document. Returns an error
+/// Result when the reference cannot be supplied. `from` is empty for the entry
+/// document on the in-memory path; `createTreeFromFile` seeds it with the entry
+/// file's identity.
+using SourceResolver = std::function<Result<ResolvedDocument>(
+    const std::string& ref, const std::string& from)>;
+
 /// Creates node instances from registration IDs and builds trees from NodeDefs.
 class ActionTreeFactory {
  public:
@@ -82,14 +100,41 @@ class ActionTreeFactory {
                                         Blackboard::Ptr blackboard = nullptr);
 
   /// Parses JSON and builds a tree. See trees/sample.json for the schema.
-  /// Returns an error Result on malformed JSON or an invalid tree.
+  /// Returns an error Result on malformed JSON or an invalid tree. A document
+  /// that declares a non-empty `include` is rejected (use the resolver overload
+  /// or createTreeFromFile).
   Result<Tree> createTreeFromJson(const std::string& json_text,
+                                  Blackboard::Ptr blackboard = nullptr);
+
+  /// Parses JSON that may declare `include`, following references through the
+  /// resolver and merging the reachable documents into one named-tree set, then
+  /// builds the tree. Returns an error Result on malformed JSON, an unresolvable
+  /// reference, a duplicate tree name, an include cycle, or an invalid tree.
+  Result<Tree> createTreeFromJson(const std::string& json_text,
+                                  const SourceResolver& resolver,
+                                  Blackboard::Ptr blackboard = nullptr);
+
+  /// Reads a tree from the file at `path`, resolving any `include` references
+  /// relative to it on the filesystem (confined to the entry file's directory
+  /// subtree). Returns an error Result as createTreeFromJson does, or if a file
+  /// cannot be read.
+  Result<Tree> createTreeFromFile(const std::string& path,
                                   Blackboard::Ptr blackboard = nullptr);
 
   /// Parses a tree definition (entry tree plus any named subtrees) from JSON
   /// text, without instantiating nodes. Returns an error Result on malformed
-  /// JSON or a structurally invalid document.
+  /// JSON or a structurally invalid document. A document that declares a
+  /// non-empty `include` is rejected (use the resolver overload).
   static Result<TreeSet> parseDefinitionFromJson(const std::string& json_text);
+
+  /// Parses a definition that may declare `include`, following references
+  /// through the resolver and returning the merged named-tree set.
+  static Result<TreeSet> parseDefinitionFromJson(const std::string& json_text,
+                                                 const SourceResolver& resolver);
+
+  /// Reads and parses a definition from the file at `path`, resolving `include`
+  /// references relative to it on the filesystem. Returns the merged set.
+  static Result<TreeSet> parseDefinitionFromFile(const std::string& path);
 
  private:
   // Expansion context threaded through the recursive build: the named-tree
