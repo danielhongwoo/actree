@@ -668,6 +668,34 @@ TEST(IfThenElse, ElseBranchRunsAcrossTicks) {
   EXPECT_EQ(then_b->ticks, 0);
 }
 
+// A child that retains its terminal result (here a StatefulActionNode, which
+// keeps Success until halted) must be reset when Switch returns a terminal
+// status, so re-selecting it runs onStart() again. Catches: Switch leaving the
+// selected child's terminal status in place, which made such a child replay its
+// old result on every re-selection without re-running (BT.CPP resets here too).
+TEST(Switch, TerminalResultResetsSelectedChildSoItRerunsOnReselection) {
+  auto bb = Blackboard::create();
+  Bag b;
+  NodeConfig c;
+  c.blackboard = bb;
+  c.ports = {{"variable", "{v}"}, {"case_1", "a"}};
+  auto* sw = b.add<SwitchNode>("sw", c);
+  auto* ca =
+      b.add<RunOnce>("ca", cfg());  // StatefulActionNode: retains Success
+  auto* def = b.add<Scripted>("def", cfg());
+  def->script = {Status::Success};
+  sw->addChild(ca);
+  sw->addChild(def);
+  EXPECT_TRUE(bb->set<std::string>("v", "a"));
+  // Run 1: onStart -> Running, then onRunning -> Success.
+  EXPECT_EQ(sw->executeTick(), Status::Running);
+  EXPECT_EQ(sw->executeTick(), Status::Success);
+  EXPECT_EQ(ca->status(), Status::Idle);  // reset on the terminal result
+  // Run 2: re-selected, so onStart runs again instead of replaying Success.
+  EXPECT_EQ(sw->executeTick(), Status::Running);
+  EXPECT_EQ(ca->started, 2);
+}
+
 TEST(Switch, ReselectsSameCaseAfterTerminalResult) {
   auto bb = Blackboard::create();
   Bag b;

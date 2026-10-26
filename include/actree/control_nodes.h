@@ -577,7 +577,15 @@ class SwitchNode : public ControlNode {
     }
 
     Status result = children_[selected]->executeTick();
-    running_ = (result == Status::Running) ? selected : kNone;
+    if (result == Status::Running) {
+      running_ = selected;
+    } else {
+      // A terminal result resets every child, like the other Control nodes, so
+      // a re-selected child runs again from its start instead of replaying a
+      // retained result.
+      resetChildren();
+      running_ = kNone;
+    }
     return result;
   }
 
