@@ -184,7 +184,9 @@ Two built-in Control nodes choose a branch based on data:
   ] }
 ```
 
-[examples/blackboard.cpp](../../examples/blackboard.cpp) runs both.
+[examples/blackboard.cpp](../../examples/blackboard.cpp) runs both, and
+[examples/ports.cpp](../../examples/ports.cpp) shows custom nodes passing data
+through `setOutput` / `getInput`.
 
 ## Try it
 

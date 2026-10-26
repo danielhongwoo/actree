@@ -147,6 +147,9 @@ hook은 condition에 `RUNNING`을 강제할 수 없다(condition은 절대 `RUNN
 않는다. 트리가 틱될 수 있는 동안 observer와 hook을 살려 두거나,
 `setObserver(nullptr)` / `setPreTickHook(nullptr)`로 떼어 내라.
 
+[examples/instrumentation.cpp](../../../examples/instrumentation.cpp)는 여러 틱에
+걸친 트리에 observer와 고장을 주입하는 hook을 붙인다.
+
 ## Where to go from here
 
 이제 코어 라이브러리의 모든 부분을 보았다. 여기서부터는:

@@ -240,7 +240,8 @@ The entry document here also shows that `include` works with the single-tree
 form: `root` is an inline node whose `SubTree` uses an included name.
 
 [examples/multi_file.cpp](../../examples/multi_file.cpp) shows
-`createTreeFromFile` with two files.
+`createTreeFromFile` with two files, `parseDefinitionFromFile`, and a custom
+resolver.
 
 ## Try it
 

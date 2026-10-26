@@ -218,7 +218,8 @@ class SlowQuery : public ThreadedActionNode {
 halt하라. 작업을 틱 단위로 나눌 수 있다면 언제나 `StatefulActionNode`를 우선하라.
 
 [examples/async_parallel.cpp](../../../examples/async_parallel.cpp)도 비슷한 여러
-틱짜리 액션을 쓴다.
+틱짜리 액션을 쓰고, [examples/threaded.cpp](../../../examples/threaded.cpp)는
+`Timeout`이 halt하는 경우를 포함해 `ThreadedActionNode`를 실행한다.
 
 ## Try it
 

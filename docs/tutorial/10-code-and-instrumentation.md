@@ -147,6 +147,9 @@ A hook may not force `RUNNING` on a condition (conditions can never be
 them. Keep the observer and the hook alive for as long as the tree may be
 ticked, or detach them with `setObserver(nullptr)` / `setPreTickHook(nullptr)`.
 
+[examples/instrumentation.cpp](../../examples/instrumentation.cpp) attaches an
+observer and a fault-injecting hook to a multi-tick tree.
+
 ## Where to go from here
 
 You have now seen every part of the core library. From here:

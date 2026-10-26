@@ -62,7 +62,10 @@ foreach(ex
     blackboard
     subtree
     multi_file
-    programmatic)
+    programmatic
+    instrumentation
+    threaded
+    ports)
   add_executable(actree_ex_${ex} examples/${ex}.cpp)
   target_link_libraries(actree_ex_${ex} PRIVATE actree)
 endforeach()

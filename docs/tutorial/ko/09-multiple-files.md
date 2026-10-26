@@ -239,7 +239,8 @@ resolver는 `ResolvedDocument{id, text}`를 반환하거나, 문서를 찾을 �
 인라인 노드이고, 그 `SubTree`가 include된 이름을 쓴다.
 
 [examples/multi_file.cpp](../../../examples/multi_file.cpp)는 두 파일로
-`createTreeFromFile`을 보여 준다.
+`createTreeFromFile`을, 그리고 `parseDefinitionFromFile`과 사용자 정의 resolver를
+보여 준다.
 
 ## Try it
 

@@ -218,7 +218,9 @@ A thread cannot be killed, so `halt()` sets the halt flag and then **waits** for
 it. Prefer `StatefulActionNode` whenever the work can be split into ticks.
 
 [examples/async_parallel.cpp](../../examples/async_parallel.cpp) uses a
-similar multi-tick action.
+similar multi-tick action, and
+[examples/threaded.cpp](../../examples/threaded.cpp) runs a
+`ThreadedActionNode`, including a `Timeout` that halts it.
 
 ## Try it
 

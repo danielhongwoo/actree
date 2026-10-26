@@ -182,7 +182,9 @@ mode = charging
   ] }
 ```
 
-[examples/blackboard.cpp](../../../examples/blackboard.cpp)가 둘 다 실행한다.
+[examples/blackboard.cpp](../../../examples/blackboard.cpp)가 둘 다 실행하고,
+[examples/ports.cpp](../../../examples/ports.cpp)는 사용자 정의 노드가
+`setOutput` / `getInput`으로 데이터를 주고받는 모습을 보여 준다.
 
 ## Try it
 

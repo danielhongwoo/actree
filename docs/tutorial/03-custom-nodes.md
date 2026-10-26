@@ -220,6 +220,8 @@ result: SUCCESS
 
 A custom type can be read from a literal like this, but it cannot be **stored**
 in the blackboard (next chapter), which holds only the built-in value types.
+[examples/ports.cpp](../../examples/ports.cpp) shows a custom port type
+alongside nodes that pass data to each other.
 
 ## Try it
 
