@@ -2,7 +2,8 @@
 
 #include "test_helpers.h"
 
-TEST(Factory, JsonTree) {
+// A nested tree (Sequence over an Inverter) builds from JSON and ticks.
+TEST(Factory, BuildsAndTicksNestedTreeFromJson) {
   const std::string json = R"({
     "root": {
       "type": "Sequence",
@@ -29,6 +30,13 @@ TEST(Factory, MalformedJsonReturnsError) {
   Result<Tree> built = factory.createTreeFromJson("{ not valid json ");
   EXPECT_FALSE(built.hasValue());
   EXPECT_FALSE(built.error().empty());
+}
+
+// "root" must be a tree name (string) or an inline node object.
+TEST(Factory, RootWrongTypeIsError) {
+  ActionTreeFactory f;
+  f.registerSimpleAction("ok", [](TreeNode&) { return Status::Success; });
+  EXPECT_FALSE(f.createTreeFromJson(R"({ "root": 123 })").hasValue());
 }
 
 TEST(Factory, UnknownNodeTypeReturnsError) {
@@ -97,42 +105,40 @@ TEST(Factory, NameFieldAndInvalidPortType) {
   EXPECT_FALSE(bad.hasValue());
 }
 
-// Delay is registered and builds as a one-child decorator; delay_msec 0 ticks
-// the child on the first tick.
-TEST(Factory, DelayBuildsAndTicksChild) {
+// The factory auto-registers every built-in node type. Their behavior is
+// tested on the nodes directly; this only guards the registration table.
+TEST(Factory, BuiltinsAreRegistered) {
   ActionTreeFactory factory;
-  factory.registerSimpleAction("ok", [](TreeNode&) { return Status::Success; });
-  Result<Tree> built = factory.createTreeFromJson(R"({
-    "root": { "type": "Delay", "ports": { "delay_msec": 0 },
-              "children": [ { "type": "ok" } ] }
-  })");
-  ASSERT_TRUE(built.hasValue()) << built.error();
-  EXPECT_EQ(built.value().tickOnce(), Status::Success);
-}
-
-// RunOnce is registered and builds as a one-child decorator; it ticks the child
-// once and replays the latched result on later ticks.
-TEST(Factory, RunOnceBuildsAndLatches) {
-  ActionTreeFactory factory;
-  int calls = 0;
-  factory.registerSimpleAction("count", [&calls](TreeNode&) {
-    ++calls;
-    return Status::Success;
-  });
-  Result<Tree> built = factory.createTreeFromJson(R"({
-    "root": { "type": "RunOnce", "children": [ { "type": "count" } ] }
-  })");
-  ASSERT_TRUE(built.hasValue()) << built.error();
-  Tree& tree = built.value();
-  EXPECT_EQ(tree.tickOnce(), Status::Success);
-  EXPECT_EQ(tree.tickOnce(), Status::Success);  // replay
-  EXPECT_EQ(calls, 1);                          // child ticked exactly once
+  for (const char* id : {"Sequence",
+                         "SequenceWithMemory",
+                         "Fallback",
+                         "ReactiveSequence",
+                         "ReactiveFallback",
+                         "Parallel",
+                         "ParallelAll",
+                         "IfThenElse",
+                         "WhileDoElse",
+                         "Switch",
+                         "TryCatch",
+                         "Inverter",
+                         "ForceSuccess",
+                         "ForceFailure",
+                         "KeepRunningUntilFailure",
+                         "RunOnce",
+                         "Repeat",
+                         "RetryUntilSuccessful",
+                         "Timeout",
+                         "Delay",
+                         "SetBlackboard"}) {
+    EXPECT_TRUE(factory.isRegistered(id)) << id;
+  }
 }
 
 TEST(Factory, ParallelAllBuildsAndReadsFailureCount) {
   ActionTreeFactory factory;
   factory.registerSimpleAction("ok", [](TreeNode&) { return Status::Success; });
-  factory.registerSimpleAction("bad", [](TreeNode&) { return Status::Failure; });
+  factory.registerSimpleAction("bad",
+                               [](TreeNode&) { return Status::Failure; });
   // failure_count=2 tolerates a single failing child (the default of 1 would
   // fail here), so this also checks the port is parsed and applied.
   Result<Tree> built = factory.createTreeFromJson(R"({
@@ -142,26 +148,6 @@ TEST(Factory, ParallelAllBuildsAndReadsFailureCount) {
   ASSERT_TRUE(built.hasValue()) << built.error();
   Tree& tree = built.value();
   EXPECT_EQ(tree.tickOnce(), Status::Success);  // 1 failure < threshold 2
-}
-
-TEST(Factory, TryCatchBuildsAndRunsCatchOnFailure) {
-  ActionTreeFactory factory;
-  factory.registerSimpleAction("ok", [](TreeNode&) { return Status::Success; });
-  factory.registerSimpleAction("bad", [](TreeNode&) { return Status::Failure; });
-  int cleanups = 0;
-  factory.registerSimpleAction("cleanup", [&cleanups](TreeNode&) {
-    ++cleanups;
-    return Status::Success;
-  });
-  // try body [ok, bad]; bad fails -> the catch (cleanup) runs, node is Failure.
-  Result<Tree> built = factory.createTreeFromJson(R"({
-    "root": { "type": "TryCatch", "children": [
-      { "type": "ok" }, { "type": "bad" }, { "type": "cleanup" } ] }
-  })");
-  ASSERT_TRUE(built.hasValue()) << built.error();
-  Tree& tree = built.value();
-  EXPECT_EQ(tree.tickOnce(), Status::Failure);
-  EXPECT_EQ(cleanups, 1);  // catch ran exactly once
 }
 
 TEST(SetBlackboard, StoresLiteralAndCopiesReference) {
@@ -211,7 +197,7 @@ TEST(SetBlackboard, FailsCopyingAbsentSource) {
   EXPECT_EQ(built.value().tickOnce(), Status::Failure);
 }
 
-TEST(BuiltinChildCount, IfThenElseAndSwitchRangesAreEnforced) {
+TEST(BuiltinChildCount, RangesAreEnforcedAtBuild) {
   ActionTreeFactory factory;
   factory.registerSimpleAction("ok", [](TreeNode&) { return Status::Success; });
   // IfThenElse with 1 child (needs 2-3) -> build error.
@@ -233,7 +219,8 @@ TEST(BuiltinChildCount, IfThenElseAndSwitchRangesAreEnforced) {
     "root": { "type": "Switch", "children": [ { "type": "ok" } ] }
   })")
                    .hasValue());
-  // WhileDoElse shares IfThenElse's 2-3 range: 1 child and 4 children both fail.
+  // WhileDoElse shares IfThenElse's 2-3 range: 1 child and 4 children both
+  // fail.
   EXPECT_FALSE(factory
                    .createTreeFromJson(R"({
     "root": { "type": "WhileDoElse", "children": [ { "type": "ok" } ] }

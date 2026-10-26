@@ -73,7 +73,9 @@ TEST(Instrumentation, ForcedResultIsAlsoObserved) {
             Status::Failure);  // the forced value is observed
 }
 
-TEST(Instrumentation, TickIndexAdvancesAndNulloptHookLetsTickProceed) {
+// A hook that returns nullopt never overrides: the node ticks normally (the
+// tick index advancing per root tick is covered by ObserverSeesChanges...).
+TEST(Instrumentation, NulloptHookLetsTickProceed) {
   int n = 0;
   ActionTreeFactory factory;
   factory.registerSimpleAction("two_then_ok", [&n](TreeNode&) {
@@ -97,10 +99,8 @@ TEST(Instrumentation, TickIndexAdvancesAndNulloptHookLetsTickProceed) {
   EXPECT_EQ(tree.tickOnce(), Status::Running);  // tick 1
   EXPECT_EQ(tree.tickOnce(), Status::Success);  // tick 2
   ASSERT_EQ(obs.events.size(), 2u);
-  EXPECT_EQ(obs.events[0].tick, 1u);
-  EXPECT_EQ(obs.events[1].tick, 2u);  // index advanced per root tick
-  EXPECT_EQ(obs.events[1].next,
-            Status::Success);  // nullopt hook let it proceed
+  EXPECT_EQ(obs.events[1].next, Status::Success);  // the real tick ran
+  EXPECT_EQ(n, 2);                                 // and ran twice
 }
 
 TEST(Instrumentation, ObserverDistinguishesNodes) {

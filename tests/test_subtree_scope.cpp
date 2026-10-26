@@ -28,7 +28,7 @@ void registerScopeNodes(ActionTreeFactory& factory) {
 }
 }  // namespace
 
-TEST(Subtree, RemapIsBidirectional) {
+TEST(Subtree, RemapWritePropagatesToParent) {
   // write42 runs inside the subtree and writes to the subtree key "inner",
   // which is remapped to the parent key "outer"; expect42 reads "outer" in the
   // parent scope and must see the value that crossed the boundary.
@@ -127,8 +127,9 @@ TEST(Subtree, CycleIsBuildError) {
   EXPECT_FALSE(built.hasValue());
 }
 
-TEST(Subtree, ExceedingMaxDepthIsBuildError) {
-  // Build a chain deeper than the maximum depth (via the in-memory API).
+TEST(TreeDepth, ExceedingMaxDepthIsBuildError) {
+  // The build rejects a tree deeper than the depth bound (1000). Build a
+  // decorator chain just past it through the in-memory API.
   NodeDef cur;
   cur.type = "always_ok";
   for (int i = 0; i < 1002; ++i) {
@@ -200,20 +201,26 @@ TEST(Subtree, HaltResetsRunningBody) {
 
 TEST(Subtree, RetickAfterTerminalReenters) {
   // The SubTree adds no latch: re-ticking after a terminal result re-runs the
-  // body (which governs its own re-entry).
+  // body (which governs its own re-entry). The body alternates its result, so
+  // a SubTree that replayed its first result would return Success twice.
   const std::string json = R"({
     "root": "Main",
     "trees": {
       "Main": { "type": "SubTree", "id": "Sub" },
-      "Sub": { "type": "always_ok" }
+      "Sub": { "type": "alternate" }
     }
   })";
   ActionTreeFactory factory;
   registerScopeNodes(factory);
+  int calls = 0;
+  factory.registerSimpleAction("alternate", [&calls](TreeNode&) {
+    return (calls++ % 2 == 0) ? Status::Success : Status::Failure;
+  });
   Result<Tree> built = factory.createTreeFromJson(json);
   ASSERT_TRUE(built.hasValue()) << built.error();
   EXPECT_EQ(built.value().tickOnce(), Status::Success);
-  EXPECT_EQ(built.value().tickOnce(), Status::Success);
+  EXPECT_EQ(built.value().tickOnce(), Status::Failure);
+  EXPECT_EQ(calls, 2);
 }
 
 TEST(Subtree, RootNamesUnknownTreeIsError) {

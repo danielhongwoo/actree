@@ -2,7 +2,7 @@
 
 #include "test_helpers.h"
 
-TEST(Blackboard, Ports) {
+TEST(Blackboard, PortLiteralAndReferenceResolveViaBlackboard) {
   auto bb = Blackboard::create();
   EXPECT_TRUE(bb->set<int>("shared", 42));
 
@@ -29,7 +29,7 @@ TEST(Blackboard, NumericPortsRejectTrailingText) {
   Bag b;
   NodeConfig c;
   c.blackboard = bb;
-  c.ports = {{"frac", "1.5"}, {"unit", "50ms"}, {"ref", "{ref}"},
+  c.ports = {{"frac", "1.5"}, {"unit", "50ms"},     {"ref", "{ref}"},
              {"real", "2.5"}, {"bad_real", "2.5x"}, {"neg", "-3"}};
   auto* node = b.add<Scripted>("n", c);
 

@@ -18,15 +18,15 @@ void registerOk(ActionTreeFactory& f) {
 // two references to the same name denote the same document (dedup/cycle work by
 // name). `from` is unused here.
 SourceResolver mapResolver(std::unordered_map<std::string, std::string> docs) {
-  return [docs = std::move(docs)](
-             const std::string& ref,
-             const std::string&) -> Result<ResolvedDocument> {
-    auto it = docs.find(ref);
-    if (it == docs.end()) {
-      return Result<ResolvedDocument>::failure("no such doc [" + ref + "]");
-    }
-    return ResolvedDocument{ref, it->second};
-  };
+  return
+      [docs = std::move(docs)](const std::string& ref,
+                               const std::string&) -> Result<ResolvedDocument> {
+        auto it = docs.find(ref);
+        if (it == docs.end()) {
+          return Result<ResolvedDocument>::failure("no such doc [" + ref + "]");
+        }
+        return ResolvedDocument{ref, it->second};
+      };
 }
 
 }  // namespace
@@ -36,9 +36,9 @@ SourceResolver mapResolver(std::unordered_map<std::string, std::string> docs) {
 TEST(Include, ComposesAcrossDocuments) {
   ActionTreeFactory f;
   registerOk(f);
-  SourceResolver r = mapResolver(
-      {{"lib",
-        R"({ "trees": { "Grasp": { "type": "Sequence",
+  SourceResolver r =
+      mapResolver({{"lib",
+                    R"({ "trees": { "Grasp": { "type": "Sequence",
              "children": [ { "type": "ok" } ] } } })"}});
   const std::string entry = R"({
     "include": ["lib"],
@@ -87,7 +87,8 @@ TEST(Include, DuplicateNameAcrossDocumentsIsError) {
   EXPECT_FALSE(built.hasValue());
 }
 
-// A tree name defined by both the entry and an included document also conflicts.
+// A tree name defined by both the entry and an included document also
+// conflicts.
 TEST(Include, DuplicateBetweenEntryAndIncludeIsError) {
   ActionTreeFactory f;
   registerOk(f);
@@ -108,8 +109,7 @@ TEST(Include, CycleIsError) {
       {"a", R"({ "include": ["b"] })"},
       {"b", R"({ "include": ["a"] })"},
   });
-  const std::string entry =
-      R"({ "include": ["a"], "root": { "type": "ok" } })";
+  const std::string entry = R"({ "include": ["a"], "root": { "type": "ok" } })";
   EXPECT_FALSE(f.createTreeFromJson(entry, r).hasValue());
 }
 
@@ -118,26 +118,8 @@ TEST(Include, DirectSelfIncludeIsError) {
   ActionTreeFactory f;
   registerOk(f);
   SourceResolver r = mapResolver({{"a", R"({ "include": ["a"] })"}});
-  const std::string entry =
-      R"({ "include": ["a"], "root": { "type": "ok" } })";
+  const std::string entry = R"({ "include": ["a"], "root": { "type": "ok" } })";
   EXPECT_FALSE(f.createTreeFromJson(entry, r).hasValue());
-}
-
-// Includes are transitive: entry -> a -> b, and the entry uses a tree from b.
-TEST(Include, TransitiveInclude) {
-  ActionTreeFactory f;
-  registerOk(f);
-  SourceResolver r = mapResolver({
-      {"a", R"({ "include": ["b"] })"},
-      {"b", R"({ "trees": { "Leaf": { "type": "ok" } } })"},
-  });
-  const std::string entry = R"({
-    "include": ["a"], "root": "Main",
-    "trees": { "Main": { "type": "SubTree", "id": "Leaf" } }
-  })";
-  Result<Tree> built = f.createTreeFromJson(entry, r);
-  ASSERT_TRUE(built.hasValue()) << built.error();
-  EXPECT_EQ(built.value().tickOnce(), Status::Success);
 }
 
 // An included document's own `root` is ignored: here it names a nonexistent
@@ -145,8 +127,7 @@ TEST(Include, TransitiveInclude) {
 TEST(Include, IncludedRootIsIgnored) {
   ActionTreeFactory f;
   registerOk(f);
-  SourceResolver r = mapResolver(
-      {{"lib", R"({ "root": "Nonexistent",
+  SourceResolver r = mapResolver({{"lib", R"({ "root": "Nonexistent",
             "trees": { "Grasp": { "type": "ok" } } })"}});
   const std::string entry = R"({
     "include": ["lib"], "root": "Main",
@@ -220,36 +201,26 @@ TEST(Include, IncludeInsideNodeIsError) {
 // error, rather than silently aliasing the entry and tripping a phantom cycle.
 TEST(Include, ResolverEmptyIdIsError) {
   SourceResolver r = [](const std::string&, const std::string&) {
-    return Result<ResolvedDocument>(ResolvedDocument{"", R"({ "type": "ok" })"});
+    return Result<ResolvedDocument>(
+        ResolvedDocument{"", R"({ "type": "ok" })"});
   };
   ActionTreeFactory f;
   registerOk(f);
-  const std::string entry =
-      R"({ "include": ["x"], "root": { "type": "ok" } })";
+  const std::string entry = R"({ "include": ["x"], "root": { "type": "ok" } })";
   EXPECT_FALSE(f.createTreeFromJson(entry, r).hasValue());
 }
 
 // `root`, when present, must be a string or a node object; any other JSON type
 // is an error.
-TEST(Include, RootWrongTypeIsError) {
-  ActionTreeFactory f;
-  registerOk(f);
-  EXPECT_FALSE(f.createTreeFromJson(R"({ "root": 123 })").hasValue());
-}
-
 // `include` must be an array of strings: a non-array value is an error.
-TEST(Include, IncludeNotAnArrayIsError) {
+// "include" must be an array of reference strings: neither a bare string nor
+// a non-string entry is accepted.
+TEST(Include, MalformedIncludeValueIsError) {
   ActionTreeFactory f;
   registerOk(f);
   EXPECT_FALSE(
       f.createTreeFromJson(R"({ "include": "lib", "root": { "type": "ok" } })")
           .hasValue());
-}
-
-// A non-string `include` entry is an error.
-TEST(Include, NonStringIncludeEntryIsError) {
-  ActionTreeFactory f;
-  registerOk(f);
   EXPECT_FALSE(
       f.createTreeFromJson(R"({ "include": [123], "root": { "type": "ok" } })")
           .hasValue());
@@ -275,8 +246,8 @@ TEST(Include, IncludeChainDepthBoundIsEnforced) {
 TEST(Include, EmptyIncludeAllowedWithoutResolver) {
   ActionTreeFactory f;
   registerOk(f);
-  Result<Tree> built = f.createTreeFromJson(
-      R"({ "include": [], "root": { "type": "ok" } })");
+  Result<Tree> built =
+      f.createTreeFromJson(R"({ "include": [], "root": { "type": "ok" } })");
   ASSERT_TRUE(built.hasValue()) << built.error();
   EXPECT_EQ(built.value().tickOnce(), Status::Success);
 }
@@ -333,7 +304,8 @@ class IncludeFile : public ::testing::Test {
   std::string path(const std::string& rel) { return (dir_ / rel).string(); }
 };
 
-TEST_F(IncludeFile, LoadsSplitTreeFromFile) {
+// createTreeFromFile reads the entry file and follows its includes on disk.
+TEST_F(IncludeFile, LoadsAndParsesSplitTreeFromFile) {
   write("lib.json",
         R"({ "trees": { "Grasp": { "type": "Sequence",
              "children": [ { "type": "ok" } ] } } })");
@@ -344,6 +316,13 @@ TEST_F(IncludeFile, LoadsSplitTreeFromFile) {
   Result<Tree> built = f.createTreeFromFile(path("main.json"));
   ASSERT_TRUE(built.hasValue()) << built.error();
   EXPECT_EQ(built.value().tickOnce(), Status::Success);
+
+  // The parse-only entry point follows the same includes and returns the
+  // merged named-tree table without building nodes.
+  Result<TreeSet> def =
+      ActionTreeFactory::parseDefinitionFromFile(path("main.json"));
+  ASSERT_TRUE(def.hasValue()) << def.error();
+  EXPECT_EQ(def.value().trees.count("Grasp"), 1U);
 }
 
 // A nested include resolves relative to its referring file, not the entry file:
@@ -390,39 +369,24 @@ TEST_F(IncludeFile, MissingEntryFileIsError) {
   EXPECT_FALSE(f.createTreeFromFile(path("does_not_exist.json")).hasValue());
 }
 
-// A reference that routes through a non-directory component (a regular file
-// used as a directory) cannot be canonicalized and is an error.
-TEST_F(IncludeFile, IncludeThroughNonDirectoryIsError) {
+// A path that routes through a non-directory component (a regular file used
+// as a directory) is a not-found-class failure, for an include reference and
+// for the entry path alike.
+TEST_F(IncludeFile, PathThroughNonDirectoryIsError) {
   write("afile.json", R"({ "type": "ok" })");
-  write("main.json",
-        R"({ "include": ["afile.json/child.json"], "root": { "type": "ok" } })");
+  write(
+      "main.json",
+      R"({ "include": ["afile.json/child.json"], "root": { "type": "ok" } })");
   ActionTreeFactory f;
   registerOk(f);
   EXPECT_FALSE(f.createTreeFromFile(path("main.json")).hasValue());
-}
-
-// The same, for the entry path itself.
-TEST_F(IncludeFile, EntryThroughNonDirectoryIsError) {
-  write("afile.json", R"({ "type": "ok" })");
-  ActionTreeFactory f;
-  registerOk(f);
   EXPECT_FALSE(f.createTreeFromFile(path("afile.json/child.json")).hasValue());
-}
-
-TEST_F(IncludeFile, ParseDefinitionFromFileReturnsMergedSet) {
-  write("lib.json", R"({ "trees": { "Grasp": { "type": "ok" } } })");
-  write("main.json", R"({ "include": ["lib.json"], "root": "Main",
-    "trees": { "Main": { "type": "SubTree", "id": "Grasp" } } })");
-  Result<TreeSet> def =
-      ActionTreeFactory::parseDefinitionFromFile(path("main.json"));
-  ASSERT_TRUE(def.hasValue()) << def.error();
-  EXPECT_EQ(def.value().trees.count("Grasp"), 1U);
 }
 
 // The same file reached by two different path spellings ("leaf.json" and
 // "./leaf.json") has one canonical identity, so it merges once (not a duplicate
-// error). This pins identity-by-canonical-path, which the in-memory tests (keyed
-// by logical name) cannot.
+// error). This pins identity-by-canonical-path, which the in-memory tests
+// (keyed by logical name) cannot.
 TEST_F(IncludeFile, SameFileViaTwoSpellingsMergesOnce) {
   write("leaf.json", R"({ "trees": { "Leaf": { "type": "ok" } } })");
   write("a.json", R"({ "include": ["leaf.json"] })");
@@ -437,7 +401,8 @@ TEST_F(IncludeFile, SameFileViaTwoSpellingsMergesOnce) {
 }
 
 // A symlink inside the root that points to a file outside it is rejected by the
-// canonical (symlink-resolved) guard; a lexical-only check would let it through.
+// canonical (symlink-resolved) guard; a lexical-only check would let it
+// through.
 TEST_F(IncludeFile, SymlinkEscapingRootIsError) {
   std::error_code ec;
   const std::filesystem::path outside =

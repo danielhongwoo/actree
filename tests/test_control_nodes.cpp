@@ -4,7 +4,7 @@
 
 #include "test_helpers.h"
 
-TEST(Sequence, Success) {
+TEST(Sequence, AllChildrenSuccessReturnsSuccess) {
   Bag b;
   auto* seq = b.add<SequenceNode>("seq", cfg());
   auto* a = b.add<Scripted>("a", cfg());
@@ -16,7 +16,7 @@ TEST(Sequence, Success) {
   EXPECT_EQ(seq->executeTick(), Status::Success);
 }
 
-TEST(Sequence, Failure) {
+TEST(Sequence, ChildFailureReturnsFailure) {
   Bag b;
   auto* seq = b.add<SequenceNode>("seq", cfg());
   auto* a = b.add<Scripted>("a", cfg());
@@ -28,7 +28,7 @@ TEST(Sequence, Failure) {
   EXPECT_EQ(seq->executeTick(), Status::Failure);
 }
 
-TEST(Sequence, Running) {
+TEST(Sequence, RemembersRunningPosition) {
   Bag b;
   auto* seq = b.add<SequenceNode>("seq", cfg());
   auto* a = b.add<Scripted>("a", cfg());
@@ -125,7 +125,8 @@ TEST(Parallel, AllSuccess) {
   EXPECT_EQ(par->executeTick(), Status::Success);  // default: all must succeed
 }
 
-TEST(Parallel, FailureThreshold) {
+// The default failure_count (1) fails the node on any one failure.
+TEST(Parallel, DefaultFailureCountOneFailsOnAnyFailure) {
   Bag b;
   auto* par = b.add<ParallelNode>("par", cfg());
   auto* x = b.add<Scripted>("x", cfg());
@@ -175,27 +176,13 @@ TEST(ParallelAll, WaitsForAllNoShortCircuitNoEarlyHalt) {
   c->script = {Status::Running, Status::Success};
   pa->addChild(a);
   pa->addChild(c);
-  EXPECT_EQ(pa->executeTick(), Status::Running);  // A failed but C still running
-  EXPECT_EQ(a->halts, 0);  // failed child is not halted early
+  EXPECT_EQ(pa->executeTick(),
+            Status::Running);  // A failed but C still running
+  EXPECT_EQ(a->halts, 0);      // failed child is not halted early
   EXPECT_EQ(a->ticks, 1);
-  EXPECT_EQ(pa->executeTick(), Status::Failure);  // C done -> verdict (A failed)
-  EXPECT_EQ(a->ticks, 1);  // completed child is not re-ticked
-}
-
-TEST(ParallelAll, CompletedChildNotRetickedAcrossTicks) {
-  Bag b;
-  auto* pa = b.add<ParallelAllNode>("pa", cfg());
-  auto* a = b.add<Scripted>("a", cfg());
-  auto* c = b.add<Scripted>("c", cfg());
-  a->script = {Status::Success};
-  c->script = {Status::Running, Status::Running, Status::Success};
-  pa->addChild(a);
-  pa->addChild(c);
-  EXPECT_EQ(pa->executeTick(), Status::Running);
-  EXPECT_EQ(pa->executeTick(), Status::Running);
-  EXPECT_EQ(pa->executeTick(), Status::Success);
-  EXPECT_EQ(a->ticks, 1);  // ticked once, then remembered
-  EXPECT_EQ(c->ticks, 3);
+  EXPECT_EQ(pa->executeTick(),
+            Status::Failure);  // C done -> verdict (A failed)
+  EXPECT_EQ(a->ticks, 1);      // completed child is not re-ticked
 }
 
 TEST(ParallelAll, FailureThresholdReached) {
@@ -230,26 +217,47 @@ TEST(ParallelAll, FailureThresholdNotReached) {
   EXPECT_EQ(pa->executeTick(), Status::Success);
 }
 
-TEST(ParallelAll, NegativeThresholdMeansAllMustFail) {
-  // failure_count=-1 resolves to "all children must fail"; one success keeps
-  // the node from failing.
-  Bag b;
-  auto* pa = b.add<ParallelAllNode>("pa", cfgPorts({{"failure_count", "-1"}}));
-  auto* a = b.add<Scripted>("a", cfg());
-  auto* c = b.add<Scripted>("c", cfg());
-  auto* d = b.add<Scripted>("d", cfg());
-  a->script = {Status::Failure};
-  c->script = {Status::Failure};
-  d->script = {Status::Success};
-  pa->addChild(a);
-  pa->addChild(c);
-  pa->addChild(d);
-  EXPECT_EQ(pa->executeTick(), Status::Success);  // not all failed
+// failure_count=-1 resolves to "all children must fail": two of three failing
+// is not enough, three of three is.
+TEST(ParallelAll, NegativeOneMeansAllMustFail) {
+  for (const Status last : {Status::Success, Status::Failure}) {
+    Bag b;
+    auto* pa =
+        b.add<ParallelAllNode>("pa", cfgPorts({{"failure_count", "-1"}}));
+    auto* a = b.add<Scripted>("a", cfg());
+    auto* c = b.add<Scripted>("c", cfg());
+    auto* d = b.add<Scripted>("d", cfg());
+    a->script = {Status::Failure};
+    c->script = {Status::Failure};
+    d->script = {last};
+    pa->addChild(a);
+    pa->addChild(c);
+    pa->addChild(d);
+    EXPECT_EQ(pa->executeTick(),
+              last == Status::Failure ? Status::Failure : Status::Success);
+  }
 }
 
-TEST(ParallelAll, NegativeThresholdAllFailed) {
+// failure_count=0 clamps up to 1. The discriminating case is "no failures":
+// an unclamped threshold of 0 would fail the node (0 >= 0) even then.
+TEST(ParallelAll, ThresholdClampedLowToOne) {
   Bag b;
-  auto* pa = b.add<ParallelAllNode>("pa", cfgPorts({{"failure_count", "-1"}}));
+  auto* pa = b.add<ParallelAllNode>("pa", cfgPorts({{"failure_count", "0"}}));
+  auto* a = b.add<Scripted>("a", cfg());
+  auto* c = b.add<Scripted>("c", cfg());
+  a->script = {Status::Success};
+  c->script = {Status::Success};
+  pa->addChild(a);
+  pa->addChild(c);
+  EXPECT_EQ(pa->executeTick(), Status::Success);
+}
+
+// failure_count=5 with 3 children clamps down to 3. The discriminating case is
+// "all fail": an unclamped threshold of 5 could never be reached (3 >= 5 is
+// false), so the node would succeed even though every child failed.
+TEST(ParallelAll, ThresholdClampedHighToChildCount) {
+  Bag b;
+  auto* pa = b.add<ParallelAllNode>("pa", cfgPorts({{"failure_count", "5"}}));
   auto* a = b.add<Scripted>("a", cfg());
   auto* c = b.add<Scripted>("c", cfg());
   auto* d = b.add<Scripted>("d", cfg());
@@ -259,36 +267,7 @@ TEST(ParallelAll, NegativeThresholdAllFailed) {
   pa->addChild(a);
   pa->addChild(c);
   pa->addChild(d);
-  EXPECT_EQ(pa->executeTick(), Status::Failure);  // all failed -> fail
-}
-
-TEST(ParallelAll, ThresholdClampedLowToOne) {
-  // failure_count=0 clamps up to 1: a single failure fails.
-  Bag b;
-  auto* pa = b.add<ParallelAllNode>("pa", cfgPorts({{"failure_count", "0"}}));
-  auto* a = b.add<Scripted>("a", cfg());
-  auto* c = b.add<Scripted>("c", cfg());
-  a->script = {Status::Failure};
-  c->script = {Status::Success};
-  pa->addChild(a);
-  pa->addChild(c);
   EXPECT_EQ(pa->executeTick(), Status::Failure);
-}
-
-TEST(ParallelAll, ThresholdClampedHighToChildCount) {
-  // failure_count=5 with 3 children clamps down to 3: fails only if all fail.
-  Bag b;
-  auto* pa = b.add<ParallelAllNode>("pa", cfgPorts({{"failure_count", "5"}}));
-  auto* a = b.add<Scripted>("a", cfg());
-  auto* c = b.add<Scripted>("c", cfg());
-  auto* d = b.add<Scripted>("d", cfg());
-  a->script = {Status::Failure};
-  c->script = {Status::Failure};
-  d->script = {Status::Success};
-  pa->addChild(a);
-  pa->addChild(c);
-  pa->addChild(d);
-  EXPECT_EQ(pa->executeTick(), Status::Success);  // 2 of 3 failed, needs all 3
 }
 
 TEST(ParallelAll, NonIntegerPortReadsAsDefault) {
@@ -345,7 +324,8 @@ TEST(ParallelAll, SingleChildRelaysResult) {
   auto* a = b.add<Scripted>("a", cfg());
   a->script = {Status::Failure};
   pa->addChild(a);
-  EXPECT_EQ(pa->executeTick(), Status::Failure);  // 1 child, threshold clamps to 1
+  EXPECT_EQ(pa->executeTick(),
+            Status::Failure);  // 1 child, threshold clamps to 1
 }
 
 TEST(ParallelAll, NegativeThresholdAllButOne) {
@@ -390,7 +370,8 @@ TEST(ParallelAll, VerdictRecomputedPerRound) {
   pa->addChild(a);
   pa->addChild(c);
   EXPECT_EQ(pa->executeTick(), Status::Failure);  // round 1: a fails
-  EXPECT_EQ(pa->executeTick(), Status::Success);  // round 2: a succeeds, recount
+  EXPECT_EQ(pa->executeTick(),
+            Status::Success);  // round 2: a succeeds, recount
 }
 
 namespace {
@@ -834,7 +815,7 @@ TEST(WhileDoElse, ConditionFlipHaltsRunningDoAndRunsElse) {
   EXPECT_EQ(wde->executeTick(), Status::Running);  // do running
   EXPECT_EQ(do_b->halts, 0);
   EXPECT_EQ(wde->executeTick(), Status::Success);  // condition flips -> else
-  EXPECT_EQ(do_b->halts, 1);   // running do halted on the flip
+  EXPECT_EQ(do_b->halts, 1);  // running do halted on the flip
   EXPECT_EQ(else_b->ticks, 1);
 }
 
@@ -871,7 +852,8 @@ TEST(WhileDoElse, ConditionRunningDefersDecision) {
 
 TEST(WhileDoElse, ResetsStatefulConditionToIdleAfterTerminal) {
   // After a terminal branch result the condition (a StatefulActionNode) is
-  // reset to Idle, so the next run re-enters onStart rather than a stale status.
+  // reset to Idle, so the next run re-enters onStart rather than a stale
+  // status.
   Bag b;
   auto* wde = b.add<WhileDoElseNode>("wde", cfg());
   auto* cond = b.add<RunOnce>("cond", cfg());
@@ -942,7 +924,7 @@ TEST(WhileDoElse, PropagatesDoFailureAndResets) {
   wde->addChild(do_b);
   wde->addChild(else_b);
   EXPECT_EQ(wde->executeTick(), Status::Failure);  // do's Failure propagates
-  EXPECT_EQ(else_b->ticks, 0);                      // else not taken
+  EXPECT_EQ(else_b->ticks, 0);                     // else not taken
   EXPECT_EQ(do_b->halts, 1);  // terminal -> all children reset to Idle
 }
 
@@ -980,7 +962,9 @@ TEST(TryCatch, AllTrySucceedReturnsSuccessCatchNotTicked) {
   tc->addChild(try_b);
   tc->addChild(catch_c);
   EXPECT_EQ(tc->executeTick(), Status::Success);
-  EXPECT_EQ(catch_c->ticks, 0);  // catch never ticked when the try body succeeds
+  EXPECT_EQ(try_b->ticks, 1);  // the whole try body ran, not just child 0
+  EXPECT_EQ(catch_c->ticks,
+            0);  // catch never ticked when the try body succeeds
 }
 
 TEST(TryCatch, TryFailureRunsCatchSameTick) {
@@ -997,30 +981,8 @@ TEST(TryCatch, TryFailureRunsCatchSameTick) {
   EXPECT_EQ(tc->executeTick(), Status::Failure);
   EXPECT_EQ(try_a->ticks, 1);
   EXPECT_EQ(catch_c->ticks, 1);  // catch ran in the same tick
-}
-
-TEST(TryCatch, CatchSuccessStillNodeFailure) {
-  Bag b;
-  auto* tc = b.add<TryCatchNode>("tc", cfg());
-  auto* try_a = b.add<Scripted>("try_a", cfg());
-  auto* catch_c = b.add<Scripted>("catch", cfg());
-  try_a->script = {Status::Failure};
-  catch_c->script = {Status::Success};  // catch succeeds...
-  tc->addChild(try_a);
-  tc->addChild(catch_c);
-  EXPECT_EQ(tc->executeTick(), Status::Failure);  // ...node is still Failure
-}
-
-TEST(TryCatch, CatchFailureStillNodeFailure) {
-  Bag b;
-  auto* tc = b.add<TryCatchNode>("tc", cfg());
-  auto* try_a = b.add<Scripted>("try_a", cfg());
-  auto* catch_c = b.add<Scripted>("catch", cfg());
-  try_a->script = {Status::Failure};
-  catch_c->script = {Status::Failure};  // catch also fails
-  tc->addChild(try_a);
-  tc->addChild(catch_c);
-  EXPECT_EQ(tc->executeTick(), Status::Failure);
+  // The catch returned Success, yet the node reports Failure: the catch's own
+  // result never makes the node succeed.
 }
 
 TEST(TryCatch, RunningCatchKeepsNodeRunningThenFailure) {
@@ -1050,7 +1012,8 @@ TEST(TryCatch, RunningTryChildThenFailureRoutesToCatch) {
   tc->addChild(catch_c);
   EXPECT_EQ(tc->executeTick(), Status::Running);  // try child running
   EXPECT_EQ(catch_c->ticks, 0);                   // catch not yet ticked
-  EXPECT_EQ(tc->executeTick(), Status::Failure);  // try fails -> catch -> Failure
+  EXPECT_EQ(tc->executeTick(),
+            Status::Failure);  // try fails -> catch -> Failure
   EXPECT_EQ(try_a->ticks, 2);
   EXPECT_EQ(catch_c->ticks, 1);
 }
@@ -1068,7 +1031,7 @@ TEST(TryCatch, LaterTryChildrenNotTickedAfterFailure) {
   tc->addChild(try_b);
   tc->addChild(catch_c);
   EXPECT_EQ(tc->executeTick(), Status::Failure);
-  EXPECT_EQ(try_b->ticks, 0);   // a later try child is never ticked
+  EXPECT_EQ(try_b->ticks, 0);  // a later try child is never ticked
   EXPECT_EQ(catch_c->ticks, 1);
 }
 
@@ -1104,7 +1067,7 @@ TEST(TryCatch, ReentryRestartsAtTryBody) {
   tc->addChild(catch_c);
   EXPECT_EQ(tc->executeTick(), Status::Failure);  // round 1: try fails -> catch
   EXPECT_EQ(tc->executeTick(), Status::Success);  // round 2: try succeeds
-  EXPECT_EQ(catch_c->ticks, 1);  // catch ran only in round 1
+  EXPECT_EQ(catch_c->ticks, 1);                   // catch ran only in round 1
 }
 
 TEST(TryCatch, HaltResetsRunningTryChild) {
@@ -1135,12 +1098,13 @@ TEST(TryCatch, HaltInCatchPhaseResetsAndClearsLatch) {
   catch_c->script = {Status::Running, Status::Success};
   tc->addChild(try_a);
   tc->addChild(catch_c);
-  EXPECT_EQ(tc->executeTick(), Status::Running);  // in catch phase, catch running
+  EXPECT_EQ(tc->executeTick(),
+            Status::Running);  // in catch phase, catch running
   tc->halt();
   EXPECT_EQ(catch_c->halts, 1);
   EXPECT_EQ(tc->status(), Status::Idle);
-  tc->executeTick();            // restarts at the try body (latch cleared)
-  EXPECT_EQ(try_a->ticks, 2);   // try child ticked again (not jumped into catch)
+  tc->executeTick();           // restarts at the try body (latch cleared)
+  EXPECT_EQ(try_a->ticks, 2);  // try child ticked again (not jumped into catch)
   EXPECT_EQ(catch_c->ticks, 2);  // then the catch re-ran this round
 }
 
@@ -1160,21 +1124,7 @@ TEST(TryCatch, RemembersTryPositionAcrossTicks) {
   tc->addChild(catch_c);
   EXPECT_EQ(tc->executeTick(), Status::Running);  // try_a ok, try_b running
   EXPECT_EQ(tc->executeTick(), Status::Success);  // try_b completes
-  EXPECT_EQ(try_a->ticks, 1);   // earlier try child not re-ticked
+  EXPECT_EQ(try_a->ticks, 1);  // earlier try child not re-ticked
   EXPECT_EQ(try_b->ticks, 2);
-  EXPECT_EQ(catch_c->ticks, 0);
-}
-
-TEST(TryCatch, TwoChildTrySucceeds) {
-  // The minimal form: one try child and one catch; the try succeeds -> Success.
-  Bag b;
-  auto* tc = b.add<TryCatchNode>("tc", cfg());
-  auto* try_a = b.add<Scripted>("try_a", cfg());
-  auto* catch_c = b.add<Scripted>("catch", cfg());
-  try_a->script = {Status::Success};
-  catch_c->script = {Status::Success};
-  tc->addChild(try_a);
-  tc->addChild(catch_c);
-  EXPECT_EQ(tc->executeTick(), Status::Success);
   EXPECT_EQ(catch_c->ticks, 0);
 }

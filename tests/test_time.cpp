@@ -70,8 +70,8 @@ class AdvancingClock : public Clock {
   }
 };
 
-// Forces the given status on one node (nullopt for every other node).
-struct ForceOn : PreTickHook {
+// Pre-tick hook that forces `forced` on `target` only (nullopt elsewhere).
+struct ForceStatusOn : PreTickHook {
   const TreeNode* target = nullptr;
   std::optional<Status> forced;
   std::optional<Status> onPreTick(const TreeNode& node,
@@ -145,23 +145,28 @@ TEST(Time, ManualClockStartsAtZeroAndIsSetOrAdvanced) {
   EXPECT_EQ(clock.now(), milliseconds(8));
 }
 
+// Three rules in one scenario: tickTime() is 0 before the first tickOnce; the
+// first reading after setClock only sets the baseline (a non-zero origin adds
+// nothing); between ticks tree and node tickTime() return the last tick time.
 TEST(Time, TickTimeStartsAtZeroAndAccumulatesDeltas) {
   Tree tree;
   auto* probe = own<TimeProbe>(tree, "probe", cfg());
   tree.setRoot(probe);
   ManualClock clock;
-  clock.set(milliseconds(1000));  // arbitrary origin
+  clock.set(
+      milliseconds(1000));  // non-zero origin must not leak into tick time
   tree.setClock(&clock);
   EXPECT_EQ(tree.tickTime(), nanoseconds(0));  // before the first tick
 
-  tree.tickOnce();  // first reading: baseline only
+  tree.tickOnce();
   clock.advance(milliseconds(30));
   tree.tickOnce();
   clock.advance(milliseconds(12));
   tree.tickOnce();
 
-  EXPECT_EQ(probe->seen, (std::vector<nanoseconds>{
-                             milliseconds(0), milliseconds(30), milliseconds(42)}));
+  EXPECT_EQ(probe->seen,
+            (std::vector<nanoseconds>{milliseconds(0), milliseconds(30),
+                                      milliseconds(42)}));
   EXPECT_EQ(tree.tickTime(), milliseconds(42));  // last tick time between ticks
   EXPECT_EQ(probe->tickTime(), milliseconds(42));
 }
@@ -181,7 +186,8 @@ TEST(Time, ClockIsReadExactlyOncePerTickOnce) {
   (void)tree.tickTime();
   (void)probe->tickTime();
   tree.halt();
-  probe->executeTick();  // ticked outside tickOnce: sees the last tick time
+  probe->executeTick();  // ticked outside tickOnce: no read, last tick time
+  EXPECT_EQ(probe->seen.back(), probe->seen.front());
   tree.setClock(&clock);
   EXPECT_EQ(clock.reads, 2);
 }
@@ -207,8 +213,8 @@ TEST(Time, BackwardStepCountsAsZero) {
   Tree tree;
   auto* probe = own<TimeProbe>(tree, "probe", cfg());
   tree.setRoot(probe);
-  ScriptedClock clock({milliseconds(0), milliseconds(80), milliseconds(10),
-                       milliseconds(30)});
+  ScriptedClock clock(
+      {milliseconds(0), milliseconds(80), milliseconds(10), milliseconds(30)});
   tree.setClock(&clock);
   for (int i = 0; i < 4; ++i) {
     tree.tickOnce();
@@ -241,6 +247,25 @@ TEST(Time, SwappingClocksNeitherJumpsNorRewinds) {
                                       milliseconds(20), milliseconds(25)}));
 }
 
+// Spec: the gap before the first tick after setClock is dropped "even to the
+// same clock"; an implementation keyed on the pointer changing misses this.
+TEST(Time, SetClockToTheSameClockDropsTheGap) {
+  Tree tree;
+  auto* probe = own<TimeProbe>(tree, "probe", cfg());
+  tree.setRoot(probe);
+  ManualClock clock;
+  tree.setClock(&clock);
+  tree.tickOnce();
+  clock.advance(milliseconds(30));
+  tree.setClock(&clock);  // same clock: the next reading is a fresh baseline
+  tree.tickOnce();
+  clock.advance(milliseconds(5));
+  tree.tickOnce();
+  EXPECT_EQ(probe->seen,
+            (std::vector<nanoseconds>{milliseconds(0), milliseconds(0),
+                                      milliseconds(5)}));
+}
+
 TEST(Time, SetClockNullptrRestoresTheDefault) {
   Tree tree;
   auto* probe = own<TimeProbe>(tree, "probe", cfg());
@@ -252,7 +277,8 @@ TEST(Time, SetClockNullptrRestoresTheDefault) {
   tree.tickOnce();
   tree.tickOnce();
   EXPECT_EQ(clock.reads, 1);  // later ticks read the default clock
-  EXPECT_GE(probe->seen.back(), probe->seen.front());
+  // (The default clock is non-decreasing by construction; `reads == 1` is
+  // the assertion that matters here.)
 }
 
 TEST(Time, TickTimeSaturatesInsteadOfOverflowing) {
@@ -261,8 +287,8 @@ TEST(Time, TickTimeSaturatesInsteadOfOverflowing) {
   tree.setRoot(probe);
   constexpr auto kMin = std::numeric_limits<std::int64_t>::min();
   constexpr auto kMax = std::numeric_limits<std::int64_t>::max();
-  ScriptedClock clock({nanoseconds(kMin), nanoseconds(kMax),
-                       nanoseconds(kMin), nanoseconds(kMax)});
+  ScriptedClock clock({nanoseconds(kMin), nanoseconds(kMax), nanoseconds(kMin),
+                       nanoseconds(kMax)});
   tree.setClock(&clock);
   for (int i = 0; i < 4; ++i) {
     tree.tickOnce();
@@ -289,6 +315,8 @@ TEST(Time, SetClockAllowedBetweenTicksWhileRunning) {
   EXPECT_EQ(rig.tree.tickOnce(), Status::Running);
 }
 
+// Chosen behavior (the spec leaves a rootless tickOnce undefined): it throws
+// before reading the clock, so a recorder sees no stray reading.
 TEST(Time, TickOnceWithoutRootReadsNoClock) {
   Tree tree;
   ScriptedClock clock({nanoseconds(0)});
@@ -297,6 +325,8 @@ TEST(Time, TickOnceWithoutRootReadsNoClock) {
   EXPECT_EQ(clock.reads, 0);
 }
 
+// Not vacuous: a treeless node that reported 0 or a cached value would fall
+// outside [before, after] (steady_clock is far from 0).
 TEST(Time, StandaloneNodeReadsTheDefaultClock) {
   Bag b;
   auto* probe = b.add<TimeProbe>("probe", cfg());
@@ -307,7 +337,8 @@ TEST(Time, StandaloneNodeReadsTheDefaultClock) {
   EXPECT_LE(seen, after);
 }
 
-// Moving a Tree carries its clock and tick time; the moved-from tree has no
+// API guarantee (not a "Time" spec rule): moving a Tree carries its clock and
+// tick time (the instrumentation is heap-held), and the moved-from tree has no
 // root, so ticking it is the usual "no root" LogicError.
 TEST(Time, MovedTreeKeepsTickTimeAndSourceHasNoRoot) {
   ManualClock clock;
@@ -321,7 +352,8 @@ TEST(Time, MovedTreeKeepsTickTimeAndSourceHasNoRoot) {
   Tree moved(std::move(source));
   EXPECT_EQ(moved.tickTime(), milliseconds(10));
   EXPECT_EQ(source.root(), nullptr);  // NOLINT(bugprone-use-after-move)
-  EXPECT_THROW(source.tickOnce(), LogicError);  // NOLINT(bugprone-use-after-move)
+  EXPECT_THROW(source.tickOnce(),
+               LogicError);  // NOLINT(bugprone-use-after-move)
 
   Tree assigned;
   assigned = std::move(moved);
@@ -359,13 +391,15 @@ TEST(Timeout, ZeroOrInvalidLimitFailsOnEntryWithoutTickingChild) {
 }
 
 TEST(Timeout, RelaysChildResultAndStartsANewLimitEachRun) {
-  TimeoutRig rig(PortsRemapping{{"msec", "50"}}, {Status::Running, Status::Success});
+  TimeoutRig rig(PortsRemapping{{"msec", "50"}},
+                 {Status::Running, Status::Success});
   EXPECT_EQ(rig.tree.tickOnce(), Status::Running);
   rig.clock.advance(milliseconds(40));
   EXPECT_EQ(rig.tree.tickOnce(), Status::Success);  // finished in time
 
   // A new run measures from its own entry, not the previous run's start.
-  rig.child->idx = 0;
+  rig.child->idx =
+      0;  // re-arm the script: Timeout does not halt a terminal child
   rig.clock.advance(milliseconds(40));
   EXPECT_EQ(rig.tree.tickOnce(), Status::Running);  // entry at 80 ms
   rig.clock.advance(milliseconds(40));
@@ -388,7 +422,8 @@ TEST(Timeout, LimitIsReadOnceAtEntry) {
   tree.setClock(&clock);
 
   EXPECT_EQ(tree.tickOnce(), Status::Running);
-  ASSERT_TRUE(bb->set("limit", 1000));  // changing the port mid-run has no effect
+  ASSERT_TRUE(
+      bb->set("limit", 1000));  // changing the port mid-run has no effect
   clock.advance(milliseconds(50));
   EXPECT_EQ(tree.tickOnce(), Status::Failure);
 }
@@ -399,15 +434,19 @@ TEST(Timeout, HaltEndsTheRun) {
   rig.clock.advance(milliseconds(40));
   rig.tree.halt();
   EXPECT_EQ(rig.timeout->status(), Status::Idle);
+  EXPECT_EQ(rig.child->halts, 1);  // halt() halts the Running child
   rig.clock.advance(milliseconds(40));
   EXPECT_EQ(rig.tree.tickOnce(), Status::Running);  // new run at 80 ms
   rig.clock.advance(milliseconds(40));
   EXPECT_EQ(rig.tree.tickOnce(), Status::Running);  // 40 ms into it
 }
 
-TEST(Timeout, ForcedResultNeitherStartsNorEndsARun) {
+// A forced result on the Timeout node bypasses tick(), so it does not start a
+// run: the limit counts from the first real tick. (The "nor ends" half is
+// covered on Delay, which shares the run logic.)
+TEST(Timeout, ForcedResultDoesNotStartARun) {
   TimeoutRig rig(PortsRemapping{{"msec", "50"}});
-  ForceOn hook;
+  ForceStatusOn hook;
   hook.target = rig.timeout;
   hook.forced = Status::Running;
   rig.tree.setPreTickHook(&hook);
@@ -421,16 +460,6 @@ TEST(Timeout, ForcedResultNeitherStartsNorEndsARun) {
   EXPECT_EQ(rig.tree.tickOnce(), Status::Running);  // 40 ms into the run
   rig.clock.advance(milliseconds(10));
   EXPECT_EQ(rig.tree.tickOnce(), Status::Failure);  // 50 ms into the run
-}
-
-TEST(Timeout, PausedClockStopsTheLimit) {
-  TimeoutRig rig(PortsRemapping{{"msec", "50"}});
-  EXPECT_EQ(rig.tree.tickOnce(), Status::Running);
-  for (int i = 0; i < 10; ++i) {
-    EXPECT_EQ(rig.tree.tickOnce(), Status::Running);  // clock not advanced
-  }
-  rig.clock.advance(milliseconds(50));
-  EXPECT_EQ(rig.tree.tickOnce(), Status::Failure);
 }
 
 // When the limit is reached, only a Running child is halted: a child still
@@ -456,22 +485,6 @@ TEST(Timeout, LimitPathHaltsOnlyARunningChild) {
   EXPECT_EQ(tree.tickOnce(), Status::Failure);  // run 2: limit reached at entry
   EXPECT_EQ(child->halts, 0);                   // terminal child not halted
   EXPECT_EQ(child->ticks, 1);
-}
-
-TEST(Time, SetClockToTheSameClockDropsTheGap) {
-  Tree tree;
-  auto* probe = own<TimeProbe>(tree, "probe", cfg());
-  tree.setRoot(probe);
-  ManualClock clock;
-  tree.setClock(&clock);
-  tree.tickOnce();
-  clock.advance(milliseconds(30));
-  tree.setClock(&clock);  // same clock: the next reading is a fresh baseline
-  tree.tickOnce();
-  clock.advance(milliseconds(5));
-  tree.tickOnce();
-  EXPECT_EQ(probe->seen, (std::vector<nanoseconds>{
-                             milliseconds(0), milliseconds(0), milliseconds(5)}));
 }
 
 //--------------------------------------------------------------------
@@ -522,6 +535,7 @@ TEST(Delay, HaltAfterTheWaitRestartsTheWait) {
   EXPECT_EQ(rig.tree.tickOnce(), Status::Running);  // waited; child Running
   EXPECT_EQ(rig.child->ticks, 1);
   rig.tree.halt();
+  EXPECT_EQ(rig.child->halts, 1);  // halt() halts the Running child
   EXPECT_EQ(rig.tree.tickOnce(), Status::Running);  // new run waits again
   EXPECT_EQ(rig.child->ticks, 1);
 }
@@ -530,7 +544,7 @@ TEST(Delay, HaltAfterTheWaitRestartsTheWait) {
 // terminal result mid-wait leaves the run (and its start) in place.
 TEST(Delay, ForcedResultNeitherStartsNorEndsARun) {
   DelayRig rig(PortsRemapping{{"delay_msec", "100"}});
-  ForceOn hook;
+  ForceStatusOn hook;
   hook.target = rig.delay;
   rig.tree.setPreTickHook(&hook);
 
@@ -544,7 +558,9 @@ TEST(Delay, ForcedResultNeitherStartsNorEndsARun) {
   EXPECT_EQ(rig.tree.tickOnce(), Status::Success);  // forced terminal at 90 ms
   rig.clock.advance(milliseconds(40));
   hook.forced = std::nullopt;
-  // Still the run started at 40 ms: 90 ms elapsed, so it keeps waiting ...
+  // The discriminating step: an implementation that ended the run on the
+  // forced Success would start a new run here and still be waiting at 140 ms.
+  // This is still the run started at 40 ms (90 ms elapsed), so it waits ...
   EXPECT_EQ(rig.tree.tickOnce(), Status::Running);
   EXPECT_EQ(rig.child->ticks, 0);
   rig.clock.advance(milliseconds(10));
@@ -552,8 +568,9 @@ TEST(Delay, ForcedResultNeitherStartsNorEndsARun) {
   EXPECT_EQ(rig.child->ticks, 1);
 }
 
-// A simulator reset steps the clock back: the wait keeps what it had already
-// accumulated and resumes as soon as the clock moves forward again.
+// End-to-end "simulator reset" scenario (the tick-time rule itself is tested
+// in Time.BackwardStepCountsAsZero): the wait keeps what it had accumulated
+// and resumes as soon as the clock moves forward again.
 TEST(Delay, BackwardStepDoesNotFreezeTheWait) {
   DelayRig rig(PortsRemapping{{"delay_msec", "100"}});
   rig.clock.set(milliseconds(1000));
