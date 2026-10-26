@@ -12,3 +12,6 @@ __pycache__/
 *.profraw
 *.profdata
 /build-consumer/
+
+# Agent git worktrees (Claude Code isolation)
+/.claude/worktrees/
