@@ -35,7 +35,7 @@
   종료 결과에서 자식을 리셋하지 않던 것(`a665f17`, 이제 BT.CPP와 일치).
 - **Core wrap-up** - CI(Linux gcc/clang, ubuntu:20.04, macOS), 소비자 CMake
   옵션, 할당 없는 Parallel(`1f304c3`). v0.1.0 태그는 사용자가 코어가 완성됐다고
-  판단할 때까지 의도적으로 미룬다(결정 2026-10-26); 아무것에도 막혀 있지 않다.
+  판단한 2026-10-27에 만들었다(248개 테스트 통과).
 
 - **Injectable clock + tick time** - core.md "Time" 스펙(`b76b552`)과
   구현(`41c69dd`): Clock / ManualClock, 틱당 한 번 읽어 감소하지 않는 tick

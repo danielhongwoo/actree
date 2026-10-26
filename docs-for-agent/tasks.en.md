@@ -38,9 +38,9 @@ and queued next.
   Switch not resetting its children on a terminal result (`a665f17`, now
   matches BT.CPP).
 - **Core wrap-up** - CI (Linux gcc/clang, ubuntu:20.04, macOS), consumer
-  CMake options, allocation-free Parallel (`1f304c3`). The v0.1.0 tag is
-  deliberately deferred until the user judges the core complete (decision
-  2026-10-26); not blocked on anything.
+  CMake options, allocation-free Parallel (`1f304c3`). The v0.1.0 tag was
+  created on 2026-10-27 once the user judged the core complete (248 tests
+  passing).
 
 - **Injectable clock + tick time** - core.md "Time" spec (`b76b552`) and
   implementation (`41c69dd`): Clock / ManualClock, one read per tick
