@@ -132,7 +132,9 @@ result: FAILURE
 
 ## Timeouts
 
-`Timeout`은 자신의 첫 틱부터 실제(벽시계) 시간을 잰다. 끝나지 않는 액션을 감싸면:
+`Timeout`은 자신의 실행이 시작된 첫 틱부터의 경과 시간을 트리의 **tick time**으로
+잰다. 트리는 `tickOnce`마다 시계를 한 번 읽으며, 기본 시계는 시스템의 steady
+시계이므로 이것은 실제 시간이다. 끝나지 않는 액션을 감싸면:
 
 ```cpp
 // Never finishes on its own.
@@ -160,6 +162,75 @@ result: FAILURE
 
 타임아웃은 decorator가 틱될 때만 확인되므로, 그 정밀도는 트리를 얼마나 자주
 틱하느냐에 달려 있다.
+
+## Controlling time
+
+여기서는 50 ms를 기다려도 괜찮지만, 10분짜리 타임아웃을 테스트하는 데 10분이
+걸려서는 안 된다. 트리에 **`ManualClock`을** 주면 시간이 언제 흐를지 직접 정할
+수 있다. 이 시계는 0에서 시작하고, `advance()`(또는 `set()`)로 즉시 움직인다.
+루프는 `tickOnce`로 직접 돌려라 - `tickWhileRunning`은 실제 시간으로 잠들기
+때문에 수동 시계가 움직이는 것을 결코 보지 못한다.
+
+```cpp
+#include <chrono>
+#include <iostream>
+
+#include "actree/actree.h"
+
+using namespace actree;
+
+// Never finishes on its own.
+class Spin : public StatefulActionNode {
+ public:
+  using StatefulActionNode::StatefulActionNode;
+  Status onStart() override { return Status::Running; }
+  Status onRunning() override { return Status::Running; }
+  void onHalted() override { std::cout << "  [" << name() << "] halted\n"; }
+};
+
+int main() {
+  ActionTreeFactory factory;
+  factory.registerNodeType<Spin>("Spin");
+  Result<Tree> built = factory.createTreeFromJson(R"({
+    "root": { "type": "Timeout", "ports": { "msec": 50 },
+              "children": [ { "type": "Spin", "name": "wait-for-reply" } ] }
+  })");
+  if (!built) {
+    std::cerr << "build error: " << built.error() << "\n";
+    return 1;
+  }
+  Tree& tree = built.value();
+
+  ManualClock clock;      // starts at 0; we decide when time passes
+  tree.setClock(&clock);  // the tree reads it once per tickOnce
+
+  Status s = Status::Running;
+  while (s == Status::Running) {
+    s = tree.tickOnce();
+    std::cout << "t = " << std::chrono::duration_cast<std::chrono::milliseconds>(
+                               tree.tickTime()).count()
+              << " ms: " << toString(s) << "\n";
+    clock.advance(std::chrono::milliseconds(20));  // 20 ms per tick, instantly
+  }
+  return 0;
+}
+```
+
+즉시 나오는 출력:
+
+```
+t = 0 ms: RUNNING
+t = 20 ms: RUNNING
+t = 40 ms: RUNNING
+  [wait-for-reply] halted
+t = 60 ms: FAILURE
+```
+
+`Delay`도, 시뮬레이터도 같은 방식으로 동작한다. 매 틱 전에 시계를 시뮬레이션
+시간으로 설정하면 된다. 그 시간이 뒤로 가면(시뮬레이터 리셋) 트리는 그 차이를
+0으로 세므로, 실행 중인 타이머는 멈추지 않고 진행해 온 만큼을 유지한다.
+[examples/clock.cpp](../../../examples/clock.cpp)는 시간 진행, 리셋, 그리고
+기록된 tick time의 리플레이를 보여 준다.
 
 ## Error handling with TryCatch
 
@@ -192,6 +263,8 @@ A를 시도하고, 안 되면 계획 B"가 된다.
   정리 작업은 여전히 실행되는가?
 - `Timeout` 안에서 `Spin`을 `Delay`(`"delay_msec": 100`)로 감싸 보라. 자식이
   한 번이라도 틱되는가?
+- `ManualClock` 프로그램에서 20 ms 대신 50 ms씩 진행해 보라. `Timeout`은 몇 번째
+  틱에서 실패하는가?
 
 이전: [6장](06-reactive-parallel.md) -
 다음: [8장 - 트리 재사용: 서브트리](08-subtrees.md) -

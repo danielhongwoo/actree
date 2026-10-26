@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <stdexcept>
 #include <string>
 
@@ -16,6 +17,17 @@ inline T convertFromString(const std::string& str) {
       str + "]");
 }
 
+namespace detail {
+// The numeric conversions below must consume the whole string: std::sto*
+// alone accepts a numeric prefix ("1.5" -> 1, "50ms" -> 50), which would turn
+// a malformed port value into a plausible number instead of "not a number".
+inline void requireWholeNumber(const std::string& str, std::size_t used) {
+  if (used != str.size()) {
+    throw RuntimeError("not a number: [" + str + "]");
+  }
+}
+}  // namespace detail
+
 template <>
 inline std::string convertFromString<std::string>(const std::string& str) {
   return str;
@@ -23,32 +35,50 @@ inline std::string convertFromString<std::string>(const std::string& str) {
 
 template <>
 inline int convertFromString<int>(const std::string& str) {
-  return std::stoi(str);
+  std::size_t used = 0;
+  const int value = std::stoi(str, &used);
+  detail::requireWholeNumber(str, used);
+  return value;
 }
 
 template <>
 inline long convertFromString<long>(const std::string& str) {
-  return std::stol(str);
+  std::size_t used = 0;
+  const long value = std::stol(str, &used);
+  detail::requireWholeNumber(str, used);
+  return value;
 }
 
 template <>
 inline unsigned convertFromString<unsigned>(const std::string& str) {
-  return static_cast<unsigned>(std::stoul(str));
+  std::size_t used = 0;
+  const auto value = static_cast<unsigned>(std::stoul(str, &used));
+  detail::requireWholeNumber(str, used);
+  return value;
 }
 
 template <>
 inline unsigned long convertFromString<unsigned long>(const std::string& str) {
-  return std::stoul(str);
+  std::size_t used = 0;
+  const unsigned long value = std::stoul(str, &used);
+  detail::requireWholeNumber(str, used);
+  return value;
 }
 
 template <>
 inline float convertFromString<float>(const std::string& str) {
-  return std::stof(str);
+  std::size_t used = 0;
+  const float value = std::stof(str, &used);
+  detail::requireWholeNumber(str, used);
+  return value;
 }
 
 template <>
 inline double convertFromString<double>(const std::string& str) {
-  return std::stod(str);
+  std::size_t used = 0;
+  const double value = std::stod(str, &used);
+  detail::requireWholeNumber(str, used);
+  return value;
 }
 
 template <>

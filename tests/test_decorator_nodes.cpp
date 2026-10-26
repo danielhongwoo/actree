@@ -52,9 +52,10 @@ TEST(Decorator, RetryExhausts) {
   EXPECT_EQ(retry->executeTick(), Status::Failure);
 }
 
-// A large delay is always still waiting within a test's run time, so these
-// assertions are deterministic (the wait check compares against a deadline many
-// seconds in the future). Only DelayElapses below sleeps past a short delay.
+// These standalone nodes (not in a Tree) read the default steady clock. A large
+// delay is always still waiting within a test's run time, so the assertions are
+// deterministic; only DelayElapses below sleeps past a short delay. The
+// manual-clock tests of Delay and Timeout are in test_time.cpp.
 constexpr int kLongDelayMsec = 60000;
 
 // delay_msec 0 ends the wait on the entry tick: the child is ticked from the
@@ -80,8 +81,7 @@ TEST(Decorator, DelayDefaultsWhenPortAbsent) {
   EXPECT_EQ(a->ticks, 1);
 }
 
-// A non-integer value also reads as the default (0), unlike TimeoutNode which
-// keeps its last member value on an unresolved port.
+// A non-integer value also reads as the default (0), as for TimeoutNode.
 TEST(Decorator, DelayNonIntegerPortIsDefault) {
   Bag b;
   auto* delay = b.add<DelayNode>("delay", cfgPorts({{"delay_msec", "abc"}}));
@@ -173,7 +173,8 @@ TEST(Decorator, DelayElapsesThenTicksChildWithoutReapplying) {
   EXPECT_EQ(delay->executeTick(), Status::Success);
   EXPECT_EQ(a->ticks, 3);
 
-  // Terminal result returned the node to Idle: the next tick waits again.
+  // A terminal result ended the run: the next tick is a new entry and waits
+  // again.
   EXPECT_EQ(delay->executeTick(), Status::Running);
   EXPECT_EQ(a->ticks, 3);
 }

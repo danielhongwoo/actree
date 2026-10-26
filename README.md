@@ -81,7 +81,7 @@ The `examples/` directory holds a set of standalone apps, each focused on one
 concept: control flow, async actions and Parallel, reactive nodes, decorators,
 time-based decorators, the blackboard, custom nodes and ports, thread-backed
 actions, subtrees, multi-file trees, building a tree in C++, and observing a
-running tree.
+running tree, and controlling time with a manual clock.
 They build with the project and print each node as it runs, so a run shows the
 tick order.
 

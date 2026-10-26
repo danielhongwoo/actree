@@ -401,8 +401,8 @@ Parallel 임계는 입력 포트로 조정한다(선택):
 | `RunOnce` | 자식을 종료 결과까지 한 번 실행한 뒤, 이후 매 틱 그 결과를 자식을 다시 실행하지 않고 재생한다. 래치는 `halt()`에도 유지된다. | - |
 | `Repeat` | 자식이 `num_cycles`번 성공할 때까지 반복. 중간에 자식이 실패하면 즉시 `FAILURE`. | `num_cycles`(기본 1, `-1`은 무한) |
 | `RetryUntilSuccessful` | 자식이 실패하면 최대 `num_attempts`번 재시도. 성공하면 `SUCCESS`, 모든 시도를 소진하면 `FAILURE`. | `num_attempts`(기본 1, `-1`은 무한) |
-| `Timeout` | 자식이 `msec` 밀리초 안에 끝나지 않으면 자식을 halt하고 `FAILURE` 반환. | `msec` |
-| `Delay` | 자식을 실제 시간 `delay_msec`만큼 미룬 뒤(자식을 틱하지 않고 `RUNNING` 반환), 완료까지 틱한다. | `delay_msec`(기본 0) |
+| `Timeout` | 자식이 tick time으로 `msec` 밀리초 안에 끝나지 않으면 자식을 halt하고 `FAILURE` 반환. 틱될 때만 확인하며, `0`이면 즉시 실패. | `msec`(기본 0) |
+| `Delay` | 자식을 tick time으로 `delay_msec`만큼 미룬 뒤(자식을 틱하지 않고 `RUNNING` 반환), 완료까지 틱한다. | `delay_msec`(기본 0) |
 
 ---
 
@@ -598,6 +598,34 @@ tree.halt();                           // stop running nodes
 - `tickWhileRunning()`은 "끝날 때까지" 루프를 대신 돌아 주는 편의 함수다.
 
 접근자: `tree.root()`, `tree.blackboard()`, `tree.nodes()`.
+
+### Time (clock)
+
+시간 기반 노드는 시스템 시계를 직접 읽지 않고 트리의 **tick time**을 읽는다:
+
+```cpp
+ManualClock clock;                     // starts at 0; set() / advance()
+tree.setClock(&clock);                 // not owned; nullptr restores the default
+clock.advance(std::chrono::milliseconds(100));
+tree.tickOnce();                       // reads the clock once
+std::chrono::nanoseconds t = tree.tickTime();  // also node.tickTime()
+```
+
+- 트리는 **`tickOnce`마다 한 번** 시계를 읽고, 이전 읽기 이후의 차이 중 0
+  이상인 것만 tick time에 더한다. tick time은 0에서 시작하며 줄어들지 않는다. 한
+  틱 안의 모든 노드는 같은 값을 본다.
+- 기본 시계는 steady 시계이므로 타이머는 실제 시간으로 동작한다. `ManualClock`을
+  쓰면 테스트와 시뮬레이션이 정확하고 즉각적이 된다. ROS나 시뮬레이터 시계 같은
+  다른 소스를 감싸려면 `Clock`(`now() noexcept`)을 구현한다.
+- 뒤로 가는 시계(시뮬레이터 리셋)는 아무것도 더하지 않으므로 실행 중인 타이머는
+  진행해 온 만큼을 유지한다. 틱 사이에 시계를 바꿔도 tick time은 뛰거나
+  되감기지 않는다. 틱 안에서 `setClock`을 호출하면 `LogicError`다.
+- 자체 루프나 시간 소스가 있다면 `tickOnce`를 직접 호출하라. `tickWhileRunning`은
+  실제 시간으로 잠든다.
+- 실행을 리플레이하려면 매 틱 뒤에 `tree.tickTime()`을 기록하고, 그 값들을
+  `ManualClock`으로 새로 빌드한 트리에 다시 넣는다.
+
+`examples/clock.cpp` 예제(`./build/actree_ex_clock`)를 보라.
 
 ---
 

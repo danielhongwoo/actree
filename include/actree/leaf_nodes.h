@@ -120,7 +120,8 @@ class StatefulActionNode : public ActionNode {
 ///
 ///  - onStart()          : tick thread, before the worker; read input ports
 ///  - work()             : worker thread; the blocking work; must NOT touch the
-///                         blackboard; poll isHaltRequested()
+///                         blackboard or call tickTime() (capture it in
+///                         onStart()); poll isHaltRequested()
 ///  - onComplete(result) : tick thread, after the worker; write output ports
 ///
 /// halt() requests cancellation and then joins the worker (a thread cannot be

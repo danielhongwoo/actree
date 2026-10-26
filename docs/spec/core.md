@@ -264,9 +264,10 @@ Decorator nodes:
   current tick time (see "Time") as the run's start; both are fixed for the run.
   **Elapsed** time is the current tick time minus the start, compared at full
   precision against the port value. A run ends when the node returns a terminal
-  status or is halted. `halt()` halts the child if it is `Running`, ends any run
-  in progress, and resets the node to `Idle`. A result forced on the node itself
-  by the pre-tick hook neither starts nor ends a run.
+  status or is halted. `halt()` halts the child unless it is `Idle` (so a child
+  holding a terminal result is reset too), ends any run in progress, and resets
+  the node to `Idle`. A result forced on the node itself by the pre-tick hook
+  neither starts nor ends a run.
 - `Timeout` (port `msec`, default 0): a Decorator node that bounds how long its
   child may run. On every tick of a run, entry included, it first compares: if
   elapsed is at least `msec`, it halts the child (if `Running`), returns

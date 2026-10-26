@@ -228,84 +228,103 @@ class RetryNode : public DecoratorNode {
   int try_count_ = 0;
 };
 
-/// Fails (and halts the child) if the child does not complete within `msec`.
-/// Reads the timeout from port "msec" when present.
-class TimeoutNode : public DecoratorNode {
+/// Shared "run" bookkeeping for the time-based decorators (core spec "Built-in
+/// node return rules", Timeout / Delay). A run starts on a real tick while no
+/// run is in progress: the limit is read once from `port` as int milliseconds
+/// (absent, non-integer, negative, or out of range reads as 0) and the tick
+/// time is taken as the start. A run ends on a terminal result or halt(). A
+/// result forced by the pre-tick hook bypasses tick(), so it neither starts nor
+/// ends a run.
+class TimedDecoratorNode : public DecoratorNode {
  public:
   using DecoratorNode::DecoratorNode;
 
   void halt() override {
-    started_ = false;
+    in_run_ = false;
     DecoratorNode::halt();
   }
 
  protected:
-  Status tick() override {
-    if (auto v = getInput<int>("msec")) {
-      msec_ = *v;
+  // Starts a run if none is in progress (call first in tick()).
+  void enterRun(const char* port) {
+    if (in_run_) {
+      return;
     }
-    const auto now = std::chrono::steady_clock::now();
-    if (!started_) {
-      started_ = true;
-      deadline_ = now + std::chrono::milliseconds(msec_);
-    }
-    if (now >= deadline_) {
-      resetChild();
-      started_ = false;
-      return Status::Failure;
-    }
-    Status child = child_->executeTick();
+    in_run_ = true;
+    const int msec = getInput<int>(port).value_or(0);
+    limit_ = std::chrono::milliseconds(msec > 0 ? msec : 0);
+    start_ = tickTime();
+  }
+
+  void endRun() { in_run_ = false; }
+
+  bool limitReached() const { return tickTime() - start_ >= limit_; }
+
+  // Ends the run when the child's result is terminal; returns the result.
+  Status relay(Status child) {
     if (child != Status::Running) {
-      started_ = false;
+      endRun();
     }
     return child;
   }
 
  private:
-  int msec_ = 0;
-  bool started_ = false;
-  std::chrono::steady_clock::time_point deadline_{};
+  bool in_run_ = false;
+  std::chrono::nanoseconds start_{0};
+  std::chrono::nanoseconds limit_{0};
 };
 
-/// Defers its child: on entry, waits `delay_msec` of real time returning
-/// `Running` without ticking the child; once elapsed, ticks the child every
-/// tick and returns its status (the delay is not re-applied while it runs). On
-/// the child's terminal status it returns to Idle, so a later entry waits again.
-/// Reads the delay once at entry from port "delay_msec" (default 0 = no wait);
-/// an absent, unresolved or non-integer value reads as the default.
-class DelayNode : public DecoratorNode {
+/// Bounds how long its child may run: on every tick of a run, once the elapsed
+/// tick time reaches `msec`, halts the child and fails without ticking it.
+/// msec 0 (the default) fails on the entry tick.
+class TimeoutNode : public TimedDecoratorNode {
  public:
-  using DecoratorNode::DecoratorNode;
+  using TimedDecoratorNode::TimedDecoratorNode;
+
+ protected:
+  Status tick() override {
+    enterRun("msec");
+    if (limitReached()) {
+      if (child_->status() == Status::Running) {
+        child_->halt();
+      }
+      endRun();
+      return Status::Failure;
+    }
+    return relay(child_->executeTick());
+  }
+};
+
+/// Defers its child: returns Running without ticking it until the elapsed tick
+/// time reaches `delay_msec`, then ticks it every tick and returns its status
+/// (the delay is not re-applied within the run). Each new run waits again.
+class DelayNode : public TimedDecoratorNode {
+ public:
+  using TimedDecoratorNode::TimedDecoratorNode;
 
   void halt() override {
-    started_ = false;
-    DecoratorNode::halt();
+    waited_ = false;
+    TimedDecoratorNode::halt();
   }
 
  protected:
   Status tick() override {
-    const auto now = std::chrono::steady_clock::now();
-    if (!started_) {
-      started_ = true;
-      // Latch the delay at entry (unlike TimeoutNode, which re-reads every
-      // tick). An absent/unresolved/non-integer port reads as the default 0, so
-      // reset to it rather than keeping a previous value.
-      const int delay_msec = getInput<int>("delay_msec").value_or(0);
-      deadline_ = now + std::chrono::milliseconds(delay_msec);
+    enterRun("delay_msec");
+    if (!waited_) {
+      if (!limitReached()) {
+        return Status::Running;  // still waiting; do not tick the child
+      }
+      waited_ = true;
     }
-    if (now < deadline_) {
-      return Status::Running;  // still waiting; do not tick the child
-    }
-    Status child = child_->executeTick();
+    const Status child = relay(child_->executeTick());
     if (child != Status::Running) {
-      started_ = false;  // terminal -> back to Idle; a later entry re-waits
+      waited_ = false;
     }
     return child;
   }
 
  private:
-  bool started_ = false;
-  std::chrono::steady_clock::time_point deadline_{};
+  bool waited_ = false;
 };
 
 }  // namespace actree

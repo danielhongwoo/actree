@@ -131,8 +131,10 @@ the next tick) when the child itself returns `RUNNING`.
 
 ## Timeouts
 
-`Timeout` measures real (wall-clock) time from its own first tick. Wrapped
-around an action that never finishes:
+`Timeout` measures elapsed time from the first tick of its run, in the tree's
+**tick time**: the tree reads its clock once per `tickOnce`, and by default that
+clock is the system's steady clock, so this is real time. Wrapped around an
+action that never finishes:
 
 ```cpp
 // Never finishes on its own.
@@ -160,6 +162,75 @@ result: FAILURE
 
 The timeout is only checked when the decorator is ticked, so its precision is
 limited by how often you tick the tree.
+
+## Controlling time
+
+Waiting 50 ms is fine here, but a test of a 10-minute timeout should not take 10
+minutes. Give the tree a **`ManualClock`** and you decide when time passes: it
+starts at 0, and `advance()` (or `set()`) moves it instantly. Drive the loop
+with `tickOnce` yourself - `tickWhileRunning` sleeps in real time and would never
+see a manual clock move.
+
+```cpp
+#include <chrono>
+#include <iostream>
+
+#include "actree/actree.h"
+
+using namespace actree;
+
+// Never finishes on its own.
+class Spin : public StatefulActionNode {
+ public:
+  using StatefulActionNode::StatefulActionNode;
+  Status onStart() override { return Status::Running; }
+  Status onRunning() override { return Status::Running; }
+  void onHalted() override { std::cout << "  [" << name() << "] halted\n"; }
+};
+
+int main() {
+  ActionTreeFactory factory;
+  factory.registerNodeType<Spin>("Spin");
+  Result<Tree> built = factory.createTreeFromJson(R"({
+    "root": { "type": "Timeout", "ports": { "msec": 50 },
+              "children": [ { "type": "Spin", "name": "wait-for-reply" } ] }
+  })");
+  if (!built) {
+    std::cerr << "build error: " << built.error() << "\n";
+    return 1;
+  }
+  Tree& tree = built.value();
+
+  ManualClock clock;      // starts at 0; we decide when time passes
+  tree.setClock(&clock);  // the tree reads it once per tickOnce
+
+  Status s = Status::Running;
+  while (s == Status::Running) {
+    s = tree.tickOnce();
+    std::cout << "t = " << std::chrono::duration_cast<std::chrono::milliseconds>(
+                               tree.tickTime()).count()
+              << " ms: " << toString(s) << "\n";
+    clock.advance(std::chrono::milliseconds(20));  // 20 ms per tick, instantly
+  }
+  return 0;
+}
+```
+
+Output, instantly:
+
+```
+t = 0 ms: RUNNING
+t = 20 ms: RUNNING
+t = 40 ms: RUNNING
+  [wait-for-reply] halted
+t = 60 ms: FAILURE
+```
+
+The same works for `Delay`, and for a simulator: set the clock to the
+simulation time before each tick. If that time jumps back (a simulator reset),
+the tree counts the step as zero, so running timers keep their progress instead
+of freezing. [examples/clock.cpp](../../examples/clock.cpp) shows stepping,
+a reset, and replaying recorded tick times.
 
 ## Error handling with TryCatch
 
@@ -192,6 +263,8 @@ See [examples/decorators.cpp](../../examples/decorators.cpp),
   `TryCatch`. Does the cleanup still run?
 - Wrap `Spin` in `Delay` (`"delay_msec": 100`) inside the `Timeout`. Is the
   child ever ticked?
+- In the `ManualClock` program, advance by 50 ms instead of 20. On which tick
+  does the `Timeout` fail?
 
 Previous: [Chapter 6](06-reactive-parallel.md) -
 Next: [Chapter 8 - Reusing trees: subtrees](08-subtrees.md) -

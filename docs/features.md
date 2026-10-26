@@ -422,8 +422,8 @@ Wrap a **single** child to change its result or repeat/limit it.
 | `RunOnce` | runs the child once to a terminal result, then replays that result on every later tick without re-running the child. The latch survives `halt()`. | - |
 | `Repeat` | repeats until the child succeeds `num_cycles` times. If the child fails mid-way, immediately `FAILURE`. | `num_cycles` (default 1, `-1` is infinite) |
 | `RetryUntilSuccessful` | retries up to `num_attempts` times when the child fails. `SUCCESS` on success, `FAILURE` when all attempts are used up. | `num_attempts` (default 1, `-1` is infinite) |
-| `Timeout` | if the child does not finish within `msec` milliseconds, halts the child and returns `FAILURE`. | `msec` |
-| `Delay` | defers the child by `delay_msec` of real time (returns `RUNNING` without ticking the child), then ticks it to completion. | `delay_msec` (default 0) |
+| `Timeout` | if the child does not finish within `msec` milliseconds of tick time, halts the child and returns `FAILURE`. Checked only when ticked; `0` fails at once. | `msec` (default 0) |
+| `Delay` | defers the child by `delay_msec` of tick time (returns `RUNNING` without ticking the child), then ticks it to completion. | `delay_msec` (default 0) |
 
 ---
 
@@ -622,6 +622,34 @@ tree.halt();                           // stop running nodes
 - `tickWhileRunning()` is a convenience that loops "until it finishes" for you.
 
 Accessors: `tree.root()`, `tree.blackboard()`, `tree.nodes()`.
+
+### Time (clock)
+
+Time-based nodes read the tree's **tick time**, not the system clock directly:
+
+```cpp
+ManualClock clock;                     // starts at 0; set() / advance()
+tree.setClock(&clock);                 // not owned; nullptr restores the default
+clock.advance(std::chrono::milliseconds(100));
+tree.tickOnce();                       // reads the clock once
+std::chrono::nanoseconds t = tree.tickTime();  // also node.tickTime()
+```
+
+- The tree reads its clock **once per `tickOnce`** and adds only the
+  non-negative difference since the previous reading to its tick time, which
+  starts at 0 and never decreases. Every node in one tick sees the same value.
+- The default clock is the steady clock, so timers run in real time. A
+  `ManualClock` makes tests and simulations exact and instant; implement `Clock`
+  (`now() noexcept`) to wrap another source, such as a ROS or simulator clock.
+- A clock that steps back (a simulator reset) adds nothing, so running timers
+  keep their progress; swapping clocks between ticks neither jumps nor rewinds
+  the tick time. Calling `setClock` from within a tick is a `LogicError`.
+- With your own loop or time source, call `tickOnce` yourself:
+  `tickWhileRunning` sleeps in real time.
+- To replay a run, record `tree.tickTime()` after each tick and feed the values
+  back through a `ManualClock` into a freshly built tree.
+
+See the `examples/clock.cpp` example (`./build/actree_ex_clock`).
 
 ---
 

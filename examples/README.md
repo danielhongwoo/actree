@@ -24,6 +24,7 @@ Then run any of them:
     ./build/actree_ex_ports
     ./build/actree_ex_threaded
     ./build/actree_ex_instrumentation
+    ./build/actree_ex_clock
     ./build/actree_example trees/sample.json
 
 | App | Concept | Built-in nodes shown |
@@ -41,6 +42,7 @@ Then run any of them:
 | `actree_ex_ports` | custom nodes exchanging data | setOutput / getInput between custom nodes, a custom port type (`convertFromString`), seeding and reading the blackboard from C++ |
 | `actree_ex_threaded` | blocking work on a worker thread | ThreadedActionNode (with an output port, and halted by Timeout) |
 | `actree_ex_instrumentation` | watch and steer a running tree | TreeObserver, PreTickHook (fault injection) |
+| `actree_ex_clock` | control time without sleeping | ManualClock driving Delay / Timeout, a clock reset, replaying tick times |
 | `actree_example` (file_runner) | load a tree from a `.json` file | runs `trees/sample.json` |
 
 Some demos end in FAILURE by design (ForceFailure, the ReactiveSequence guard,

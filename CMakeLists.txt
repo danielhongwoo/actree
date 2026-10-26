@@ -92,7 +92,8 @@ if(ACTREE_BUILD_EXAMPLES)
       programmatic
       instrumentation
       threaded
-      ports)
+      ports
+      clock)
   foreach(ex IN LISTS ACTREE_EXAMPLES)
     add_executable(actree_ex_${ex} examples/${ex}.cpp)
     target_link_libraries(actree_ex_${ex} PRIVATE actree)
@@ -125,6 +126,7 @@ if(ACTREE_BUILD_TESTS)
     tests/test_subtree_scope.cpp
     tests/test_instrumentation.cpp
     tests/test_includes.cpp
+    tests/test_time.cpp
   )
   target_link_libraries(actree_tests PRIVATE actree GTest::gtest_main)
   if(ACTREE_WERROR)

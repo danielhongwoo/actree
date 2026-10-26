@@ -1,11 +1,13 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <unordered_map>
 
 #include "actree/blackboard.h"
+#include "actree/clock.h"
 #include "actree/convert.h"
 #include "actree/status.h"
 
@@ -47,13 +49,19 @@ class PreTickHook {
                                           uint64_t tick_index) noexcept = 0;
 };
 
-/// Tree-scoped instrumentation taps. Off by default (null pointers), so an
-/// uninstrumented tree pays only a null check. `tick_index` is advanced once
-/// per root tick by Tree.
+/// Tree-scoped state every node can reach: the instrumentation taps (off by
+/// default - null pointers - so an uninstrumented tree pays only a null check)
+/// and the tick bookkeeping that Tree advances once per root tick: the tick
+/// index and the tick time (see core spec "Time").
 struct TreeInstrumentation {
   TreeObserver* observer = nullptr;
   PreTickHook* pre_tick = nullptr;
   uint64_t tick_index = 0;
+  Clock* clock = nullptr;  // nullptr: the default clock
+  std::chrono::nanoseconds tick_time{0};
+  std::chrono::nanoseconds last_reading{0};
+  bool has_reading = false;  // false until the first read after build/setClock
+  bool in_tick = false;
 };
 
 /// Structural category used by the factory to attach children correctly.
@@ -102,6 +110,12 @@ class TreeNode {
 
   /// Attaches the tree-scoped instrumentation (called by Tree at build time).
   void setInstrumentation(const TreeInstrumentation* instr) { instr_ = instr; }
+
+  /// The current tick time (see core spec "Time"). A node that belongs to no
+  /// tree reads the default clock on each call.
+  std::chrono::nanoseconds tickTime() const noexcept {
+    return instr_ != nullptr ? instr_->tick_time : defaultClock().now();
+  }
 
   /// Reads an input port. Returns nullopt if the port is not configured,
   /// the referenced blackboard entry is missing, or conversion fails.

@@ -2,6 +2,7 @@
 
 /// Umbrella header for the Actree behavior tree library.
 #include "actree/blackboard.h"
+#include "actree/clock.h"
 #include "actree/control_nodes.h"
 #include "actree/convert.h"
 #include "actree/decorator_nodes.h"
