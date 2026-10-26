@@ -38,7 +38,7 @@ cmake -S . -B build && cmake --build build
 그다음 장의 프로그램을 라이브러리와 함께 컴파일한다. 예를 들면:
 
 ```sh
-c++ -std=c++17 -Iinclude first_tree.cpp build/libactree.a -o first_tree
+c++ -std=c++17 -pthread -Iinclude first_tree.cpp build/libactree.a -o first_tree
 ./first_tree
 ```
 

@@ -75,9 +75,13 @@ int main() {
 컴파일하고 실행한다.
 
 ```sh
-c++ -std=c++17 -Iinclude first_tree.cpp build/libactree.a -o first_tree
+c++ -std=c++17 -pthread -Iinclude first_tree.cpp build/libactree.a -o first_tree
 ./first_tree
 ```
+
+`-pthread`는 actree가 쓰는 스레드 라이브러리를 링크한다. 일부 Linux 툴체인에서는
+필요하고, 다른 곳에서는 있어도 해가 없다. CMake 프로젝트에서는 자동으로
+적용된다(아래 참고).
 
 출력:
 

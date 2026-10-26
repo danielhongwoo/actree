@@ -37,7 +37,7 @@ cmake -S . -B build && cmake --build build
 Then compile a chapter program against it, for example:
 
 ```sh
-c++ -std=c++17 -Iinclude first_tree.cpp build/libactree.a -o first_tree
+c++ -std=c++17 -pthread -Iinclude first_tree.cpp build/libactree.a -o first_tree
 ./first_tree
 ```
 

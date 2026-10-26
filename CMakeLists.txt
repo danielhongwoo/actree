@@ -41,6 +41,11 @@ add_library(actree STATIC
   third_party/yyjson/yyjson.c
 )
 target_include_directories(actree PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+# ThreadedActionNode (header-inline) uses std::async and Blackboard a mutex, so
+# every consumer needs the thread library; PUBLIC propagates it to them. Some
+# Linux toolchains (glibc < 2.34) fail at run time without it.
+find_package(Threads REQUIRED)
+target_link_libraries(actree PUBLIC Threads::Threads)
 target_include_directories(actree PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/third_party/yyjson)
 

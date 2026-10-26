@@ -75,9 +75,12 @@ int main() {
 Compile and run it:
 
 ```sh
-c++ -std=c++17 -Iinclude first_tree.cpp build/libactree.a -o first_tree
+c++ -std=c++17 -pthread -Iinclude first_tree.cpp build/libactree.a -o first_tree
 ./first_tree
 ```
+
+`-pthread` links the thread library actree uses; some Linux toolchains need it,
+and it is harmless elsewhere. A CMake project gets it automatically (below).
 
 Output:
 
