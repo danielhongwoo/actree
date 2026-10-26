@@ -25,12 +25,20 @@ and queued next.
   every change. Now translating, in order: prd -> spec/overview -> spec/core;
   remaining specs later.
 
-- **Core wrap-up (v0.1.0) + injectable clock spec** (owner: main session;
-  handoff: [`active/core-wrapup.md`](active/core-wrapup.md)) - CI, consumer
-  CMake options, Parallel tick-path allocation (former design-backlog item 7), v0.1.0 tag;
-  then the injectable-clock decision and spec (design-backlog 6).
-
 ## Done (recent milestones)
+
+- **Unit-test review** - every test checked for a clear intent and necessity
+  (`26fd5df` fixed 4 vacuous tests, dropped 13 duplicates, named intents;
+  `d5b104c` covered the spec rules that had none - ReactiveFallback,
+  ForceFailure, KeepRunningUntilFailure had zero tests - 248 tests, each
+  group mutation-checked). Behavior the tests pinned but the spec never
+  defined was made normative (`a22920c`, +ko); it surfaced one real bug,
+  Switch not resetting its children on a terminal result (`a665f17`, now
+  matches BT.CPP).
+- **Core wrap-up** - CI (Linux gcc/clang, ubuntu:20.04, macOS), consumer
+  CMake options, allocation-free Parallel (`1f304c3`). The v0.1.0 tag is
+  deliberately deferred until the user judges the core complete (decision
+  2026-10-26); not blocked on anything.
 
 - **Injectable clock + tick time** - core.md "Time" spec (`b76b552`) and
   implementation (`41c69dd`): Clock / ManualClock, one read per tick
