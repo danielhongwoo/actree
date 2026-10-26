@@ -102,6 +102,13 @@ and queued next.
   (`RunOnce`, `ParallelAll`, `TryCatch`; `ManualSelector` was dropped as a
   non-goal). No further built-in nodes are planned - the next directions need
   design or a prerequisite (see `Later` below and the roadmap in `prd.md`).
+- **Link the thread library.** `ThreadedActionNode` (header-inline) uses
+  `std::async`, but `CMakeLists.txt` has no `find_package(Threads)`. On Linux
+  with glibc < 2.34 a binary built without `-pthread` can throw
+  `std::system_error` at the first `std::async` (macOS is unaffected). Fix: add
+  `find_package(Threads REQUIRED)` and
+  `target_link_libraries(actree PUBLIC Threads::Threads)`, so library users and
+  `actree_ex_threaded` get it transitively. Found in the review of `cc21a0a`.
 
 ## Later (needs design or a prerequisite)
 
