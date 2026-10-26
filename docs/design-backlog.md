@@ -30,8 +30,9 @@ channel). Users are the developers who author BTs / QA / robot commissioning.
   in/out/over) - which one, or both.
 - Physical meaning of pausing (robot safety): simulation only vs real hardware
   ("hold last command" vs "safe hold").
-- Virtual time: how to treat time-based nodes like `Timeout` during pause/step
-  (freeze / advance manually).
+- Time during pause/step: the mechanism is decided (a supplied clock, see the
+  decision log and core.md "Time"); open is the debugger's policy - freeze time
+  while paused, or advance it manually per step.
 - Implementing a mid-tick stop: a condition-variable gate vs turning traversal
   into an iterator/coroutine (judge the rewrite cost).
 - Session/permissions: multiple observers, and the authority to stop a running
@@ -258,16 +259,6 @@ the ones that fit but still need their own design/implementation scope.
   `ParallelAll`, `TryCatch`, and `SetBlackboard` were all promoted into the core
   spec, and `ManualSelector` is a non-goal (interactive; see decisions.md).
 
-**Injectable time source for time-based nodes** (surfaced while specifying
-`Delay`): `Timeout` and now `Delay` specify behavior in milliseconds of elapsed
-real time. Supplying time through an injectable clock, rather than reading real
-time directly, would make these nodes deterministic for simulation, record/replay,
-and the debugger - the same instrumentation goals already in scope - and is the
-natural way to exercise their timing behavior. Open: whether to add such a clock
-(and retrofit `Timeout`) or keep real wall-clock time. This does not change the
-`Delay` spec; the behavior is wall-clock either way - it is only about how time
-is obtained.
-
 **Optional wake-up signal** (execution efficiency): let a completing
 `ThreadedActionNode` prompt an immediate re-tick instead of waiting for the next
 poll, cutting result latency. Optional and off by default; dependency-free. Open:
@@ -294,6 +285,34 @@ link time on older toolchains: GCC < 9 needs `-lstdc++fs` and libc++ < 9 needs
 C++17-portable (easy to adopt elsewhere, e.g. ROS), so downstream adopters on
 those toolchains must add the link flag; modern toolchains need nothing. Recorded
 as a constraint only - the decision (filesystem convenience in the core) stands.
+
+---
+
+## 8. Deterministic re-execution prerequisites in the core (deferred)
+
+Timeline playback needs only the status stream and the per-tick tick time (core
+"Time"). Re-executing a recorded run - rebuilding the tree and ticking it so it
+makes the same decisions, with leaf results forced through the pre-tick hook -
+needs more from the core, found while reviewing the clock design:
+
+- **Stable node ids.** `uid()` is not required to be stable across processes or
+  rebuilds; logs and the replay hook need an id that is identical for the same definition in any
+  process (for example a pre-order index over the expanded tree).
+- **Halting a forced node safely.** A node whose `Running` was forced is halted
+  through its real `halt()`, which may run user code that touches hardware
+  (`onHalted`, a worker cancel). Needs a non-virtual halt entry point (like
+  `executeTick` / `tick`) or a halt hook - an API change once users override
+  `halt()`, so better decided before 1.0.
+- **Blackboard writes.** A forced leaf skips its output writes, so later reads
+  diverge; the blackboard cannot enumerate its keys for a snapshot. Options: a
+  blackboard write tap (also serves the entry-stamp idea in item 6) or per-scope
+  enumeration.
+- **Per-tick seams.** A passive recorder cannot see where a tick begins or ends
+  (no event for a tick without status changes) and cannot query the tick index.
+  Options: `onTickBegin` / `onTickEnd` observer callbacks, `Tree::tickIndex()`.
+
+Open: which of these belong in the core now (they shape the log format) and
+which in the runner. Prerequisite for the record/replay work.
 
 ---
 

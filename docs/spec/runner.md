@@ -19,8 +19,9 @@ The host process that loads a built BT, runs it (ticks), and exposes
 ## Core premises (core extensions needed)
 
 - **Status-change callback/signal**: a hook that reports a node status
-  transition as (timestamp, uid, prev/new status). The source for the monitor
-  stream and the replay log.
+  transition as (tick index, uid, prev/new status), with the tick time read once
+  per tick (core.md "Time"). The source for the monitor stream and the replay
+  log.
 - **Pre-tick override hook**: injects a value just before a tick to replace the
   actual tick. The common mechanism for breakpoints and fault injection.
 
@@ -45,6 +46,7 @@ The host process that loads a built BT, runs it (ticks), and exposes
 - Choosing a C++ web server/socket library (uWebSockets, etc.)
 - The log format (JSON Lines, etc.) and retention/rotation policy
 - Hot-reload safety (handling in-progress state when swapping a tree)
-- Interactive debugger / virtual time / fault injection design -
+- Interactive debugger (incl. the time policy while paused; the clock mechanism
+  is in core.md "Time") / fault injection design -
   [../design-backlog.md](../design-backlog.md)
 - Single session vs multiple observers, and control authority

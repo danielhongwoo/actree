@@ -11,11 +11,13 @@ of data flow.
 ## Scope and non-goals
 
 - **Scope**: status, the node model and lifecycle, the return rules of built-in
-  nodes, blackboard/port and blackboard scope, subtrees, factory (with
-  multi-document `include` composition), tree execution.
+  nodes, blackboard/port and blackboard scope, subtrees, the time source,
+  factory (with multi-document `include` composition), tree execution.
 - **Non-goals**: scripting/pre-post-conditions, the SKIPPED status,
   logging/visualization, and further convenience nodes not yet specified
-  (`ManualSelector`, etc.). The node manifest
+  (`ManualSelector`, etc.); for time: wall-clock or calendar time, per-node or
+  per-subtree clocks, time advancing within a tick, and the tree scheduling its
+  own wake-ups (sleeping until a deadline). The node manifest
   and the concrete subtree representation (JSON) are covered in
   [tree-format.md](tree-format.md).
 
@@ -46,6 +48,8 @@ enum class Status { Idle, Running, Success, Failure };
     terminal status instead of resetting - see its rule below.)
   - `status()`, `name()`, `uid()`, `registrationId()`, `config()`.
   - `getInput<T>(key) -> std::optional<T>`, `setOutput<T>(key, value) -> bool`.
+  - `tickTime() -> std::chrono::nanoseconds`: the current tick time (see
+    "Time").
 - **Category (`NodeCategory`) and child-count invariants** (enforced at tree
   creation):
   - `Leaf`: 0 children.
@@ -81,6 +85,9 @@ Contract (normative):
   the result is written to the blackboard on the tick thread when the work
   completes. (The blackboard is also internally synchronized, but this contract
   keeps worker/tick data flow explicit rather than relying on that.)
+- **Time stays on the tick thread**: the worker must not call `tickTime()` or
+  read the tree's clock (see "Time"); it uses a value captured on the tick
+  thread with the input snapshot.
 - **Large data via a side channel**: the blackboard carries small control data;
   bulk data is passed to/from the worker through a user-owned side channel (for
   example a `shared_ptr` to an immutable snapshot), whose thread-safety is the
@@ -250,28 +257,31 @@ Decorator nodes:
   succeeds the given number of times. Immediately `Failure` on a child failure.
 - `RetryUntilSuccessful` (port `num_attempts`, default 1, -1 = infinite): retry
   on a child failure. `Success` on success, `Failure` when exhausted.
-- `Timeout` (port `msec`): on exceeding the time limit, halt the child and
-  return `Failure`.
-- `Delay` (port `delay_msec`, read as an integer number of milliseconds of
-  elapsed real time, default 0): a decorator that defers its child. On entry -
-  any tick taken while the node is `Idle`: the first tick, and the first tick
-  after a terminal result or a `halt()` returned it to `Idle` - it reads
-  `delay_msec` and records the current time as the start of the wait (both are
-  fixed for this wait and not re-read on later ticks). On the entry tick and
-  every later tick while the elapsed time since the start is less than
-  `delay_msec`, it returns `Running` and does not tick the child. On the first
-  tick where the elapsed time is at least `delay_msec`, it ticks the child and
-  returns the child's status; while the child then stays `Running` it keeps
-  ticking it each tick (the delay is not re-applied). When the child returns a
-  terminal status the node returns that status and goes back to `Idle`, so a
-  later entry waits again from the start - elapsed time is not carried across a
-  `halt()`, so a reactive parent that halts and later re-selects the node makes
-  it wait the full delay again. A `delay_msec` of 0 or less - including the
-  default, and including an absent or non-integer value, which is read as the
-  default - makes the wait end on the entry tick, so the child is ticked from the
-  first tick; the rest of the behavior is unchanged. `halt()` halts the child if
-  it is `Running` and resets the node to `Idle` (a no-op when already `Idle` or
-  terminal).
+- `Timeout` and `Delay` share these terms. A **run** starts on a real tick of
+  the node (not a forced result) while no run is in progress. On that entry tick
+  the node reads its port as an `int` number of milliseconds - an absent,
+  non-integer, negative, or out-of-range value reads as 0 - and takes the
+  current tick time (see "Time") as the run's start; both are fixed for the run.
+  **Elapsed** time is the current tick time minus the start, compared at full
+  precision against the port value. A run ends when the node returns a terminal
+  status or is halted. `halt()` halts the child if it is `Running`, ends any run
+  in progress, and resets the node to `Idle`. A result forced on the node itself
+  by the pre-tick hook neither starts nor ends a run.
+- `Timeout` (port `msec`, default 0): a Decorator node that bounds how long its
+  child may run. On every tick of a run, entry included, it first compares: if
+  elapsed is at least `msec`, it halts the child (if `Running`), returns
+  `Failure`, and ends the run without ticking the child; otherwise it ticks the
+  child and returns the child's status. A `msec` of 0 therefore fails on the
+  entry tick. The limit is checked only when the node is ticked, so its
+  precision depends on how often the tree is ticked.
+- `Delay` (port `delay_msec`, default 0): a Decorator node that defers its child.
+  While elapsed is less than `delay_msec` it returns `Running` without ticking
+  the child; from the first tick where elapsed reaches `delay_msec` it ticks the
+  child and returns the child's status, and while the child stays `Running` it
+  keeps ticking it (the delay is not re-applied within the run). A `delay_msec`
+  of 0 ticks the child from the entry tick. Elapsed time is not carried across
+  runs, so a reactive parent that halts and later re-selects the node makes it
+  wait the full delay again.
 
 Action nodes:
 
@@ -400,6 +410,89 @@ The concrete JSON representation (how trees are named, how a `SubTree` node and
 its boundary remapping are written) is a contract defined in
 [tree-format.md](tree-format.md).
 
+## Time
+
+Time-based behavior (`Timeout`, `Delay`) reads time from a **clock** held by the
+tree instead of the system clock, so tests, simulation, and replay can control
+time instead of sleeping, while the default keeps real-time behavior. User nodes
+that measure elapsed time SHOULD use `tickTime()`; decisions made from other
+time sources (the system clock read directly, a `ThreadedActionNode` worker's
+completion time) are not reproduced by replay.
+
+Normative behavior:
+
+- **Clock.** An abstract interface (virtual dispatch, like the instrumentation
+  taps) with one operation, `now() noexcept`, returning a
+  `std::chrono::nanoseconds` reading from an arbitrary origin. Only differences
+  between successive readings of one clock are used. Reading MUST NOT throw and
+  SHOULD NOT allocate. A reading lower than the previous one (a simulator reset,
+  a looping log) is allowed and is not an error.
+- **Default and ManualClock.** Without a supplied clock the tree uses the
+  platform monotonic (steady) clock, so timers run in real time; the default
+  adds no allocation. The core also provides `ManualClock`, whose reading the
+  host controls with `set(std::chrono::nanoseconds) noexcept` and
+  `advance(std::chrono::nanoseconds) noexcept` (for tests, lockstep simulation,
+  and replay); it starts at 0 and may be set from any thread while the tree
+  reads it on the tick thread.
+- **Supplying a clock.** `setClock(Clock*)` installs a clock and
+  `setClock(nullptr)` restores the default. The tree does not own it; the caller
+  keeps it alive while the tree can be ticked. It MAY be called between root
+  ticks, also while the root is `Running`; calling it from within a tick is a
+  contract violation and MUST be reported as a `LogicError` (raised from
+  `setClock`, so from node code it propagates out of `tickOnce`; from a
+  `noexcept` tap it terminates).
+- **Tick time.** Each `tickOnce` MUST read the clock exactly once, before
+  ticking the root; no other tree operation reads it. The tree keeps its own
+  **tick time**, a non-decreasing timeline: the first reading after the tree is
+  built or a clock is supplied adds nothing, and each later reading adds
+  `max(0, reading - previous reading)`; the difference and the running total
+  saturate at the representable maximum instead of overflowing. So time stops
+  while a clock is paused, a backward step counts as zero (timers resume as soon
+  as the clock advances again instead of waiting for it to catch up), and
+  swapping clocks
+  neither jumps nor rewinds the tree's time; the interval between the last tick
+  and the first tick after a `setClock` (even to the same clock) is not counted.
+  The tick time starts at 0. Every node ticked or halted during a root tick MUST
+  observe that tick's value through `tickTime()`. All elapsed-time rules in this
+  document are differences of tick times.
+- **Outside a tick.** Between root ticks `tickTime()` (on the tree or a node)
+  returns the last tick time (0 before the first `tickOnce`). It advances only
+  through `tickOnce` - each iteration of `tickWhileRunning` is one `tickOnce` -
+  so nodes ticked another way (for example `executeTick()` on `root()`) see the
+  last tick time. A node that belongs to no tree has no tree timeline: each
+  `tickTime()` call reads the default clock afresh, so its values have an
+  arbitrary origin and may differ within one tick.
+- **Tree thread.** (Called the "tick thread" elsewhere in this document.) The
+  tree's operations - `tickOnce`, `tickWhileRunning`, `halt`, `setClock`, and
+  `tickTime()` on the tree or its nodes - are used from the thread that drives
+  the tree, and the clock is read only within `tickOnce`. The host serializes
+  these operations (each completes before the next starts); under that
+  serialization they MAY run on different threads, for example successive timer
+  callbacks of a multi-threaded executor. A `setClock` or `tickTime()`
+  concurrent with a running `tickOnce` is undefined; only a `setClock` made from
+  within the tick is detected (as a `LogicError`). A node that belongs to no
+  tree has no thread restriction.
+
+Notes for hosts (informative):
+
+- The tree never advances a clock. `tickWhileRunning` is a convenience for a
+  standalone real-time host: it blocks the calling thread and sleeps in real time.
+  A host with its own loop or time source - a ROS executor timer, a simulator
+  step callback, a `ManualClock` - calls `tickOnce` itself. Blocking that loop
+  can stop the clock from advancing (for example a ROS sim-time clock fed by a
+  callback on the same thread), so a waiting timer would never expire.
+- A clock may not be valid at start-up (a ROS clock under sim time reads 0
+  until the first `/clock` message). If the tree is ticked meanwhile, that 0
+  becomes the baseline and the later jump to the real time counts as elapsed,
+  expiring running timers. Start ticking, or supply the clock, only once it is
+  valid.
+- Recording and replay: store `tickTime()` after each `tickOnce`; to replay,
+  supply a `ManualClock` set to the recorded value before each `tickOnce`. This
+  reproduces the values exactly for one tree instance recorded from its first
+  `tickOnce` and replayed into a freshly built tree that gets the `ManualClock`
+  before its first `tickOnce` (both timelines then start at 0); a rebuild, such
+  as a hot-reload, starts a new timeline at 0.
+
 ## Observation and instrumentation
 
 To support the project's differentiators and validation goals - visualization,
@@ -472,9 +565,9 @@ non-goals): "skip this node" is expressed as a forced `Success`/`Failure`.
 The taps are installed on the `Tree` (`setObserver` / `setPreTickHook`), off by
 default. The core provides only the status-change stream and the pre-tick hook
 point. Record/replay storage, transport, and the visualization protocol live in
-the runner/monitor, outside the core; record/replay builds on the status stream
-plus blackboard snapshots (the copy-returning blackboard accessor already
-supports snapshotting).
+the runner/monitor, outside the core. Timeline playback builds on the status
+stream plus the tick time of each tick (see "Time"); deterministic re-execution
+needs more from the core (see Open questions).
 
 ## factory and tree
 
@@ -547,15 +640,24 @@ supports snapshotting).
   `include` format contract, and the open question of relaxing this confinement,
   are in [tree-format.md](tree-format.md).
 - `Tree`: `tickOnce() -> Status`, `tickWhileRunning() -> Status`, `halt()`,
-  `root()`, `blackboard()`, `nodes()`, and the optional instrumentation taps
+  `root()`, `blackboard()`, `nodes()`, the optional instrumentation taps
   `setObserver(TreeObserver*)` / `setPreTickHook(PreTickHook*)` (off by default;
-  see "Observation and instrumentation").
+  see "Observation and instrumentation"), and the time source
+  `setClock(Clock*)` / `tickTime() -> std::chrono::nanoseconds` (system
+  monotonic clock by default; see "Time"). The core also provides `Clock` and
+  `ManualClock`.
 
 ## Open questions
 
 - The status stream's wire shape for transport to an external monitor (the core
-  `TreeObserver` / `PreTickHook` taps exist; the serialized protocol does not) -
-  [protocol.md](protocol.md)
+  `TreeObserver` / `PreTickHook` taps exist; the serialized protocol does not),
+  including how the per-tick tick time is serialized and whether it is the
+  protocol's proposed event timestamp - [protocol.md](protocol.md)
+- What deterministic re-execution needs from the core beyond tick time: node
+  ids stable across rebuilds, halting a node whose result was forced without
+  running its user halt code, a way to record blackboard writes (forced leaves
+  skip theirs), and per-tick seams (tick begin/end, the tick index) for a
+  passive recorder - [../design-backlog.md](../design-backlog.md)
 - An optional event-driven **wake-up signal** so a completing `ThreadedActionNode`
   can prompt an immediate re-tick instead of waiting for the next poll (reduces
   result latency; optional, off by default) - [../design-backlog.md](../design-backlog.md)

@@ -4,15 +4,21 @@ owner: main session
 status: implementing
 
 ## Resume point
-Part 1 done and verified; awaiting the user's diff approval -> commit, then the
-v0.1.0 tag. Part 2 spec (core.md "Time", Timeout/Delay) passed review (3 lenses
-+ 3 re-review rounds, no findings left); awaiting the user's spec approval ->
-translate docs/spec/ko/core.md (+ review) -> commit. Clock implementation is a
-later task (then update features.md / tutorial 07 Timeout wording + ko).
+Part 1 committed (1f304c3); v0.1.0 tag awaits the user's go-ahead. Part 2: the
+clock spec (core.md "Time" + ko translation) was approved by the user on
+2026-10-26 and committed. Remaining: the tag decision, then hand back this task
+(clock implementation and the re-execution prerequisites are follow-up tasks).
+Prototype for the implementation: worktree
+.claude/worktrees/agent-a1d8fa487ad205ad8 (add Timeout tests - none exist,
+examples/clock.cpp, tutorial 07/10 and features.md (+ko) updates).
 
 ## Decisions / context
 - Order agreed with the user (2026-10-26): core wrap-up first, then the clock
   decision + spec; record/replay comes after and is not part of this task.
+- Clock design chosen by the user (2026-10-26): accumulate non-negative deltas
+  into the tree timeline (no epochs / quiescence rule); keep Clock +
+  ManualClock (not tickOnce(now)). Re-execution prerequisites found in review
+  are design-backlog item 8.
 - No git remote yet, so the CI workflow cannot run on GitHub; it is verified
   locally with the same steps in docker (ubuntu:20.04, ubuntu:latest).
 - GitHub's hosted ubuntu-20.04 runner is retired, so the old-glibc job runs in

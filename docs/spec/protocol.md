@@ -17,7 +17,8 @@ independently.
 ## Message classes (to be written)
 
 - **Monitoring (runner -> editor)**: status-transition events. Minimum fields
-  (proposed): timestamp, node uid, prev status, new status.
+  (proposed): tick index, node uid, prev status, new status; the tick time is
+  carried once per tick (open: its serialized form, see core.md "Time").
 - **Log**: record status transitions to a file (proposed: JSON Lines, one
   transition per line). Shares the same data as the live stream, for replay.
 - **Control (editor -> runner)**: hot-reload (new tree JSON), debug

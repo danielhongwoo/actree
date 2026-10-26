@@ -182,9 +182,10 @@ reallocation (Core Guidelines C.66).
 ##### 3.3.3 Callback/hook boundaries
 
 Callback types the library invokes (node status-change callbacks, pre-tick
-hooks) are `noexcept` by contract. An exception crossing that boundary mid-tick
-would corrupt the traversal state, so a callback must report **expected failures
-and logic errors by return value, never by throwing**.
+hooks, the clock read) are `noexcept` by contract. An exception crossing that
+boundary mid-tick would corrupt the traversal state, so a callback must report
+**expected failures and logic errors by return value, never by throwing**. (The
+clock read has no failure channel: it must not fail.)
 
 ##### Examples
 

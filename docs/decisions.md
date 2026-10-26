@@ -77,6 +77,33 @@ changed, update this log.
   XML. `CoroActionNode` stays rejected. Reason for the split: instrumentation is
   cheap to design in now and expensive to retrofit, whereas the convenience nodes
   are additive later; scripting/SKIPPED are the sharpest philosophy clash.
+- **Time comes from an injectable, tree-scoped clock, read once per tick, and
+  accumulated into a non-decreasing tree timeline**. `Timeout`, `Delay`, and
+  user nodes measure elapsed time as differences of the **tick time**: one clock
+  reading per root tick, of which the tree adds only the non-negative delta to
+  its own timeline. The clock is an abstract interface (`now() noexcept`, which
+  should not allocate - the same posture as the instrumentation taps); the
+  default is the platform monotonic clock (real-time behavior unchanged), and
+  the core ships a `ManualClock` for tests, lockstep simulation, and replay.
+  Reason: record/replay, simulation, the debugger, and tests need reproducible
+  time-based decisions; one reading per tick means a recorder stores one value
+  per tick, and every node in a tick sees the same time. Accumulating deltas
+  keeps timers live when a clock steps backward (simulator reset, looping log -
+  routine in ROS) and makes swapping clocks seamless, so no epoch or quiescence
+  rules are needed. Trade-off: within one tick time does not advance, a backward
+  step loses that interval, and a manual clock must be advanced by the host.
+  Rejected: reading the clock at each use (all readings would have to be
+  recorded and replayed in order); keeping wall-clock time only (untestable
+  without sleeps, unreplayable); using the raw reading clamped to be
+  non-decreasing (freezes every timer after a backward step until the clock
+  catches up); clock epochs with per-run re-basing (complex, invisible to user
+  nodes, and not replayable from tick times alone); passing time into
+  `tickOnce(now)` instead of a clock object (simpler, but the time source could
+  not be injected once for `tickWhileRunning` or for code that calls
+  `tickOnce()` it does not own). `Timeout` now follows `Delay`: an absent,
+  non-integer, negative, or out-of-range `msec` at the start of a run reads as
+  the default 0 (fail at once) instead of reusing the last value seen; the limit
+  was already fixed per run. See core.md "Time".
 - **Tree definition format is JSON**. Reason: natural fit for web
   transport and editing (fitness for purpose over handwriting brevity).
 - **Prefer return-based error handling (`Result<T>`) over exceptions**.
