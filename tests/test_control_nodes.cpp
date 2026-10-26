@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <optional>
+
 #include "test_helpers.h"
 
 TEST(Sequence, Success) {
@@ -389,6 +391,134 @@ TEST(ParallelAll, VerdictRecomputedPerRound) {
   pa->addChild(c);
   EXPECT_EQ(pa->executeTick(), Status::Failure);  // round 1: a fails
   EXPECT_EQ(pa->executeTick(), Status::Success);  // round 2: a succeeds, recount
+}
+
+namespace {
+// Counts the ticks a node receives (consulted before every executeTick()).
+struct CountingHook : PreTickHook {
+  const TreeNode* target = nullptr;
+  int calls = 0;
+  std::optional<Status> onPreTick(const TreeNode& node,
+                                  uint64_t) noexcept override {
+    if (&node == target) {
+      ++calls;
+    }
+    return std::nullopt;
+  }
+};
+}  // namespace
+
+// A RunOnce child keeps its terminal status across the parent's reset, so the
+// per-round completion record must not be derived from the child's status():
+// each new round still ticks it exactly once.
+TEST(Parallel, TerminalStatusAcrossRoundsStillTickedEachRound) {
+  Bag b;
+  auto* par = b.add<ParallelNode>("par", cfg());
+  auto* once = b.add<RunOnceNode>("once", cfg());
+  auto* leaf = b.add<Scripted>("leaf", cfg());
+  leaf->script = {Status::Success};
+  once->setChild(leaf);
+  par->addChild(once);
+  CountingHook hook;
+  hook.target = once;
+  TreeInstrumentation instr;
+  instr.pre_tick = &hook;
+  once->setInstrumentation(&instr);
+  EXPECT_EQ(par->executeTick(), Status::Success);  // round 1
+  EXPECT_EQ(par->executeTick(), Status::Success);  // round 2: replayed result
+  EXPECT_EQ(hook.calls, 2);
+  EXPECT_EQ(leaf->ticks, 1);  // RunOnce did not re-run its own child
+}
+
+// A finished child is remembered within a round: it is read back, not
+// re-ticked, while a sibling is still Running.
+TEST(Parallel, FinishedChildNotReTickedWithinRound) {
+  Bag b;
+  auto* par = b.add<ParallelNode>("par", cfg());
+  auto* a = b.add<Scripted>("a", cfg());
+  auto* r = b.add<Scripted>("r", cfg());
+  a->script = {Status::Success};
+  r->script = {Status::Running, Status::Success};
+  par->addChild(a);
+  par->addChild(r);
+  EXPECT_EQ(par->executeTick(), Status::Running);
+  EXPECT_EQ(par->executeTick(), Status::Success);
+  EXPECT_EQ(a->ticks, 1);
+  EXPECT_EQ(r->ticks, 2);
+}
+
+// halt() mid-round must forget which children finished: the halted (now Idle)
+// child is ticked again in the next round instead of being read back.
+TEST(Parallel, HaltMidRoundForgetsFinishedChildren) {
+  Bag b;
+  auto* par = b.add<ParallelNode>("par", cfg());
+  auto* a = b.add<Scripted>("a", cfg());
+  auto* r = b.add<Scripted>("r", cfg());
+  a->script = {Status::Success};
+  r->script = {Status::Running};
+  par->addChild(a);
+  par->addChild(r);
+  EXPECT_EQ(par->executeTick(), Status::Running);  // a finished, r running
+  par->halt();
+  EXPECT_EQ(par->executeTick(), Status::Running);
+  EXPECT_EQ(a->ticks, 2);
+}
+
+TEST(ParallelAll, HaltMidRoundForgetsFinishedChildren) {
+  Bag b;
+  auto* pa = b.add<ParallelAllNode>("pa", cfg());
+  auto* a = b.add<Scripted>("a", cfg());
+  auto* r = b.add<Scripted>("r", cfg());
+  a->script = {Status::Success};
+  r->script = {Status::Running};
+  pa->addChild(a);
+  pa->addChild(r);
+  EXPECT_EQ(pa->executeTick(), Status::Running);  // a finished, r running
+  pa->halt();
+  EXPECT_EQ(pa->executeTick(), Status::Running);
+  EXPECT_EQ(a->ticks, 2);
+}
+
+namespace {
+// Adds a child behind addChild()'s back, so the per-child flags are not sized.
+template <typename Base>
+struct BypassAddChild : Base {
+  using Base::Base;
+  void addRaw(TreeNode* child) { this->children_.push_back(child); }
+};
+}  // namespace
+
+TEST(Parallel, ChildAddedWithoutAddChildIsLogicError) {
+  Bag b;
+  auto* par = b.add<BypassAddChild<ParallelNode>>("par", cfg());
+  par->addRaw(b.add<Scripted>("a", cfg()));
+  EXPECT_THROW(par->executeTick(), LogicError);
+}
+
+TEST(ParallelAll, ChildAddedWithoutAddChildIsLogicError) {
+  Bag b;
+  auto* pa = b.add<BypassAddChild<ParallelAllNode>>("pa", cfg());
+  pa->addRaw(b.add<Scripted>("a", cfg()));
+  EXPECT_THROW(pa->executeTick(), LogicError);
+}
+
+TEST(ParallelAll, TerminalStatusAcrossRoundsStillTickedEachRound) {
+  Bag b;
+  auto* pa = b.add<ParallelAllNode>("pa", cfg());
+  auto* once = b.add<RunOnceNode>("once", cfg());
+  auto* leaf = b.add<Scripted>("leaf", cfg());
+  leaf->script = {Status::Failure};
+  once->setChild(leaf);
+  pa->addChild(once);
+  CountingHook hook;
+  hook.target = once;
+  TreeInstrumentation instr;
+  instr.pre_tick = &hook;
+  once->setInstrumentation(&instr);
+  EXPECT_EQ(pa->executeTick(), Status::Failure);  // round 1
+  EXPECT_EQ(pa->executeTick(), Status::Failure);  // round 2: replayed result
+  EXPECT_EQ(hook.calls, 2);
+  EXPECT_EQ(leaf->ticks, 1);
 }
 
 TEST(IfThenElse, RunsThenOnConditionSuccess) {

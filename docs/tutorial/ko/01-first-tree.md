@@ -131,14 +131,16 @@ build error: no node type registered with ID [SayHello]
 하위 디렉터리로 추가하는 것이다.
 
 ```cmake
-add_subdirectory(path/to/actree)
+add_subdirectory(path/to/actree actree)
 add_executable(my_app main.cpp)
 target_link_libraries(my_app PRIVATE actree)
 ```
 
-타깃을 링크하면 include 디렉터리도 함께 추가된다. 다만 현재 actree의
-`CMakeLists.txt`는 예제와 테스트(GoogleTest를 내려받음)도 정의하므로,
-`add_subdirectory`를 하면 이것들도 빌드된다.
+두 번째 인자는 actree의 빌드 디렉터리 이름이다. `path/to/actree`가 프로젝트 소스
+트리 바깥에 있으면 CMake가 이 인자를 요구한다. 타깃을 링크하면 include
+디렉터리, C++17 요구 사항, 스레드 라이브러리도 함께 추가된다. `add_subdirectory`로 쓰면 actree는 라이브러리만 빌드한다. 예제와
+테스트(GoogleTest를 내려받음)는 `ACTREE_BUILD_EXAMPLES` / `ACTREE_BUILD_TESTS`를
+`ON`으로 설정하지 않는 한 꺼져 있다.
 
 ## Try it
 

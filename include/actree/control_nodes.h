@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <limits>
-#include <set>
 #include <string>
 #include <vector>
 
@@ -18,7 +17,9 @@ class ControlNode : public TreeNode {
 
   NodeCategory category() const override { return NodeCategory::Control; }
 
-  void addChild(TreeNode* child) { children_.push_back(child); }
+  // Virtual so a node that keeps per-child state can size it here, at build
+  // time, instead of on the tick path.
+  virtual void addChild(TreeNode* child) { children_.push_back(child); }
   size_t childrenCount() const { return children_.size(); }
   const std::vector<TreeNode*>& children() const { return children_; }
 
@@ -236,8 +237,15 @@ class ParallelNode : public ControlNode {
  public:
   using ControlNode::ControlNode;
 
+  void addChild(TreeNode* child) override {
+    // Grow the flags first: if the second push throws, the extra flag is
+    // harmless (only indices below children_.size() are read).
+    completed_.push_back(false);
+    ControlNode::addChild(child);
+  }
+
   void halt() override {
-    completed_.clear();
+    clearCompleted();
     ControlNode::halt();
   }
 
@@ -251,6 +259,7 @@ class ParallelNode : public ControlNode {
     }
 
     const size_t count = children_.size();
+    checkCompletedSize();
     const size_t success_th = resolveThreshold(success_threshold_);
     const size_t failure_th = resolveThreshold(failure_threshold_);
 
@@ -262,24 +271,24 @@ class ParallelNode : public ControlNode {
     size_t failure_num = 0;
 
     for (size_t i = 0; i < count; ++i) {
-      bool already_done = completed_.count(i) != 0;
+      const bool already_done = completed_[i];
       Status child =
           already_done ? children_[i]->status() : children_[i]->executeTick();
 
       switch (child) {
         case Status::Success:
-          completed_.insert(i);
+          completed_[i] = true;
           if (++success_num >= success_th) {
-            completed_.clear();
+            clearCompleted();
             resetChildren();
             return Status::Success;
           }
           break;
         case Status::Failure:
-          completed_.insert(i);
+          completed_[i] = true;
           ++failure_num;
           if (failure_num >= failure_th || failure_num > count - success_th) {
-            completed_.clear();
+            clearCompleted();
             resetChildren();
             return Status::Failure;
           }
@@ -302,9 +311,25 @@ class ParallelNode : public ControlNode {
     return static_cast<size_t>(threshold);
   }
 
+  // children_ is protected, so a subclass could add a child without
+  // addChild(); fail fast instead of reading past the flags.
+  void checkCompletedSize() const {
+    if (completed_.size() != children_.size()) {
+      throw LogicError("Parallel: children must be added with addChild()");
+    }
+  }
+
+  void clearCompleted() {
+    std::fill(completed_.begin(), completed_.end(), false);
+  }
+
   int success_threshold_ = -1;  // default: all children
   int failure_threshold_ = 1;   // default: any one failure
-  std::set<size_t> completed_;
+  // Per-child "finished this round" flags, sized once in addChild() so the tick
+  // path never allocates. A child's own status() cannot stand in for this: a
+  // node may keep a terminal status across halt (RunOnce), yet it must still be
+  // ticked once in the next round.
+  std::vector<bool> completed_;
 };
 
 //---------------------------------------------------------------------
@@ -326,27 +351,38 @@ class ParallelAllNode : public ControlNode {
  public:
   using ControlNode::ControlNode;
 
+  void addChild(TreeNode* child) override {
+    // Grow the flags first: if the second push throws, the extra flag is
+    // harmless (only indices below children_.size() are read).
+    completed_.push_back(false);
+    ControlNode::addChild(child);
+  }
+
   void halt() override {
-    completed_.clear();
+    clearCompleted();
     ControlNode::halt();
   }
 
  protected:
   Status tick() override {
     const size_t count = children_.size();
+    checkCompletedSize();
     size_t failure_num = 0;
+    size_t done_num = 0;
 
     for (size_t i = 0; i < count; ++i) {
-      const bool already_done = completed_.count(i) != 0;
+      const bool already_done = completed_[i];
       const Status child =
           already_done ? children_[i]->status() : children_[i]->executeTick();
 
       switch (child) {
         case Status::Success:
-          completed_.insert(i);
+          completed_[i] = true;
+          ++done_num;
           break;
         case Status::Failure:
-          completed_.insert(i);
+          completed_[i] = true;
+          ++done_num;
           ++failure_num;
           break;
         case Status::Running:
@@ -358,13 +394,13 @@ class ParallelAllNode : public ControlNode {
       }
     }
 
-    if (completed_.size() < count) {
+    if (done_num < count) {
       return Status::Running;
     }
 
     const size_t failure_th =
         resolveFailureThreshold(getInput<int>("failure_count").value_or(1));
-    completed_.clear();
+    clearCompleted();
     resetChildren();
     return (failure_num >= failure_th) ? Status::Failure : Status::Success;
   }
@@ -384,7 +420,21 @@ class ParallelAllNode : public ControlNode {
     return static_cast<size_t>(th);
   }
 
-  std::set<size_t> completed_;
+  // children_ is protected, so a subclass could add a child without
+  // addChild(); fail fast instead of reading past the flags.
+  void checkCompletedSize() const {
+    if (completed_.size() != children_.size()) {
+      throw LogicError("ParallelAll: children must be added with addChild()");
+    }
+  }
+
+  void clearCompleted() {
+    std::fill(completed_.begin(), completed_.end(), false);
+  }
+
+  // Per-child "finished this round" flags, sized once in addChild() (see
+  // ParallelNode for why a child's status() cannot replace them).
+  std::vector<bool> completed_;
 };
 
 //---------------------------------------------------------------------

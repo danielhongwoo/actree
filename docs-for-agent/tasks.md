@@ -25,6 +25,11 @@ and queued next.
   every change. Now translating, in order: prd -> spec/overview -> spec/core;
   remaining specs later.
 
+- **Core wrap-up (v0.1.0) + injectable clock spec** (owner: main session;
+  handoff: [`active/core-wrapup.md`](active/core-wrapup.md)) - CI, consumer
+  CMake options, Parallel tick-path allocation (former design-backlog item 7), v0.1.0 tag;
+  then the injectable-clock decision and spec (design-backlog 6).
+
 ## Done (recent milestones)
 
 - **Built-in node: TryCatch** - control node for error handling: children

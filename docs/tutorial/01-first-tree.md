@@ -131,14 +131,17 @@ The library is the CMake target `actree`. One way to consume it is to add the
 repository as a subdirectory:
 
 ```cmake
-add_subdirectory(path/to/actree)
+add_subdirectory(path/to/actree actree)
 add_executable(my_app main.cpp)
 target_link_libraries(my_app PRIVATE actree)
 ```
 
-Linking the target also adds the include directory. Note that the actree
-`CMakeLists.txt` currently also defines its examples and tests (which download
-GoogleTest), so `add_subdirectory` builds those too.
+The second argument names the build directory for actree; CMake requires it
+when `path/to/actree` is outside your project's source tree. Linking the target
+also adds the include directory, the C++17 requirement, and the thread library.
+Under `add_subdirectory`, actree builds only the library: its examples and tests
+(which download GoogleTest) are off unless you set `ACTREE_BUILD_EXAMPLES` /
+`ACTREE_BUILD_TESTS` to `ON`.
 
 ## Try it
 

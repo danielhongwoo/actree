@@ -284,16 +284,7 @@ instead.
 
 ---
 
-## 7. Tick-path allocation in the Parallel nodes (cleanup; pre-existing, low priority)
-
-`ParallelNode` and `ParallelAllNode` track per-round child completion with a
-`std::set<size_t>`, which heap-allocates on the tick path - against the
-no-allocation-after-init posture ([cpp-coding-guidelines](cpp-coding-guidelines.md) 3.1).
-Both could size a completion-flag buffer once at build, or derive "already done"
-from each child's terminal `status()` and drop the set entirely. Deferred so the
-two parallel nodes are changed together and stay consistent.
-
-## 8. `<filesystem>` link dependency from `createTreeFromFile` (constraint; low priority)
+## 7. `<filesystem>` link dependency from `createTreeFromFile` (constraint; low priority)
 
 The multi-document `include` loader puts the filesystem convenience
 (`createTreeFromFile` / `parseDefinitionFromFile`) in the core library, which

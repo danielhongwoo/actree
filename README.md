@@ -49,6 +49,9 @@ scripts/coverage.sh                           # code-coverage report (llvm-cov)
 - Core library: C++17, static library target `actree` (only a vendored JSON
   parser, yyjson - see [docs/external-libraries.md](docs/external-libraries.md))
 - Tests: GoogleTest (FetchContent, linked only into the test target)
+- Options: `ACTREE_BUILD_EXAMPLES` and `ACTREE_BUILD_TESTS` default to `ON` for
+  this checkout and `OFF` when actree is pulled in with `add_subdirectory` /
+  `FetchContent`, so a consuming project builds only the library
 - Coverage: `scripts/coverage.sh` builds with `-DACTREE_COVERAGE=ON`, runs the
   suite, and reports line/region coverage for `include/actree` and `src`
   (Clang/llvm-cov; `--html` for an annotated report). GCC falls back to gcov.

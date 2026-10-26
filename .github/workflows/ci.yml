@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: ubuntu-latest / gcc
+            os: ubuntu-latest
+            cc: gcc
+            cxx: g++
+          - name: ubuntu-latest / clang
+            os: ubuntu-latest
+            cc: clang
+            cxx: clang++
+          # Old glibc (2.31): pthread is not part of libc, so a missing thread
+          # library link shows up here. GitHub retired its ubuntu-20.04 runner,
+          # so this job runs in a container.
+          - name: ubuntu-20.04 container / gcc
+            os: ubuntu-latest
+            container: ubuntu:20.04
+            cc: gcc
+            cxx: g++
+          - name: macos-latest / clang
+            os: macos-latest
+            cc: clang
+            cxx: clang++
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+    steps:
+      - name: Install toolchain (container)
+        if: matrix.container != ''
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+            build-essential cmake git ca-certificates python3
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DACTREE_WERROR=ON
+      - name: Build
+        run: cmake --build build -j 4
+      - name: Test
+        # `ctest --test-dir` needs CMake 3.20; ubuntu:20.04 ships 3.16.
+        run: cd build && ctest --output-on-failure
+      - name: Run examples
+        run: scripts/run_examples.sh build
+      - name: Consumer build (add_subdirectory)
+        run: |
+          cmake -S tests/consumer -B build-consumer -DACTREE_WERROR=ON
+          cmake --build build-consumer -j 4
+          ./build-consumer/consumer
+          grep -q '^ACTREE_BUILD_TESTS:BOOL=OFF' build-consumer/CMakeCache.txt
+          grep -q '^ACTREE_BUILD_EXAMPLES:BOOL=OFF' build-consumer/CMakeCache.txt
+          if [ -d build-consumer/_deps ] || ls build-consumer/actree/actree_ex_* >/dev/null 2>&1; then
+            echo "consumer build pulled in tests or examples" >&2
+            exit 1
+          fi
+
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Docs are ASCII-only
+        run: python3 scripts/check_docs_ascii.py
