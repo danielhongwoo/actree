@@ -1,165 +1,153 @@
 # Decision log
 
-> Status: written
+<!-- status: written -->
 
-Records settled decisions with a short rationale. If a decision is reversed or
-changed, update this log.
+확정된 결정을 짧은 근거와 함께 기록한다. 결정이 뒤집히거나 바뀌면 이 로그를
+갱신한다.
 
-- **Implement the BT engine ourselves**. BehaviorTree.CPP is treated
-  as a reference only (MIT). Reason: the web-based monitor and remote editing
-  are the differentiators.
-- **Implementation language is C++17.** The core avoids external dependencies by
-  default, but may adopt a **minimal, policy-compliant** library where writing it
-  by hand adds risk with little value (see the dependency policy in
-  [external-libraries.md](external-libraries.md)): simple, no reliance on
-  exceptions, controlled/bounded allocation, permissive license. Test-only deps
-  (GoogleTest) are exempt.
-- **JSON parsing uses the vendored yyjson library (MIT)** instead of a hand-
-  rolled parser. Reason: robustness (Unicode, number precision, deep nesting)
-  and it clears the dependency policy - no exceptions (C error codes),
-  single-file and auditable, and it also serializes (reusable for the planned
-  web transport). It allocates with the C runtime by default; this is
-  policy-compliant because parsing happens only at tree build, never on the tick
-  path (and yyjson can be put on a fixed pool via `yyjson_alc_pool_init` if
-  parse-time determinism is ever required - not done today). Evaluated against
-  jsmn / RapidJSON SAX / PicoJSON and others in
-  [external-libraries.md](external-libraries.md); nlohmann/json and simdjson were
-  rejected for exceptions / per-element allocation / size.
-- **Unify the async action model**. No coroutine variants; the engine
-  core is single-threaded and long-running work is tick-based (returns RUNNING).
-  Reason: to resolve the "unclear structure" complaint. (Refined: an
-  opt-in thread-backed node is added for blocking work - see below.)
-- **Add an opt-in thread-backed action node (`ThreadedActionNode`) for blocking
-  work**. The tick-based model (`StatefulActionNode`) stays the
-  default and the core stays single-threaded; `ThreadedActionNode` is an opt-in
-  exception for work that is genuinely blocking and cannot be chunked into ticks
-  (a blocking syscall, a slow synchronous call). Contract: the worker thread does
-  not touch the blackboard (inputs snapshotted on the tick thread, result written
-  on the tick thread, so blackboard access stays confined to the tick thread);
-  large data goes through a user-owned side channel; `halt()` is cooperative
-  (signal cancellation then join); exceptions are caught at the worker boundary
-  and surface as `Status::Failure`. Reason: pure tick-based cannot wrap an
-  uninterruptible blocking call without stalling the tree. Trade-off: a subtree
-  using threaded nodes loses timing determinism and steps outside the strict
-  MISRA concurrency posture, so it is opt-in and used sparingly.
-- **Blackboard stores a bounded `std::variant`, mutex-synchronized, with a
-  copy-returning accessor**. Replaces `std::any` (which pulls in
-  RTTI and hidden allocation, both MISRA-restricted) with a `std::variant` over
-  the fixed built-in type set that `convertFromString` supports (`bool`, `int`,
-  `long`, `unsigned`, `unsigned long`, `float`, `double`, `std::string`).
-  `set<T>` `static_assert`s `T` is one of them. The store is guarded by an
-  internal `std::mutex`, and the read accessor returns a value **by copy**
-  (`std::optional<BlackboardValue>`) rather than a pointer into storage - a
-  pointer read outside the lock would race a concurrent write, so returning by
-  copy is what makes the lock sufficient (cheap because the variant is small).
-  Reason: RTTI-free static typing keeps allocation off the hot path, and the
-  variant - being a small value type, unlike `std::any` - lets the blackboard be
-  genuinely self-synchronized instead of relying only on the tick-thread-only
-  contract. Trade-off: the value type set is fixed at compile time (plugin types
-  and a templated `Blackboard<Types...>` remain open - see design-backlog item
-  4).
-- **BT.CPP v3/v4 feature review: bake in instrumentation hooks, queue selected
-  convenience nodes, keep scripting / `SKIPPED` / queue-ports as non-goals**.
-  Reviewed both versions against the simple-and-explicit, reliability posture,
-  weighing visualization / record-replay / debugging / validation. Adopted into
-  the core design: two optional, zero-cost-when-unused taps - a status-change
-  observer and a pre-tick override hook - as the shared foundation for the
-  monitor, record/replay, the debugger, and fault injection (see core.md
-  "Observation and instrumentation"). Queued as candidate built-in nodes
-  (design-backlog): `RunOnce`, `ParallelAll`, `TryCatch`, alongside the
-  already-planned `IfThenElse`/`WhileDoElse`/`Switch`/`Delay`/`SetBlackboard`
-  (`IfThenElse`, `WhileDoElse`, `Switch`, `Delay`, `SetBlackboard`, `RunOnce`,
-  `ParallelAll`, and `TryCatch` have since all been specified).
-  Kept as non-goals: the scripting language with pre/post conditions and the
-  `SKIPPED` status (they work against the simple/explicit model), queue-based
-  ports (`Loop`/`ConsumeQueue`/`PopFromQueue` - would need a queue value type the
-  bounded-variant blackboard does not have), `ManualSelector` (interactive), and
-  XML. `CoroActionNode` stays rejected. Reason for the split: instrumentation is
-  cheap to design in now and expensive to retrofit, whereas the convenience nodes
-  are additive later; scripting/SKIPPED are the sharpest philosophy clash.
-- **Time comes from an injectable, tree-scoped clock, read once per tick, and
-  accumulated into a non-decreasing tree timeline**. `Timeout`, `Delay`, and
-  user nodes measure elapsed time as differences of the **tick time**: one clock
-  reading per root tick, of which the tree adds only the non-negative delta to
-  its own timeline. The clock is an abstract interface (`now() noexcept`, which
-  should not allocate - the same posture as the instrumentation taps); the
-  default is the platform monotonic clock (real-time behavior unchanged), and
-  the core ships a `ManualClock` for tests, lockstep simulation, and replay.
-  Reason: record/replay, simulation, the debugger, and tests need reproducible
-  time-based decisions; one reading per tick means a recorder stores one value
-  per tick, and every node in a tick sees the same time. Accumulating deltas
-  keeps timers live when a clock steps backward (simulator reset, looping log -
-  routine in ROS) and makes swapping clocks seamless, so no epoch or quiescence
-  rules are needed. Trade-off: within one tick time does not advance, a backward
-  step loses that interval, and a manual clock must be advanced by the host.
-  Rejected: reading the clock at each use (all readings would have to be
-  recorded and replayed in order); keeping wall-clock time only (untestable
-  without sleeps, unreplayable); using the raw reading clamped to be
-  non-decreasing (freezes every timer after a backward step until the clock
-  catches up); clock epochs with per-run re-basing (complex, invisible to user
-  nodes, and not replayable from tick times alone); passing time into
-  `tickOnce(now)` instead of a clock object (simpler, but the time source could
-  not be injected once for `tickWhileRunning` or for code that calls
-  `tickOnce()` it does not own). `Timeout` now follows `Delay`: an absent,
-  non-integer, negative, or out-of-range `msec` at the start of a run reads as
-  the default 0 (fail at once) instead of reusing the last value seen; the limit
-  was already fixed per run. See core.md "Time".
-- **Tree definition format is JSON**. Reason: natural fit for web
-  transport and editing (fitness for purpose over handwriting brevity).
-- **Prefer return-based error handling (`Result<T>`) over exceptions**.
-- **Project / library / namespace name = `actree`; brand = Actree (ActionTree)**
-  (user decision). The factory class is `ActionTreeFactory`. Node
-  names and other standard, descriptive BT API names (e.g. `register*`,
-  `createTreeFrom*`, `tickOnce`) are kept even where they overlap with
-  BehaviorTree.CPP; only the identity names (project and factory class) are
-  rebranded. History: an earlier provisional name `btcore` was changed to
-  `core`, then finalized as `actree`.
-- **Process/doc rules live in CLAUDE.md, specs in docs/spec, undecided design
-  in design-backlog, requirements/vision in prd.md**.
-- **Docs are written in English, ASCII only**. Enforced by
-  `scripts/check_docs_ascii.py`, shared by the doc-check skill, the PostToolUse
-  hook, manual runs, and CI.
-- **Hot-reload uses a "BT restart" approach**. When applying a
-  remote edit the process is not restarted (no recompile/process restart), but
-  **the tree is rebuilt and restarted from the beginning**. In-progress runtime
-  state (node progress values, in-progress async actions) is **not preserved**.
-  Reason: state-preserving structural editing is complex and risky (node
-  identity, state migration, async handover), whereas a restart is simple and
-  safe. (Detail: whether to preserve or clear the blackboard on restart is still
-  to be decided.)
-- **Do not adopt a full exception ban (strict noexcept / `-fno-exceptions`);
-  considered and deferred**. Keep the current "disciplined
-  exceptions + `Result<T>`" stance (public fallible APIs do not throw;
-  exceptions only for contract violations/boundaries). Rationale: a BT is a
-  higher-level coordination layer, so hard real-time and code-size pressure are
-  weak, and zero-cost exceptions have no cost on the normal path. A full ban is
-  only genuinely warranted by a specific certification requirement (e.g. JSF++
-  AV Rule 208 bans exceptions, whereas AUTOSAR C++14 and the MISRA line allow
-  disciplined exceptions), and it is currently uncertain whether such a
-  requirement applies. Since the public boundary is already `Result`-based, the
-  cost of switching to `-fno-exceptions` later (if a certification requirement
-  is confirmed) is small. Until then, do not escalate. (As a partial rule,
-  destructors/move/callbacks are noexcept; see the coding guidelines.)
-- **Baseline coding standard stays C++ Core Guidelines; MISRA C++:2023 was
-  considered and not adopted**. On paper MISRA C++:2023 is a strong
-  fit (it targets C++17, consolidates AUTOSAR C++14, and suits safety-relevant
-  robotics), but it is a paid standard whose real enforcement needs commercial
-  analyzers, whereas the C++ Core Guidelines are free and well supported by the
-  tooling we already use (clang-tidy `cppcoreguidelines-*`). Reason: keep rule
-  enforcement practical with free tooling. Even so, the high-risk constructs
-  MISRA restricts (`std::any`, `std::function`, exceptions, recursion, dynamic
-  allocation) follow stricter MISRA C++:2023-informed project rules in the
-  coding guidelines, enforced by review. Revisit full conformance if a
-  certification/robotics requirement makes it necessary; that would also require
-  a deviation process and refactoring those same constructs.
+- **BT 엔진은 직접 구현한다**. BehaviorTree.CPP는 참고용으로만 취급한다
+  (MIT). 이유: 웹 기반 모니터와 원격 편집이 차별점이기 때문이다.
+- **구현 언어는 C++17이다.** 코어는 기본적으로 외부 의존성을 피하되, 직접
+  작성하는 것이 가치는 적고 위험만 더하는 경우에는 **최소한의, 정책에 부합하는**
+  라이브러리를 채택할 수 있다([external-libraries.md](external-libraries.md)의
+  의존성 정책 참조): 단순할 것, 예외에 의존하지 않을 것, 할당이 통제되고
+  경계가 있을 것, 허용적 라이선스일 것. 테스트 전용 의존성(GoogleTest)은
+  예외다.
+- **JSON 파싱은 직접 만든 파서 대신 벤더링한 yyjson 라이브러리(MIT)를
+  사용한다**. 이유: 견고함(유니코드, 숫자 정밀도, 깊은 중첩)과 의존성 정책
+  통과 - 예외 없음(C 에러 코드), 단일 파일이라 감사 가능, 직렬화도 지원(계획된
+  웹 전송에 재사용 가능). 기본적으로 C 런타임으로 할당하는데, 파싱이 트리 빌드
+  시점에만 일어나고 틱 경로에서는 결코 일어나지 않으므로 정책에 부합한다(파싱
+  시점의 결정성이 언젠가 필요해지면 `yyjson_alc_pool_init`으로 yyjson을 고정
+  풀 위에 올릴 수 있다 - 현재는 하지 않음). jsmn / RapidJSON SAX / PicoJSON
+  등과 비교 평가한 내용은 [external-libraries.md](external-libraries.md)에
+  있다; nlohmann/json과 simdjson은 예외 / 요소별 할당 / 크기 때문에
+  기각되었다.
+- **비동기 액션 모델을 통일한다**. 코루틴 변형은 두지 않는다; 엔진 코어는
+  단일 스레드이고 오래 걸리는 작업은 틱 기반이다(RUNNING을 반환). 이유:
+  "구조가 불명확하다"는 불만을 해소하기 위함이다. (보완: 블로킹 작업을 위한
+  옵트인 스레드 기반 노드가 추가됨 - 아래 참조.)
+- **블로킹 작업을 위한 옵트인 스레드 기반 액션 노드(`ThreadedActionNode`)를
+  추가한다**. 틱 기반 모델(`StatefulActionNode`)이 기본으로 남고 코어는 단일
+  스레드로 유지된다; `ThreadedActionNode`는 진짜로 블로킹이며 틱으로 쪼갤 수
+  없는 작업(블로킹 syscall, 느린 동기 호출)을 위한 옵트인 예외다. 계약: 워커
+  스레드는 블랙보드를 건드리지 않는다(입력은 틱 스레드에서 스냅샷으로 뜨고
+  결과는 틱 스레드에서 쓰이므로 블랙보드 접근은 틱 스레드에 한정된다); 큰
+  데이터는 사용자 소유의 사이드 채널로 전달한다; `halt()`는 협력적이다(취소를
+  알린 뒤 조인); 예외는 워커 경계에서 잡혀 `Status::Failure`로 드러난다. 이유:
+  순수 틱 기반으로는 중단 불가능한 블로킹 호출을 트리를 멈추지 않고 감쌀 수
+  없다. 트레이드오프: 스레드 노드를 쓰는 서브트리는 타이밍 결정성을 잃고 엄격한
+  MISRA 동시성 태세에서 벗어나므로, 옵트인으로 두고 아껴서 쓴다.
+- **블랙보드는 경계가 있는 `std::variant`를 저장하고, 뮤텍스로 동기화하며,
+  복사를 반환하는 접근자를 둔다**. `std::any`(RTTI와 숨은 할당을 끌어들이며
+  둘 다 MISRA가 제한함)를 `convertFromString`이 지원하는 고정된 내장 타입
+  집합(`bool`, `int`, `long`, `unsigned`, `unsigned long`, `float`, `double`,
+  `std::string`)에 대한 `std::variant`로 대체한다. `set<T>`는 `T`가 그중
+  하나임을 `static_assert`한다. 저장소는 내부 `std::mutex`로 보호되고, 읽기
+  접근자는 저장소 안을 가리키는 포인터가 아니라 값을 **복사로**
+  (`std::optional<BlackboardValue>`) 반환한다 - 락 밖에서 포인터로 읽으면
+  동시 쓰기와 경쟁하므로, 복사로 반환하는 것이 락을 충분하게 만드는 요소다
+  (variant가 작으므로 저렴하다). 이유: RTTI 없는 정적 타이핑이 핫 패스에서
+  할당을 치우고, variant는 `std::any`와 달리 작은 값 타입이라 블랙보드가 틱
+  스레드 전용 계약에만 의존하는 대신 진짜로 자체 동기화될 수 있다.
+  트레이드오프: 값 타입 집합이 컴파일 시점에 고정된다(플러그인 타입과 템플릿
+  `Blackboard<Types...>`는 미결로 남음 - design-backlog 항목 4 참조).
+- **BT.CPP v3/v4 기능 검토: 계측 훅은 설계에 넣고, 선별한 편의 노드는
+  대기열에 올리며, 스크립팅 / `SKIPPED` / 큐 포트는 비목표로 유지한다**. 두
+  버전을 단순하고-명시적인, 신뢰성 중심 태세에 비추어 검토하고, 시각화 /
+  기록-리플레이 / 디버깅 / 검증을 저울질했다. 코어 설계에 채택: 사용하지 않으면
+  비용이 없는 선택적 탭 두 개 - status 변경 옵저버와 틱 전 오버라이드 훅 - 를
+  모니터, 기록/리플레이, 디버거, 결함 주입의 공통 기반으로 둔다(core.md
+  "Observation and instrumentation" 참조). 내장 노드 후보로 대기열에 올림
+  (design-backlog): 이미 계획된
+  `IfThenElse`/`WhileDoElse`/`Switch`/`Delay`/`SetBlackboard`에 더해
+  `RunOnce`, `ParallelAll`, `TryCatch`(`IfThenElse`, `WhileDoElse`, `Switch`,
+  `Delay`, `SetBlackboard`, `RunOnce`, `ParallelAll`, `TryCatch`는 그 뒤 모두
+  명세되었다). 비목표로 유지: 사전/사후조건을 가진 스크립팅 언어와 `SKIPPED`
+  status(단순/명시적 모델에 반함), 큐 기반 포트(`Loop`/`ConsumeQueue`/
+  `PopFromQueue` - 경계 있는 variant 블랙보드에 없는 큐 값 타입이 필요함),
+  `ManualSelector`(대화형), 그리고 XML. `CoroActionNode`는 기각 상태로
+  남는다. 이렇게 나눈 이유: 계측은 지금 설계에 넣으면 싸고 나중에 끼워 넣으면
+  비싼 반면, 편의 노드는 나중에 덧붙일 수 있다; 스크립팅/SKIPPED는 철학이
+  가장 첨예하게 충돌하는 지점이다.
+- **시간은 주입 가능한 트리 범위 시계에서 오며, 틱당 한 번 읽고, 감소하지 않는
+  트리 타임라인으로 누적된다**. `Timeout`, `Delay`, 사용자 노드는 경과 시간을
+  **tick time**의 차이로 잰다: 루트 틱당 시계를 한 번 읽고, 그중 음이 아닌
+  델타만 트리가 자신의 타임라인에 더한다. 시계는 추상 인터페이스다
+  (`now() noexcept`, 할당하지 않는 것이 좋다 - 계측 탭과 같은 태세); 기본은
+  플랫폼 단조 시계(실시간 동작은 변함없음)이고, 코어는 테스트, 락스텝
+  시뮬레이션, 리플레이를 위한 `ManualClock`을 제공한다. 이유: 기록/리플레이,
+  시뮬레이션, 디버거, 테스트에는 재현 가능한 시간 기반 결정이 필요하다; 틱당
+  한 번 읽으면 기록기는 틱당 값 하나만 저장하고, 한 틱 안의 모든 노드가 같은
+  시간을 본다. 델타를 누적하면 시계가 뒤로 가도(시뮬레이터 리셋, 반복
+  재생되는 로그 - ROS에서는 흔함) 타이머가 살아 있고 시계 교체가 매끄러워지므로
+  에포크나 정지(quiescence) 규칙이 필요 없다. 트레이드오프: 한 틱 안에서는
+  시간이 흐르지 않고, 뒤로 가는 스텝은 그 구간을 잃으며, 수동 시계는 호스트가
+  전진시켜야 한다. 기각: 사용할 때마다 시계를 읽기(모든 읽기를 기록하고 순서대로
+  리플레이해야 함); 벽시계 시간만 유지하기(sleep 없이는 테스트 불가, 리플레이
+  불가); 원시 읽기 값을 감소하지 않도록 클램프하기(뒤로 간 뒤 시계가 따라잡을
+  때까지 모든 타이머가 얼어붙음); 실행마다 기준을 다시 잡는 시계 에포크(복잡하고,
+  사용자 노드에게 보이지 않으며, tick time만으로는 리플레이할 수 없음); 시계
+  객체 대신 `tickOnce(now)`로 시간을 넘기기(더 단순하지만 `tickWhileRunning`이나
+  자신이 소유하지 않은 `tickOnce()` 호출 코드에 시간 소스를 한 번에 주입할 수
+  없음). `Timeout`은 이제 `Delay`를 따른다: 실행 시작 시 `msec`이 없거나,
+  정수가 아니거나, 음수이거나, 범위를 벗어나면 마지막으로 본 값을 재사용하는
+  대신 기본값 0(즉시 실패)으로 읽는다; 한계값은 이미 실행마다 고정되어 있었다.
+  core.md "Time" 참조.
+- **트리 정의 포맷은 JSON이다**. 이유: 웹 전송과 편집에 자연스럽게 맞는다
+  (손으로 쓰기 간결함보다 용도 적합성).
+- **예외보다 반환 기반 오류 처리(`Result<T>`)를 선호한다**.
+- **프로젝트 / 라이브러리 / 네임스페이스 이름 = `actree`; 브랜드 = Actree
+  (ActionTree)** (사용자 결정). 팩토리 클래스는 `ActionTreeFactory`다. 노드
+  이름과 그 밖의 표준적이고 서술적인 BT API 이름(예: `register*`,
+  `createTreeFrom*`, `tickOnce`)은 BehaviorTree.CPP와 겹치더라도 유지한다;
+  정체성 이름(프로젝트와 팩토리 클래스)만 리브랜딩한다. 이력: 초기 임시 이름
+  `btcore`가 `core`로 바뀌었다가 `actree`로 확정되었다.
+- **프로세스/문서 규칙은 CLAUDE.md에, 스펙은 docs/spec에, 미결 설계는
+  design-backlog에, 요구사항/비전은 prd.md에 둔다**.
+- **`docs/`와 `docs-for-agent/` 아래의 문서는 한국어로 작성하며(기준), 각
+  파일 옆에 영어 번역을 둔다** (사용자 결정, 2026-10-27; 2026-10-21의 "영어,
+  ASCII만" 규칙과 2026-10-24의 "영어 기준, 한국어 번역" 관례를 뒤집음). 한국어
+  본문이 기본 파일 `<name>.md`이고, 영어 번역은 형제 파일 `<name>.en.md`로서
+  한국어를 따르며 내용이 다르면 한국어가 이긴다. 이유: 프로젝트 소유자가
+  한국어로 쓰고 검토하므로, 검토된 본문이 한국어여야 한다; 영어는 도달 범위를
+  위해 남긴다. 영어 텍스트(`.en.md` 파일, README.md, CLAUDE.md, 코드 주석,
+  커밋 메시지)는 ASCII만 쓰며, `scripts/check_docs_ascii.py`가 강제하고
+  doc-check 스킬, PostToolUse 훅, 수동 실행, CI가 이 스크립트를 공유한다;
+  한국어 파일은 이 검사에서 제외된다.
+- **핫 리로드는 "BT 재시작" 방식을 쓴다**. 원격 편집을 적용할 때 프로세스는
+  재시작하지 않지만(재컴파일/프로세스 재시작 없음), **트리는 다시 빌드되어
+  처음부터 재시작된다**. 진행 중인 런타임 상태(노드 진행 값, 진행 중인 비동기
+  액션)는 **보존되지 않는다**. 이유: 상태를 보존하는 구조 편집은 복잡하고
+  위험한 반면(노드 정체성, 상태 이전, 비동기 인계), 재시작은 단순하고
+  안전하다. (세부: 재시작 시 블랙보드를 보존할지 비울지는 아직 미결.)
+- **전면 예외 금지(엄격한 noexcept / `-fno-exceptions`)는 채택하지 않는다;
+  검토 후 보류**. 현재의 "절제된 예외 + `Result<T>`" 입장을 유지한다(공개된
+  실패 가능 API는 던지지 않음; 예외는 계약 위반/경계에서만). 근거: BT는 상위
+  수준의 조정 계층이므로 하드 실시간과 코드 크기 압박이 약하고, 제로 비용
+  예외는 정상 경로에서 비용이 없다. 전면 금지는 특정 인증 요구사항이 있을 때만
+  진정으로 정당화되는데(예: JSF++ AV Rule 208은 예외를 금지하지만, AUTOSAR
+  C++14와 MISRA 계열은 절제된 예외를 허용한다), 그런 요구사항이 적용되는지는
+  현재 불확실하다. 공개 경계가 이미 `Result` 기반이므로, 나중에(인증 요구사항이
+  확인되면) `-fno-exceptions`로 전환하는 비용은 작다. 그때까지는 강화하지
+  않는다. (부분 규칙으로 소멸자/이동/콜백은 noexcept다; 코딩 가이드라인 참조.)
+- **기준 코딩 표준은 C++ Core Guidelines로 유지한다; MISRA C++:2023은 검토 후
+  채택하지 않았다**. 서류상으로는 MISRA C++:2023이 잘 맞지만(C++17을 대상으로
+  하고, AUTOSAR C++14를 통합하며, 안전 관련 로보틱스에 적합), 유료 표준이고
+  실제 강제에는 상용 분석기가 필요한 반면, C++ Core Guidelines는 무료이며
+  이미 쓰고 있는 도구(clang-tidy `cppcoreguidelines-*`)가 잘 지원한다. 이유:
+  규칙 강제를 무료 도구로 실용적으로 유지한다. 그래도 MISRA가 제한하는 고위험
+  구성 요소(`std::any`, `std::function`, 예외, 재귀, 동적 할당)는 코딩
+  가이드라인에서 MISRA C++:2023을 참고한 더 엄격한 프로젝트 규칙을 따르며,
+  리뷰로 강제한다. 인증/로보틱스 요구사항이 필요로 하면 전면 준수를 재검토한다;
+  그 경우 일탈(deviation) 절차와 그 구성 요소들의 리팩터링도 필요하다.
 
-- **Code style follows the Google C++ Style Guide; rules/design follow the C++
-  Core Guidelines**. Google is adopted for style only (formatting,
-  naming, layout; enforced by clang-format with the Google base). Google's
-  non-style rules are not adopted - most notably its exception ban; exception
-  policy stays with the Core Guidelines and the coding guidelines. Reason:
-  Google style has strong free tooling (clang-format), while design/safety rules
-  stay with the Core Guidelines.
+- **코드 스타일은 Google C++ Style Guide를, 규칙/설계는 C++ Core Guidelines를
+  따른다**. Google은 스타일에만 채택한다(포매팅, 네이밍, 레이아웃; Google
+  베이스의 clang-format으로 강제). Google의 비스타일 규칙은 채택하지 않는다 -
+  특히 예외 금지가 그렇다; 예외 정책은 Core Guidelines와 코딩 가이드라인을
+  따른다. 이유: Google 스타일은 강력한 무료 도구(clang-format)가 있고,
+  설계/안전 규칙은 Core Guidelines에 둔다.
 
-A more compact JSON schema (string leaf shorthand, inline ports) is a pending,
-unsettled item. See the tree definition format spec for details.
+더 간결한 JSON 스키마(문자열 리프 축약, 인라인 포트)는 보류 중인 미확정
+항목이다. 세부는 트리 정의 포맷 스펙을 참조하라.

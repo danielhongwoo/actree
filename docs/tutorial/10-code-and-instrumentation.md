@@ -1,44 +1,42 @@
 # Chapter 10 - Trees in code, and watching them run
 
-Goal: build a tree without JSON, observe every status change while it runs,
-and override a node's result from outside for testing.
+목표: JSON 없이 트리를 빌드하고, 실행 중 모든 status 변화를 관찰하고, 테스트를
+위해 바깥에서 노드의 결과를 덮어쓴다.
 
 ## Building a tree in C++
 
-JSON is the usual way to describe a tree, but the factory actually builds from
-a format-independent description, **`NodeDef`**. You can fill one in yourself:
+트리를 기술하는 일반적인 방법은 JSON이지만, factory는 실제로는 포맷에 독립적인
+기술인 **`NodeDef`**로부터 빌드한다. 이것을 직접 채울 수 있다.
 
-| `NodeDef` field | JSON equivalent |
+| `NodeDef` 필드 | JSON 대응 |
 |---|---|
 | `type` | `"type"` |
 | `name` | `"name"` |
-| `ports` (a string-to-string map) | `"ports"` |
+| `ports`(문자열-문자열 맵) | `"ports"` |
 | `children` | `"children"` |
-| `subtree_id`, `remap` | `"id"`, `"remap"` of a `SubTree` |
+| `subtree_id`, `remap` | `SubTree`의 `"id"`, `"remap"` |
 
-and pass it to `factory.createTreeFromDefinition(root)`. Port values are
-strings here, exactly as JSON values are stored. This is useful for generating
-trees in code or for embedding a fixed tree without shipping a file. For a
-definition with named trees, fill a `TreeSet` (`root` plus a `trees` map) and
-pass that instead. See
-[examples/programmatic.cpp](../../examples/programmatic.cpp).
+그리고 `factory.createTreeFromDefinition(root)`에 넘긴다. 여기서 포트 값은 JSON
+값이 저장되는 것과 똑같이 문자열이다. 코드로 트리를 생성하거나, 파일을 따로
+배포하지 않고 고정된 트리를 내장할 때 유용하다. 이름 붙은 트리가 있는 정의라면
+`TreeSet`(`root`와 `trees` 맵)을 채워 대신 넘긴다.
+[examples/programmatic.cpp](../../examples/programmatic.cpp)를 보라.
 
 ## Watching a tree: TreeObserver
 
-To log, visualize, or record a run, attach an **observer**. Its
-`onStatusChange()` is called every time a node's status changes, with the node,
-the old and new status, and the tick number. An observer only watches: it gets
-a `const` node and must not throw.
+실행을 로깅하거나, 시각화하거나, 기록하려면 **observer**를 붙인다. observer의
+`onStatusChange()`는 노드의 status가 바뀔 때마다 노드, 이전과 새 status, 틱
+번호와 함께 호출된다. observer는 관찰만 한다. `const` 노드를 받으며 예외를 던져서는
+안 된다.
 
 ## Steering a tree: PreTickHook
 
-A **pre-tick hook** is called before each node's tick. Returning a status
-**replaces** the tick (the node's own `tick()` is not called); returning
-`std::nullopt` lets the node tick normally. Use it to inject faults in tests,
-substitute nodes that need real hardware, or pause a tree in a debugger-like
-tool.
+**pre-tick hook**은 각 노드의 틱 직전에 호출된다. status를 반환하면 틱을
+**대체한다**(노드 자신의 `tick()`은 호출되지 않는다). `std::nullopt`를 반환하면
+노드가 평소대로 틱된다. 테스트에서 고장을 주입하거나, 실제 하드웨어가 필요한 노드를
+대체하거나, 디버거 같은 도구에서 트리를 일시 정지하는 데 쓴다.
 
-Both are off by default and cost only a null-pointer check when unused.
+둘 다 기본으로 꺼져 있으며, 쓰지 않을 때의 비용은 널 포인터 확인 하나뿐이다.
 
 ## The program
 
@@ -112,7 +110,7 @@ int main() {
 }
 ```
 
-Output:
+출력:
 
 ```
 --- normal run ---
@@ -128,45 +126,45 @@ Output:
 
 ## Reading the log
 
-- In tick 1, `check-sensor` succeeds, so the `Fallback` is done. Before
-  returning, the `Fallback` **resets its children** to `IDLE` - that is the
-  `SUCCESS -> IDLE` line - so they are ready for the next run. Then `root`
-  records `SUCCESS`. `recover` is never ticked, so it never appears.
-- In tick 2, the hook forces `check-sensor` to `FAILURE` without running it, so
-  the `Fallback` falls through to `recover`. `root` is `SUCCESS` again; since
-  its status did **not change**, no line is printed for it. The observer
-  reports changes, not ticks.
-- The tick number comes from the tree: it increases by one per `tickOnce()`.
+- tick 1에서 `check-sensor`가 성공하므로 `Fallback`은 끝난다. 반환하기 전에
+  `Fallback`은 다음 실행에 대비해 **자식들을 `IDLE`로 리셋한다** - 그것이
+  `SUCCESS -> IDLE` 줄이다. 그다음 `root`가 `SUCCESS`를 기록한다. `recover`는
+  틱되지 않으므로 나타나지 않는다.
+- tick 2에서 hook이 `check-sensor`를 실행하지 않고 `FAILURE`로 강제하므로,
+  `Fallback`은 `recover`로 넘어간다. `root`는 다시 `SUCCESS`다. status가 **바뀌지
+  않았으므로** `root`에 대한 줄은 출력되지 않는다. observer는 틱이 아니라 변화를
+  보고한다.
+- 틱 번호는 트리에서 온다. `tickOnce()` 한 번마다 1씩 증가한다.
 
-A hook may not force `RUNNING` on a condition (conditions can never be
-`RUNNING`); doing so is reported as a `LogicError` from `tickOnce()`.
+hook은 condition에 `RUNNING`을 강제할 수 없다(condition은 절대 `RUNNING`이 될 수
+없다). 그렇게 하면 `tickOnce()`에서 `LogicError`로 보고된다.
 
 ## Lifetimes
 
-`setObserver` and `setPreTickHook` take raw pointers; the tree does not own
-them. Keep the observer and the hook alive for as long as the tree may be
-ticked, or detach them with `setObserver(nullptr)` / `setPreTickHook(nullptr)`.
+`setObserver`와 `setPreTickHook`은 raw 포인터를 받으며, 트리는 이를 소유하지
+않는다. 트리가 틱될 수 있는 동안 observer와 hook을 살려 두거나,
+`setObserver(nullptr)` / `setPreTickHook(nullptr)`로 떼어 내라.
 
-[examples/instrumentation.cpp](../../examples/instrumentation.cpp) attaches an
-observer and a fault-injecting hook to a multi-tick tree.
+[examples/instrumentation.cpp](../../examples/instrumentation.cpp)는 여러 틱에
+걸친 트리에 observer와 고장을 주입하는 hook을 붙인다.
 
 ## Where to go from here
 
-You have now seen every part of the core library. From here:
+이제 코어 라이브러리의 모든 부분을 보았다. 여기서부터는:
 
-- [features.md](../features.md) - the compact reference of all features, nodes,
-  and APIs.
-- [examples/](../../examples/README.md) - one runnable app per concept.
-- [spec/core.md](../spec/core.md) and
-  [spec/tree-format.md](../spec/tree-format.md) - the precise rules, when you
-  need the exact behavior of a node or of the JSON format.
+- [features.md](../features.md) - 모든 기능, 노드, API를 간결하게 정리한
+  레퍼런스.
+- [examples/](../../examples/README.md) - 개념마다 하나씩 있는 실행 가능한 앱.
+- [spec/core.md](../spec/core.md)와
+  [spec/tree-format.md](../spec/tree-format.md) - 노드나 JSON 포맷의
+  정확한 동작이 필요할 때 보는 엄밀한 규칙.
 
 ## Try it
 
-- Make the hook force `recover` to `FAILURE` as well. What does `root` report,
-  and what does the observer print for it?
-- Count ticks per node with an observer and print a summary at the end.
-- Build the chapter 2 tree with `NodeDef`s instead of JSON.
+- hook이 `recover`도 `FAILURE`로 강제하게 해 보라. `root`는 무엇을 보고하며,
+  observer는 그에 대해 무엇을 출력하는가?
+- observer로 노드별 틱 횟수를 세고 마지막에 요약을 출력해 보라.
+- 2장의 트리를 JSON 대신 `NodeDef`로 빌드해 보라.
 
-Previous: [Chapter 9](09-multiple-files.md) -
-Back to the [tutorial index](README.md)
+이전: [9장](09-multiple-files.md) -
+[튜토리얼 목차](README.md)로 돌아가기

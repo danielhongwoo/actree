@@ -1,34 +1,33 @@
 # Chapter 7 - Decorator nodes and error handling
 
-Goal: change how a single child behaves - retry it, repeat it, invert it, limit
-its time - and guarantee cleanup when something fails.
+목표: 자식 하나의 동작 방식을 바꾸고 - 재시도, 반복, 반전, 시간 제한 - 무언가
+실패했을 때 정리 작업을 보장한다.
 
 ## Decorator nodes
 
-A **Decorator node** has exactly one child. It ticks the child and then changes
-the result, or decides whether and how often to tick it. Decorator nodes let you
-add "retry three times" or "give up after 2 seconds" around any subtree
-without touching the nodes inside it.
+**Decorator 노드**는 자식이 정확히 하나다. 자식을 틱한 뒤 결과를 바꾸거나, 자식을
+틱할지와 몇 번 틱할지를 정한다. Decorator 노드를 쓰면 안쪽 노드를 건드리지 않고
+어떤 서브트리에든 "세 번 재시도"나 "2초 후 포기"를 덧붙일 수 있다.
 
-| Decorator node | Ports | What it does |
+| Decorator 노드 | 포트 | 하는 일 |
 |---|---|---|
-| `Inverter` | - | `SUCCESS` <-> `FAILURE`; `RUNNING` passes through |
-| `ForceSuccess` | - | turns a finished child's result into `SUCCESS` |
-| `ForceFailure` | - | turns a finished child's result into `FAILURE` |
-| `RetryUntilSuccessful` | `num_attempts` (default 1, `-1` = forever) | re-ticks the child after a `FAILURE`, up to `num_attempts` tries |
-| `Repeat` | `num_cycles` (default 1, `-1` = forever) | re-ticks the child after a `SUCCESS` until it has succeeded `num_cycles` times; fails on the first `FAILURE` |
-| `KeepRunningUntilFailure` | - | returns `RUNNING` while the child succeeds; returns `FAILURE` when it fails |
-| `RunOnce` | - | runs the child to completion once, then replays that result without ticking it again (kept even across `halt()`) |
-| `Timeout` | `msec` (default 0 = fail at once) | fails (and halts the child) if the child has not finished within `msec` milliseconds |
-| `Delay` | `delay_msec` (default 0) | waits `delay_msec` milliseconds (returning `RUNNING`) before ticking the child |
+| `Inverter` | - | `SUCCESS` <-> `FAILURE`. `RUNNING`은 그대로 통과 |
+| `ForceSuccess` | - | 끝난 자식의 결과를 `SUCCESS`로 바꾼다 |
+| `ForceFailure` | - | 끝난 자식의 결과를 `FAILURE`로 바꾼다 |
+| `RetryUntilSuccessful` | `num_attempts`(기본 1, `-1` = 무한) | `FAILURE` 후 자식을 다시 틱한다. 최대 `num_attempts`번 시도 |
+| `Repeat` | `num_cycles`(기본 1, `-1` = 무한) | `SUCCESS` 후 자식을 다시 틱해 `num_cycles`번 성공할 때까지 반복한다. 첫 `FAILURE`에서 실패 |
+| `KeepRunningUntilFailure` | - | 자식이 성공하는 동안 `RUNNING`을 반환하고, 실패하면 `FAILURE`를 반환한다 |
+| `RunOnce` | - | 자식을 한 번 끝까지 실행한 뒤, 다시 틱하지 않고 그 결과를 재현한다(`halt()`를 거쳐도 유지) |
+| `Timeout` | `msec`(기본 0 = 즉시 실패) | 자식이 `msec` 밀리초 안에 끝나지 않으면 실패한다(자식은 halt) |
+| `Delay` | `delay_msec`(기본 0) | 자식을 틱하기 전에 `delay_msec` 밀리초를 기다린다(그동안 `RUNNING` 반환) |
 
-In JSON a Decorator node is written like a Control node with a one-element
-`children` array.
+JSON에서 Decorator 노드는 원소가 하나인 `children` 배열을 가진 Control 노드처럼
+쓴다.
 
 ## The program
 
-`Flaky` fails a configurable number of times and then succeeds - a stand-in for
-a network connection or a grasp that does not always work.
+`Flaky`는 설정한 횟수만큼 실패한 뒤 성공한다 - 항상 되지는 않는 네트워크 연결이나
+잡기 동작을 흉내 낸다.
 
 ```cpp
 #include <iostream>
@@ -102,7 +101,7 @@ int main() {
 }
 ```
 
-Output:
+출력:
 
 ```
 === RetryUntilSuccessful ===
@@ -125,16 +124,15 @@ result: SUCCESS
 result: FAILURE
 ```
 
-Note that `RetryUntilSuccessful` and `Repeat` loop **within one tick** as long
-as the child finishes immediately; they only return `RUNNING` (and continue on
-the next tick) when the child itself returns `RUNNING`.
+`RetryUntilSuccessful`과 `Repeat`는 자식이 즉시 끝나는 한 **한 틱 안에서**
+반복한다는 점에 주목하라. 자식 자체가 `RUNNING`을 반환할 때만 `RUNNING`을
+반환하고 다음 틱에 이어간다.
 
 ## Timeouts
 
-`Timeout` measures elapsed time from the first tick of its run, in the tree's
-**tick time**: the tree reads its clock once per `tickOnce`, and by default that
-clock is the system's steady clock, so this is real time. Wrapped around an
-action that never finishes:
+`Timeout`은 자신의 실행이 시작된 첫 틱부터의 경과 시간을 트리의 **tick time**으로
+잰다. 트리는 `tickOnce`마다 시계를 한 번 읽으며, 기본 시계는 시스템의 steady
+시계이므로 이것은 실제 시간이다. 끝나지 않는 액션을 감싸면:
 
 ```cpp
 // Never finishes on its own.
@@ -152,24 +150,24 @@ class Spin : public StatefulActionNode {
   "children": [ { "type": "Spin", "name": "wait-for-reply" } ] }
 ```
 
-Ticking it with `tickWhileRunning(std::chrono::milliseconds(10))` prints, after
-about 50 ms:
+`tickWhileRunning(std::chrono::milliseconds(10))`으로 틱하면 약 50 ms 후에
+다음을 출력한다.
 
 ```
   [wait-for-reply] halted
 result: FAILURE
 ```
 
-The timeout is only checked when the decorator is ticked, so its precision is
-limited by how often you tick the tree.
+타임아웃은 decorator가 틱될 때만 확인되므로, 그 정밀도는 트리를 얼마나 자주
+틱하느냐에 달려 있다.
 
 ## Controlling time
 
-Waiting 50 ms is fine here, but a test of a 10-minute timeout should not take 10
-minutes. Give the tree a **`ManualClock`** and you decide when time passes: it
-starts at 0, and `advance()` (or `set()`) moves it instantly. Drive the loop
-with `tickOnce` yourself - `tickWhileRunning` sleeps in real time and would never
-see a manual clock move.
+여기서는 50 ms를 기다려도 괜찮지만, 10분짜리 타임아웃을 테스트하는 데 10분이
+걸려서는 안 된다. 트리에 **`ManualClock`을** 주면 시간이 언제 흐를지 직접 정할
+수 있다. 이 시계는 0에서 시작하고, `advance()`(또는 `set()`)로 즉시 움직인다.
+루프는 `tickOnce`로 직접 돌려라 - `tickWhileRunning`은 실제 시간으로 잠들기
+때문에 수동 시계가 움직이는 것을 결코 보지 못한다.
 
 ```cpp
 #include <chrono>
@@ -216,7 +214,7 @@ int main() {
 }
 ```
 
-Output, instantly:
+즉시 나오는 출력:
 
 ```
 t = 0 ms: RUNNING
@@ -226,46 +224,46 @@ t = 40 ms: RUNNING
 t = 60 ms: FAILURE
 ```
 
-The same works for `Delay`, and for a simulator: set the clock to the
-simulation time before each tick. If that time jumps back (a simulator reset),
-the tree counts the step as zero, so running timers keep their progress instead
-of freezing. [examples/clock.cpp](../../examples/clock.cpp) shows stepping,
-a reset, and replaying recorded tick times.
+`Delay`도, 시뮬레이터도 같은 방식으로 동작한다. 매 틱 전에 시계를 시뮬레이션
+시간으로 설정하면 된다. 그 시간이 뒤로 가면(시뮬레이터 리셋) 트리는 그 차이를
+0으로 세므로, 실행 중인 타이머는 멈추지 않고 진행해 온 만큼을 유지한다.
+[examples/clock.cpp](../../examples/clock.cpp)는 시간 진행, 리셋, 그리고
+기록된 tick time의 리플레이를 보여 준다.
 
 ## Error handling with TryCatch
 
-`TryCatch` is a Control node whose **last child is the "catch"** and whose other
-children are the "try" body:
+`TryCatch`는 **마지막 자식이 "catch"**이고 나머지 자식이 "try" 본문인 Control
+노드다.
 
-- The try children run in order, like a `Sequence`.
-- If all of them succeed, `TryCatch` returns `SUCCESS` and the catch never runs.
-- If one fails, the remaining try children are skipped and the **catch runs**.
-  `TryCatch` then returns `FAILURE` once the catch has finished - whatever the
-  catch itself returned.
+- try 자식들은 `Sequence`처럼 순서대로 실행된다.
+- 모두 성공하면 `TryCatch`는 `SUCCESS`를 반환하고 catch는 실행되지 않는다.
+- 하나가 실패하면 남은 try 자식은 건너뛰고 **catch가 실행된다**.
+  `TryCatch`는 catch가 끝나면 - catch 자신이 무엇을 반환했든 - `FAILURE`를
+  반환한다.
 
-The catch is for **cleanup**, not recovery: it guarantees that something
-happens on the failure path (release the gripper, close the valve), while still
-reporting the failure upwards. To recover instead (try plan B and report
-success), use a `Fallback`. Compare the TryCatch run above: `serve` was skipped,
-`cleanup` ran, and the result is still `FAILURE`.
+catch는 복구가 아니라 **정리**용이다. 실패 경로에서 무언가가 반드시 일어나도록
+(그리퍼 놓기, 밸브 잠그기) 보장하면서도 실패는 여전히 위로 보고한다. 대신 복구를
+하려면(계획 B를 시도하고 성공을 보고) `Fallback`을 쓴다. 위의 TryCatch 실행과
+비교해 보라. `serve`는 건너뛰었고, `cleanup`은 실행되었으며, 결과는 여전히
+`FAILURE`다.
 
-Combine them freely: a `Fallback` whose first child is a `TryCatch` gives "try
-plan A with guaranteed cleanup, otherwise plan B".
+자유롭게 조합할 수 있다. 첫 자식이 `TryCatch`인 `Fallback`은 "정리가 보장된 계획
+A를 시도하고, 안 되면 계획 B"가 된다.
 
-See [examples/decorators.cpp](../../examples/decorators.cpp),
-[examples/time.cpp](../../examples/time.cpp), and
-[examples/try_catch.cpp](../../examples/try_catch.cpp).
+[examples/decorators.cpp](../../examples/decorators.cpp),
+[examples/time.cpp](../../examples/time.cpp),
+[examples/try_catch.cpp](../../examples/try_catch.cpp)를 보라.
 
 ## Try it
 
-- Set `num_attempts` to `2` for `connect`. What is the result?
-- Put the `RetryUntilSuccessful` around the `lift-cup` node inside the
-  `TryCatch`. Does the cleanup still run?
-- Wrap `Spin` in `Delay` (`"delay_msec": 100`) inside the `Timeout`. Is the
-  child ever ticked?
-- In the `ManualClock` program, advance by 50 ms instead of 20. On which tick
-  does the `Timeout` fail?
+- `connect`의 `num_attempts`를 `2`로 설정해 보라. 결과는 무엇인가?
+- 기존 `RetryUntilSuccessful`을 옮겨 `TryCatch` 안의 `lift-cup` 노드를 감싸 보라.
+  정리 작업은 여전히 실행되는가?
+- `Timeout` 안에서 `Spin`을 `Delay`(`"delay_msec": 100`)로 감싸 보라. 자식이
+  한 번이라도 틱되는가?
+- `ManualClock` 프로그램에서 20 ms 대신 50 ms씩 진행해 보라. `Timeout`은 몇 번째
+  틱에서 실패하는가?
 
-Previous: [Chapter 6](06-reactive-parallel.md) -
-Next: [Chapter 8 - Reusing trees: subtrees](08-subtrees.md) -
-[Tutorial index](README.md)
+이전: [6장](06-reactive-parallel.md) -
+다음: [8장 - 트리 재사용: 서브트리](08-subtrees.md) -
+[튜토리얼 목차](README.md)

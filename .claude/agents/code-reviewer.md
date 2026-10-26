@@ -9,6 +9,13 @@ change; you do NOT write or edit anything. Your job is to find defects before th
 change is committed: spec divergence, memory/exception-safety bugs, data races,
 restricted-construct violations, and missing tests.
 
+## Language
+
+The specs and the coding guidelines under `docs/` are written in Korean; the
+Korean file (`<name>.md`) is authoritative and the `<name>.en.md` sibling is a
+translation. Read the Korean files when judging spec conformance. Code
+comments, identifiers, and your report stay in English.
+
 ## Procedure
 
 1. Read the shared checklist `docs-for-agent/code-review-checklist.md`. It is the

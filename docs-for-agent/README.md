@@ -1,25 +1,25 @@
 # docs-for-agent
 
-Working documents for the agent (and anyone) driving day-to-day development:
-task tracking and process state. These are **not** part of the layered project
-documentation under [`docs/`](../docs) (requirements -> design -> specs).
+일상적인 개발을 이끄는 에이전트(그리고 누구든)를 위한 작업 문서: 태스크 추적과
+프로세스 상태. 이 문서들은 [`docs/`](../docs) 아래의 계층화된 프로젝트 문서
+(요구사항 -> 설계 -> 스펙)의 일부가 **아니다**.
 
-Distinction:
+구분:
 
-- `docs/` holds the project's layered design documentation. It follows the
-  abstraction layering (requirements > design > implementation) and the
-  spec-driven process in [`CLAUDE.md`](../CLAUDE.md).
-- `docs-for-agent/` holds transient, implementation-layer process artifacts
-  (what to do next and its status). It may reference `docs/`, but the layered
-  design docs must **not** reference back into here.
+- `docs/`는 프로젝트의 계층화된 설계 문서를 담는다. 추상화 계층(요구사항 > 설계
+  > 구현)과 [`CLAUDE.md`](../CLAUDE.md)의 스펙 주도 프로세스를 따른다.
+- `docs-for-agent/`는 일시적인 구현 계층의 프로세스 산출물(다음에 무엇을 할지와
+  그 상태)을 담는다. `docs/`를 참조할 수는 있지만, 계층화된 설계 문서가 이곳을
+  역참조하면 **안 된다**.
 
-Rules:
+규칙:
 
-- English, ASCII only (same as `docs/`; enforced by
-  `scripts/check_docs_ascii.py`).
-- Keep it current and lean. Record only active and queued work; completed work
-  lives in git history and `docs/decisions.md`, so do not keep a "done" pile.
+- 한국어가 기준이며 각 파일 옆에 영어 번역 `.en.md`를 둔다(`docs/`와 동일).
+  영어 파일은 ASCII 전용이다(`scripts/check_docs_ascii.py`로 강제한다).
+- 최신 상태로, 군더더기 없이 유지한다. 진행 중인 작업과 대기 중인 작업만
+  기록한다; 완료된 작업은 git 이력과 `docs/decisions.md`에 남으므로 "done"
+  더미를 쌓아 두지 않는다.
 
-Contents:
+내용:
 
-- [`tasks.md`](tasks.md) - the task board (Now / Next / Later / Parking lot).
+- [`tasks.md`](tasks.md) - 태스크 보드(Now / Next / Later / Parking lot).

@@ -80,39 +80,45 @@ guarantee:
 
 ## Documentation rules
 
-- **Language/characters**: English is the authoritative language for every doc,
-  and English text uses **ASCII characters only**. Non-ASCII punctuation (em
-  dash, arrows, bullets, ellipsis, check marks, smart quotes, etc.) is not
-  allowed. Use instead: `-`, `->`, `<->`, `*`, `...`, plain quotes. The only
-  place non-ASCII (Korean) is allowed is the Korean translation files (see
-  "Bilingual docs").
-- **Bilingual docs (English authoritative, Korean translation)**: the
-  requirements (`docs/requirements/prd.md`), the design specs
-  (`docs/spec/*.md`), the features overview (`docs/features.md`), and the
-  tutorial (`docs/tutorial/*.md`) are kept in two languages. English is the
-  single source of truth; the Korean version is a translation that follows it,
-  and on any divergence the English wins (translate the English change; do not change
-  meaning in the Korean alone). File convention:
-    - requirements: English `docs/requirements/prd.md`, Korean
-      `docs/requirements/prd.ko.md` (sibling file, `.ko.md` suffix).
-    - specs: English `docs/spec/<name>.md`, Korean `docs/spec/ko/<name>.md` (a
-      `ko/` subdirectory mirroring the English file names).
-    - features overview: English `docs/features.md`, Korean
-      `docs/features.ko.md` (sibling file, `.ko.md` suffix).
-    - tutorial: English `docs/tutorial/<name>.md`, Korean
-      `docs/tutorial/ko/<name>.md` (a `ko/` subdirectory mirroring the English
-      file names).
-  Translate (or re-translate) a doc **only after its English version has been
-  reviewed and is stable** - e.g. once a spec has passed its review loop and is
-  approved - **not** on every intermediate English edit, so review churn does
-  not create throwaway translation work. The Korean file may therefore lag the
-  English between updates; the English is authoritative regardless. A new or
-  updated Korean translation is reviewed by a separate agent before commit.
+- **Language (Korean authoritative, English translation)**: under `docs/`
+  and `docs-for-agent/` the authoritative language is **Korean**. The Korean
+  text lives at the default file name `<name>.md`; the English translation is
+  the sibling file `<name>.en.md` in the same directory (e.g.
+  `docs/spec/core.md` + `docs/spec/core.en.md`, `docs/tutorial/01-first-tree.md`
+  + `docs/tutorial/01-first-tree.en.md`). Every doc in those two directories
+  has both files. The Korean is the single source of truth: on any divergence
+  the Korean wins (translate the Korean change into the English; do not change
+  meaning in the English alone). Files outside those directories (README.md,
+  CLAUDE.md, examples/README.md) and all code comments, identifiers, and commit
+  messages stay in English.
+    - Korean docs keep the headings in English (so anchors and cross-doc
+      references stay stable), keep code blocks, identifiers, paths, and JSON
+      verbatim, and write each normative keyword as the Korean verb phrase
+      followed by the RFC keyword in parentheses - `(MUST)`, `(MUST NOT)`,
+      `(SHOULD)`, `(MAY)` - in the form the existing specs use.
+    - Links in a Korean doc point at the Korean files; links in an English
+      translation point at the `.en.md` siblings. Each English translation
+      opens with a one-line italic note naming its Korean original.
+  Translate (or re-translate) a doc into English **only after its Korean
+  version has been reviewed and is stable** - e.g. once a spec has passed its
+  review loop and is approved - **not** on every intermediate edit, so review
+  churn does not create throwaway translation work. The English file may
+  therefore lag the Korean between updates; the Korean is authoritative
+  regardless. A new or updated English translation is reviewed by a separate
+  agent before commit.
+- **Characters**: English text (the `.en.md` files, README.md, CLAUDE.md,
+  examples/README.md, code comments) uses **ASCII characters only**. Non-ASCII
+  punctuation (em dash, arrows, bullets, ellipsis, check marks, smart quotes,
+  etc.) is not allowed. Use instead: `-`, `->`, `<->`, `*`, `...`, plain
+  quotes. Korean docs are UTF-8 (Hangul allowed) but also use plain ASCII
+  punctuation.
 - **Check**: the ASCII rule is enforced by a single script,
-  `scripts/check_docs_ascii.py`, which exempts the Korean translation files (any
-  `ko/` directory and any `*.ko.md` file). The `doc-check` skill (`/doc-check`)
-  calls it, and the PostToolUse hook (`.claude/hooks/sdd_checks.py`) calls the
-  same script, so the skill, the hook, manual runs, and CI share the same logic.
+  `scripts/check_docs_ascii.py`, which checks README.md, CLAUDE.md,
+  examples/README.md and every `*.en.md` under `docs/` and `docs-for-agent/`,
+  and skips the Korean files (any other `.md` in those two directories). The
+  `doc-check` skill (`/doc-check`) calls it, and the PostToolUse hook
+  (`.claude/hooks/sdd_checks.py`) calls the same script, so the skill, the
+  hook, manual runs, and CI share the same logic.
 - **Terminology**: use the standard terms widely used in the behavior tree
   domain (overlap with BehaviorTree.CPP is fine). Always append "node" to node
   categories: Leaf node, Control node, Decorator node, Action node, Condition
@@ -122,10 +128,13 @@ guarantee:
   **design docs (specs) do not mention implementation** (no implementation
   status, code file paths, build/test results, or links to implementation
   notes). Cross-references between peer (design) docs are allowed.
-- **Document status**: mark the authoring status (written / draft / scaffold)
-  near the top of each **working doc** - the requirements, the specs, and the
-  decision log - since that status serves the authors and the review loop. A
-  higher-layer doc does not track the status of a lower-layer doc.
+- **Document status**: record the authoring status (written / draft /
+  scaffold) near the top of each **working doc** - the requirements, the
+  specs, and the decision log - as an HTML comment, `<!-- status: ... -->`,
+  right after the title (after the translation note in an `.en.md`). It serves
+  the authors and the review loop, so it is metadata that markdown renderers do
+  not show, not visible text. A higher-layer doc does not track the status of
+  a lower-layer doc.
 - **Reader-facing docs carry no process metadata**: the README, the features
   overview, the tutorial, and the examples are written for library users, so
   they have no status marker or other authoring/agent bookkeeping (review

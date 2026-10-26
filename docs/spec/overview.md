@@ -1,23 +1,21 @@
 # spec: overview
 
-> Status: written
+<!-- status: written -->
 
 ## Purpose
 
-A collection that holds the specs of the actree-based behavior tree system,
-**split by component**. The goal is to fix each component's contract and
-behavior before spreading out into implementation.
+actree 기반 행동 트리 시스템의 스펙을 **컴포넌트별로 나누어** 담는 모음이다.
+구현으로 퍼져나가기 전에 각 컴포넌트의 계약과 동작을 먼저 확정하는 것이
+목표다.
 
 ## Split criteria
 
-- Split primarily along the **component axis** (matching the actual codebase
-  boundaries): the execution engine (core), the execution host (runner), the
-  web editor (editor), the static analyzer (analyzer).
-- The **contracts (interfaces)** that connect components are pulled out
-  separately: the BT definition format and the runner-editor protocol. This is
-  to agree on integration points first.
-- Each doc describes **its own** purpose/scope/status. This overview does not
-  enumerate the detailed docs or track their status.
+- 주로 **컴포넌트 축**(실제 코드베이스 경계와 일치)을 따라 나눈다: 실행 엔진
+  (core), 실행 호스트 (runner), 웹 에디터 (editor), 정적 분석기 (analyzer).
+- 컴포넌트를 잇는 **계약(인터페이스)**은 별도로 분리한다: BT 정의 포맷과
+  runner-editor 프로토콜. 통합 지점을 먼저 합의하기 위함이다.
+- 각 문서는 **자신의** 목적/범위/상태를 기술한다. 이 overview는 세부 문서를
+  열거하거나 그 상태를 추적하지 않는다.
 
 ## Component relationships
 
@@ -34,11 +32,11 @@ flowchart TD
 
 ## Scope and non-goals
 
-- Each component doc defines its own scope and contract.
-- Non-goals (for now): XML input, scripting/pre-post-conditions.
+- 각 컴포넌트 문서가 자신의 범위와 계약을 정의한다.
+- 비목표 (현재로서는): XML 입력, 스크립팅/사전-사후조건.
 
 ## Common doc template
 
-Each spec doc has these sections: Purpose / Scope and non-goals / Core concepts
-/ Normative behavior / Interface / Open questions. It marks its own status near
-the top of the body.
+각 스펙 문서는 다음 섹션을 가진다: Purpose / Scope and non-goals / Core concepts
+/ Normative behavior / Interface / Open questions. 자신의 상태는 본문 상단 근처에
+표시한다.

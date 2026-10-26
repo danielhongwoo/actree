@@ -1,41 +1,39 @@
 # Chapter 1 - Your first tree
 
-Goal: build the library, write a program that loads a one-node tree from JSON,
-run it, and see what happens when something goes wrong.
+목표: 라이브러리를 빌드하고, JSON에서 노드 하나짜리 트리를 로드하는 프로그램을
+작성해 실행하고, 무언가 잘못되면 어떻게 되는지 확인한다.
 
 ## What a behavior tree is, in one paragraph
 
-A behavior tree describes **what an agent (a robot, a game character, a
-service) should do right now** as a tree of nodes. You do not call the tree like
-a function. Instead you **tick** it: a tick is a signal sent to the root, which
-passes it down to its children, which do a little work and **return a status**
-back up. You tick the tree again and again, typically at a fixed rate. Each
-node answers every tick with one of:
+행동 트리는 **에이전트(로봇, 게임 캐릭터, 서비스)가 지금 무엇을 해야 하는지**를
+노드의 트리로 기술한다. 트리를 함수처럼 호출하지 않는다. 대신 트리를
+**틱(tick)**한다. 틱은 루트로 보내는 신호이며, 루트는 이를 자식에게 전달하고,
+자식은 약간의 일을 한 뒤 **status를 반환**해 위로 돌려준다. 트리는 보통 일정한
+주기로 반복해서 틱한다. 각 노드는 매 틱에 다음 중 하나로 답한다.
 
-| Status | Meaning |
+| Status | 의미 |
 |---|---|
-| `SUCCESS` | I did my job. |
-| `FAILURE` | I could not do my job. |
-| `RUNNING` | I am not done yet - tick me again later. |
+| `SUCCESS` | 내 일을 해냈다. |
+| `FAILURE` | 내 일을 해내지 못했다. |
+| `RUNNING` | 아직 끝나지 않았다 - 나중에 다시 틱해 달라. |
 
-That is the whole contract. Everything else in this tutorial is about which
-nodes exist, how they combine their children's answers, and how they share
-data.
+이것이 계약의 전부다. 이 튜토리얼의 나머지는 어떤 노드가 있는지, 노드가 자식의
+답을 어떻게 조합하는지, 데이터를 어떻게 공유하는지에 관한 것이다.
 
 ## Step 1: build the library
 
-From the repository root:
+저장소 루트에서:
 
 ```sh
 cmake -S . -B build && cmake --build build
 ```
 
-This produces the static library `build/libactree.a` (plus the tests and the
-example apps). The public headers are under `include/`.
+이렇게 하면 정적 라이브러리 `build/libactree.a`가 만들어진다(테스트와 예제 앱도
+함께 빌드된다). 공개 헤더는 `include/` 아래에 있다.
 
 ## Step 2: the program
 
-Save this as `first_tree.cpp`:
+다음을 `first_tree.cpp`로 저장한다.
 
 ```cpp
 #include <iostream>
@@ -72,17 +70,18 @@ int main() {
 }
 ```
 
-Compile and run it:
+컴파일하고 실행한다.
 
 ```sh
 c++ -std=c++17 -pthread -Iinclude first_tree.cpp build/libactree.a -o first_tree
 ./first_tree
 ```
 
-`-pthread` links the thread library actree uses; some Linux toolchains need it,
-and it is harmless elsewhere. A CMake project gets it automatically (below).
+`-pthread`는 actree가 쓰는 스레드 라이브러리를 링크한다. 일부 Linux 툴체인에서는
+필요하고, 다른 곳에서는 있어도 해가 없다. CMake 프로젝트에서는 자동으로
+적용된다(아래 참고).
 
-Output:
+출력:
 
 ```
 Hello, behavior tree!
@@ -91,44 +90,43 @@ result: SUCCESS
 
 ## What just happened
 
-1. **`ActionTreeFactory`** is the registry of node types. It already knows the
-   built-in nodes (`Sequence`, `Fallback`, `Inverter`, ... - you will meet them
-   in the next chapters). Your own behavior has to be registered before a tree
-   can use it.
-2. **`registerSimpleAction(id, fn)`** registers an action whose behavior is a
-   function. The **ID** is the string you use as `"type"` in JSON. The function
-   receives the node itself (`TreeNode&`, ignored here) and returns a `Status`.
-3. **The JSON** describes the tree's shape. Each node is an object with a
-   `type`; `{"root": <node>}` marks the node the tree starts from.
-4. **`createTreeFromJson`** parses the JSON and creates a node object for every
-   node in it. The result is a `Tree`, which owns all of its nodes.
-5. **`tickOnce()`** sends one tick to the root and returns the root's status.
+1. **`ActionTreeFactory`**는 노드 타입의 레지스트리다. 내장 노드(`Sequence`,
+   `Fallback`, `Inverter`, ... - 다음 장들에서 만난다)는 이미 알고 있다. 직접
+   만든 동작은 트리가 쓰기 전에 등록해야 한다.
+2. **`registerSimpleAction(id, fn)`**은 동작이 함수인 액션을 등록한다. **ID**는
+   JSON에서 `"type"`으로 쓰는 문자열이다. 함수는 노드 자신(`TreeNode&`, 여기서는
+   사용하지 않음)을 받아 `Status`를 반환한다.
+3. **JSON**은 트리의 모양을 기술한다. 각 노드는 `type`을 가진 객체이고,
+   `{"root": <node>}`는 트리가 시작하는 노드를 표시한다.
+4. **`createTreeFromJson`**은 JSON을 파싱해 그 안의 모든 노드마다 노드 객체를
+   만든다. 결과는 자신의 모든 노드를 소유하는 `Tree`다.
+5. **`tickOnce()`**는 루트에 틱을 한 번 보내고 루트의 status를 반환한다.
 
 ## Step 3: when something goes wrong
 
-actree reports expected failures - malformed JSON, an unknown node type, a node
-with the wrong number of children - as a **`Result<T>`** instead of throwing an
-exception. A `Result` either holds a value or an error message:
+actree는 예상 가능한 실패 - 잘못된 JSON, 알 수 없는 노드 타입, 자식 수가 틀린
+노드 - 를 예외를 던지는 대신 **`Result<T>`**로 보고한다. `Result`는 값 또는 에러
+메시지 중 하나를 담는다.
 
-| Call | Meaning |
+| 호출 | 의미 |
 |---|---|
-| `if (built)` / `built.hasValue()` | did it succeed? |
-| `built.value()` | the value (only valid on success) |
-| `built.error()` | the error message (only meaningful on failure) |
+| `if (built)` / `built.hasValue()` | 성공했는가? |
+| `built.value()` | 값(성공했을 때만 유효) |
+| `built.error()` | 에러 메시지(실패했을 때만 의미 있음) |
 
-Delete the `registerSimpleAction` call and run the program again:
+`registerSimpleAction` 호출을 지우고 프로그램을 다시 실행해 보자.
 
 ```
 build error: no node type registered with ID [SayHello]
 ```
 
-The tree was never built, so nothing was ticked. Always check a `Result` before
-calling `value()`.
+트리가 만들어지지 않았으므로 아무것도 틱되지 않았다. `value()`를 호출하기 전에
+항상 `Result`를 확인하라.
 
 ## Using actree from your own CMake project
 
-The library is the CMake target `actree`. One way to consume it is to add the
-repository as a subdirectory:
+라이브러리는 CMake 타깃 `actree`다. 사용하는 한 가지 방법은 저장소를
+하위 디렉터리로 추가하는 것이다.
 
 ```cmake
 add_subdirectory(path/to/actree actree)
@@ -136,19 +134,18 @@ add_executable(my_app main.cpp)
 target_link_libraries(my_app PRIVATE actree)
 ```
 
-The second argument names the build directory for actree; CMake requires it
-when `path/to/actree` is outside your project's source tree. Linking the target
-also adds the include directory, the C++17 requirement, and the thread library.
-Under `add_subdirectory`, actree builds only the library: its examples and tests
-(which download GoogleTest) are off unless you set `ACTREE_BUILD_EXAMPLES` /
-`ACTREE_BUILD_TESTS` to `ON`.
+두 번째 인자는 actree의 빌드 디렉터리 이름이다. `path/to/actree`가 프로젝트 소스
+트리 바깥에 있으면 CMake가 이 인자를 요구한다. 타깃을 링크하면 include
+디렉터리, C++17 요구 사항, 스레드 라이브러리도 함께 추가된다. `add_subdirectory`로 쓰면 actree는 라이브러리만 빌드한다. 예제와
+테스트(GoogleTest를 내려받음)는 `ACTREE_BUILD_EXAMPLES` / `ACTREE_BUILD_TESTS`를
+`ON`으로 설정하지 않는 한 꺼져 있다.
 
 ## Try it
 
-- Make `SayHello` return `Status::Failure` and check the printed result.
-- Break the JSON (remove a closing brace) and read the error message.
-- Add `"name": "greeter"` to the node and print `node.name()` inside the lambda
-  (change `[](TreeNode&)` to `[](TreeNode& node)`).
+- `SayHello`가 `Status::Failure`를 반환하게 하고 출력된 결과를 확인하라.
+- JSON을 망가뜨리고(닫는 중괄호 하나를 지운다) 에러 메시지를 읽어 보라.
+- 노드에 `"name": "greeter"`를 추가하고 람다 안에서 `node.name()`을 출력하라
+  (`[](TreeNode&)`를 `[](TreeNode& node)`로 바꾼다).
 
-Next: [Chapter 2 - Control flow: Sequence and Fallback](02-control-flow.md) -
-[Tutorial index](README.md)
+다음: [2장 - 제어 흐름: Sequence와 Fallback](02-control-flow.md) -
+[튜토리얼 목차](README.md)

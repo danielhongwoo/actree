@@ -3,7 +3,7 @@
 
 Reads the hook JSON from stdin, inspects the edited file, and emits advisory
 reminders (never blocks). See CLAUDE.md for the rules enforced here:
-  - docs ASCII rule (ASCII only, English) on *.md
+  - docs ASCII rule (English docs are ASCII only) on *.md
   - SDD sync reminder when implementation (src/, include/) changes
   - spec change procedure reminder when docs/spec/ changes
 """
@@ -14,11 +14,13 @@ import subprocess
 
 
 def is_translation(rel):
-    """Korean translation file: inside a `ko/` directory or a `*.ko.md` suffix
-    (mirrors scripts/check_docs_ascii.py). Translations follow the authoritative
-    English, so the spec-change/implementation-sync reminders do not apply."""
+    """English translation file under docs/ or docs-for-agent/: the `*.en.md`
+    sibling of a Korean (authoritative) doc (mirrors
+    scripts/check_docs_ascii.py). Translations follow the authoritative Korean,
+    so the spec-change/implementation-sync reminders do not apply."""
     r = rel.replace(os.sep, "/")
-    return "ko" in r.split("/")[:-1] or r.endswith(".ko.md")
+    return (r.startswith(("docs/", "docs-for-agent/"))
+            and r.endswith(".en.md"))
 
 
 def main():
@@ -59,17 +61,17 @@ def main():
             "update the matching docs/spec first and keep implementation in sync "
             "with the spec." % rel)
 
-    # 3. spec change procedure reminder (English specs only; translations follow)
+    # 3. spec change procedure reminder (Korean specs only; translations follow)
     if rel.startswith("docs/spec/") and not is_translation(rel):
         notes.append(
             "[SDD] spec changed (%s). Confirm the change procedure (agree on scope "
             "and contract impact) and sync implementation and tests to the spec." % rel)
 
-    # 3b. translation reminder (Korean follows the authoritative English)
+    # 3b. translation reminder (English follows the authoritative Korean)
     if is_translation(rel):
         notes.append(
-            "[i18n] translation changed (%s). Keep it faithful to the authoritative "
-            "English; the English wins on divergence." % rel)
+            "[i18n] English translation changed (%s). Keep it faithful to the "
+            "authoritative Korean doc; the Korean wins on divergence." % rel)
 
     # 4. requirements feasibility reminder
     if rel == "docs/requirements/prd.md":

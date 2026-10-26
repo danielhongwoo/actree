@@ -1,23 +1,29 @@
 #!/usr/bin/env python3
-"""Check that project docs use only ASCII characters.
+"""Check that the English project docs use only ASCII characters.
 
 English docs must stay within printable ASCII (plus tab, newline, carriage
 return). This rejects non-ASCII punctuation that sneaks in from editors: smart
 quotes, em dashes, arrows, bullets, ellipses, etc.
 
-Korean translation files are exempt (they hold UTF-8 Korean): any file inside a
-`ko/` directory or with a `.ko.md` suffix (see CLAUDE.md "Bilingual docs"). The
-exemption is applied even to files passed explicitly, so the PostToolUse hook
-(which passes the edited path) skips them too.
+Which files are English (see CLAUDE.md "Documentation rules"):
+  - under `docs/` and `docs-for-agent/`, Korean is the authoritative language
+    and the default file name (`<name>.md`) holds the Korean text; the English
+    translation is the sibling `<name>.en.md`. Only the `.en.md` files are
+    checked there; the Korean files are skipped (they hold UTF-8 Korean).
+  - every other markdown file (README.md, CLAUDE.md, examples/README.md, ...)
+    is English and is checked.
+The classification is applied even to files passed explicitly, so the
+PostToolUse hook (which passes the edited path) skips Korean files too.
 
 This is the single source of truth for the docs ASCII rule (see CLAUDE.md).
 It is used by: the doc-check skill, the PostToolUse hook, manual runs, and CI.
 
 Usage:
   python3 scripts/check_docs_ascii.py [FILE ...]
-If no FILE is given, scans README.md, CLAUDE.md, docs/**/*.md, and
-docs-for-agent/**/*.md.
-Exits 1 and prints violations if any file has non-ASCII characters; 0 otherwise.
+If no FILE is given, scans README.md, CLAUDE.md, examples/README.md,
+docs/**/*.en.md, and docs-for-agent/**/*.en.md.
+Exits 1 and prints violations if any checked file has non-ASCII characters;
+0 otherwise.
 """
 import sys
 import os
@@ -26,6 +32,9 @@ import glob
 
 # Allowed: tab/newline/CR and printable ASCII.
 ALLOWED = re.compile(r'[\t\n\r\x20-\x7e]')
+
+# Directories whose default-named markdown files are Korean (authoritative).
+KOREAN_DIRS = ("docs/", "docs-for-agent/")
 
 
 def scan(path):
@@ -41,28 +50,31 @@ def scan(path):
 
 
 def default_targets():
-    files = [p for p in ("README.md", "CLAUDE.md") if os.path.exists(p)]
-    files += sorted(glob.glob("docs/**/*.md", recursive=True))
-    files += sorted(glob.glob("docs-for-agent/**/*.md", recursive=True))
+    files = [p for p in ("README.md", "CLAUDE.md", "examples/README.md")
+             if os.path.exists(p)]
+    files += sorted(glob.glob("docs/**/*.en.md", recursive=True))
+    files += sorted(glob.glob("docs-for-agent/**/*.en.md", recursive=True))
     return files
 
 
-def is_translation(path):
-    """Korean translation files are exempt from the ASCII rule: any file inside
-    a `ko/` directory or with a `.ko.md` suffix (see CLAUDE.md "Bilingual
-    docs"). Applied to explicit paths too, so the hook skips them."""
-    p = path.replace(os.sep, "/")
-    parts = p.split("/")
-    return "ko" in parts[:-1] or p.endswith(".ko.md")
+def is_english(path):
+    """True if `path` is an English doc that must be ASCII-only. Under the
+    Korean-authoritative directories only `*.en.md` files are English; every
+    markdown file elsewhere is English. Applied to explicit paths too, so the
+    hook skips the Korean files."""
+    p = os.path.relpath(os.path.abspath(path), os.getcwd()).replace(os.sep, "/")
+    if not p.endswith(".md"):
+        return False
+    if p.startswith(KOREAN_DIRS):
+        return p.endswith(".en.md")
+    return True
 
 
 def main(argv):
     files = argv[1:] if len(argv) > 1 else default_targets()
     violations = 0
     for f in files:
-        if not f.endswith(".md"):
-            continue
-        if is_translation(f):
+        if not is_english(f):
             continue
         bad = scan(f)
         if bad:

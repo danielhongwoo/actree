@@ -1,49 +1,46 @@
 # spec: analyzer (static analyzer)
 
-> Status: scaffold (draft, node manifest is a prerequisite). Focused on purpose,
-> scope, and open questions.
+<!-- status: scaffold (draft, node manifest is a prerequisite). Focused on purpose, scope, and open questions. -->
 
 ## Purpose
 
-A linter that **checks a declarative BT (JSON) without running it** to detect
-problems early. Wired into CI and the web editor (inline warnings).
+선언적 BT(JSON)를 **실행하지 않고 검사하여** 문제를 조기에 발견하는 린터다.
+CI와 웹 에디터(인라인 경고)에 연결된다.
 
 ## Scope and non-goals
 
-- **Scope**: the checks below and their severity classification.
-- **Non-goals**: runtime behavior validation (= runner), general type inference
-  (only within the manifest declarations).
+- **Scope**: 아래의 검사 항목들과 그 심각도 분류.
+- **Non-goals**: 런타임 동작 검증(= runner), 일반적인 타입 추론(매니페스트
+  선언 범위 안에서만).
 
 ## Checks (severity error/warning)
 
-- Undefined node type (error) - possible even without a manifest
-- Port existence/type mismatch (error) - needs a manifest
-- Blackboard def-use: a key read but never written = uninitialized (error); a
-  key written but never read = unused (warning) - needs a manifest
-- Subtree data-flow validation (error) - needs subtree support in place first
-- Infinite retry patterns (`-1`, etc.) (warning, heuristic)
-- Missing failure handling (FAILURE propagates to the root without a Fallback)
-  (warning, heuristic)
+- 정의되지 않은 노드 타입 (error) - 매니페스트 없이도 가능
+- 포트 존재 여부/타입 불일치 (error) - 매니페스트 필요
+- 블랙보드 def-use: 읽기만 하고 쓰지 않는 키 = 미초기화 (error); 쓰기만 하고
+  읽지 않는 키 = 미사용 (warning) - 매니페스트 필요
+- 서브트리 데이터 흐름 검증 (error) - 서브트리 지원이 먼저 갖춰져야 함
+- 무한 재시도 패턴 (`-1` 등) (warning, 휴리스틱)
+- 실패 처리 누락 (Fallback 없이 FAILURE가 루트까지 전파됨) (warning, 휴리스틱)
 
 ## Architecture
 
-- A pure function: `analyze(NodeDef tree, node registry/manifest) -> diagnostics`.
-- No instantiation or ticking required. Takes an already-parsed `NodeDef` as
-  input.
+- 순수 함수: `analyze(NodeDef tree, node registry/manifest) -> diagnostics`.
+- 인스턴스화나 틱이 필요 없다. 이미 파싱된 `NodeDef`를 입력으로 받는다.
 
 ## Limits
 
-- Because blackboard keys are string-addressed and resolved at runtime, type
-  checking is only as precise as the manifest declarations.
-- Keys computed at runtime and truly infinite loops (the halting problem) can
-  only be detected with patterns/heuristics.
+- 블랙보드 키는 문자열로 주소 지정되고 런타임에 해석되므로, 타입 검사의
+  정밀도는 매니페스트 선언의 정밀도를 넘지 못한다.
+- 런타임에 계산되는 키와 진짜 무한 루프(정지 문제)는 패턴/휴리스틱으로만
+  탐지할 수 있다.
 
 ## Prerequisite
 
-- The node manifest ([tree-format.md](tree-format.md)).
+- 노드 매니페스트 ([tree-format.md](tree-format.md)).
 
 ## Open questions
 
-- Severity customization (per-project rules on/off)
-- Diagnostic output format (text for CI vs structured JSON for the editor)
-- Detailed design - [../design-backlog.md](../design-backlog.md)
+- 심각도 커스터마이즈 (프로젝트별 규칙 on/off)
+- 진단 출력 포맷 (CI용 텍스트 vs 에디터용 구조화 JSON)
+- 상세 설계 - [../design-backlog.md](../design-backlog.md)

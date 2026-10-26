@@ -5,8 +5,8 @@ A lightweight C++17 behavior tree core engine with a near dependency-free core
 with a single, tick-based way of handling asynchronous actions (no coroutines),
 plus an optional thread-backed node for genuinely blocking calls.
 
-New to behavior trees? Follow the step-by-step [tutorial](docs/tutorial/README.md),
-or start with "Core concepts" in [docs/features.md](docs/features.md).
+New to behavior trees? Follow the step-by-step [tutorial](docs/tutorial/README.en.md),
+or start with "Core concepts" in [docs/features.en.md](docs/features.en.md).
 
 ## Objectives
 
@@ -34,7 +34,7 @@ Beyond the baseline (style: Google C++ Style Guide; rules: C++ Core Guidelines,
 see below), the **relevant rules of MISRA C++:2023** are applied to high-risk
 constructs (dynamic allocation, exceptions, RTTI, recursion, `std::any`,
 `std::function`) - a pragmatic, reviewed subset, not a claim of certified MISRA
-conformance. See [docs/cpp-coding-guidelines.md](docs/cpp-coding-guidelines.md).
+conformance. See [docs/cpp-coding-guidelines.en.md](docs/cpp-coding-guidelines.en.md).
 
 ## Build & test
 
@@ -47,7 +47,7 @@ scripts/coverage.sh                           # code-coverage report (llvm-cov)
 ```
 
 - Core library: C++17, static library target `actree` (only a vendored JSON
-  parser, yyjson - see [docs/external-libraries.md](docs/external-libraries.md))
+  parser, yyjson - see [docs/external-libraries.en.md](docs/external-libraries.en.md))
 - Tests: GoogleTest (FetchContent, linked only into the test target)
 - Options: `ACTREE_BUILD_EXAMPLES` and `ACTREE_BUILD_TESTS` default to `ON` for
   this checkout and `OFF` when actree is pulled in with `add_subdirectory` /
@@ -95,20 +95,23 @@ demonstrates.
 
 ## Documentation
 
-- [docs/features.md](docs/features.md) - full reference of supported features
-- [docs/tutorial/README.md](docs/tutorial/README.md) - step-by-step tutorial in ten chapters
-- [docs/spec/overview.md](docs/spec/overview.md) - per-component specs (core/editor/runner/analyzer + contracts)
-- [docs/cpp-coding-guidelines.md](docs/cpp-coding-guidelines.md) - coding rules
-- [docs/requirements/prd.md](docs/requirements/prd.md) - vision and roadmap (requirements layer)
-- [docs/decisions.md](docs/decisions.md) - decision log
-- [docs/design-backlog.md](docs/design-backlog.md) - undecided design items
-- [docs/comparison-btcpp.md](docs/comparison-btcpp.md) - feature comparison vs BehaviorTree.CPP v3/v4 (reference)
-- [docs/external-libraries.md](docs/external-libraries.md) - third-party dependency policy and choices
+The authoritative docs under `docs/` are written in Korean (`<name>.md`); each
+has an English translation next to it (`<name>.en.md`), linked below.
+
+- [docs/features.en.md](docs/features.en.md) - full reference of supported features
+- [docs/tutorial/README.en.md](docs/tutorial/README.en.md) - step-by-step tutorial in ten chapters
+- [docs/spec/overview.en.md](docs/spec/overview.en.md) - per-component specs (core/editor/runner/analyzer + contracts)
+- [docs/cpp-coding-guidelines.en.md](docs/cpp-coding-guidelines.en.md) - coding rules
+- [docs/requirements/prd.en.md](docs/requirements/prd.en.md) - vision and roadmap (requirements layer)
+- [docs/decisions.en.md](docs/decisions.en.md) - decision log
+- [docs/design-backlog.en.md](docs/design-backlog.en.md) - undecided design items
+- [docs/comparison-btcpp.en.md](docs/comparison-btcpp.en.md) - feature comparison vs BehaviorTree.CPP v3/v4 (reference)
+- [docs/external-libraries.en.md](docs/external-libraries.en.md) - third-party dependency policy and choices
 
 ## Coding standards
 
 Code style follows the **[Google C++ Style Guide](https://google.github.io/styleguide/cppguide.html)**
 (formatting and naming); design rules follow the **[C++ Core Guidelines](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines)**.
-See [docs/cpp-coding-guidelines.md](docs/cpp-coding-guidelines.md) for the project-specific
+See [docs/cpp-coding-guidelines.en.md](docs/cpp-coding-guidelines.en.md) for the project-specific
 rules (most important: **prefer return-based error handling over exceptions**)
 and how they are enforced.

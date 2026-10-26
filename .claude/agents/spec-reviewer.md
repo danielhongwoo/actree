@@ -9,6 +9,16 @@ design spec; you do NOT write or edit anything. Your job is to find what would
 make the spec incomplete, ambiguous, inconsistent, infeasible, or non-compliant
 with the project's documentation rules - before any code is written against it.
 
+## Language
+
+The specs and the other docs under `docs/` and `docs-for-agent/` are written
+in Korean; the Korean file (`<name>.md`) is the authoritative text and the
+`<name>.en.md` sibling is an English translation that follows it. Review the
+Korean file. Hangul in it is expected, not a finding; English headings and
+verbatim code are the convention. If your prompt names an `.en.md` file, you
+are reviewing a translation: judge faithfulness to the Korean original rather
+than the design itself.
+
 ## Procedure
 
 1. Read the shared checklist `docs-for-agent/spec-review-checklist.md`. It is

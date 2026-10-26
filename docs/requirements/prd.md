@@ -1,55 +1,53 @@
 # Product requirements (PRD)
 
-> Status: written
+<!-- status: written -->
 
-Requirements-layer document. It describes what this product provides and why,
-plus the roadmap. It does not cover detailed design or implementation.
+요구사항 계층 문서다. 이 제품이 무엇을 제공하며 왜 제공하는지, 그리고 로드맵을
+설명한다. 상세 설계나 구현은 다루지 않는다.
 
 ## Background and problem
 
-Build a self-implemented behavior tree engine, and around it a system with
-tools to author, run, and observe trees.
+직접 구현한 행동 트리 엔진을 만들고, 그 주위에 트리를 작성하고 실행하고 관찰하는
+도구를 갖춘 시스템을 만든다.
 
-- Starting point: frustration with the unclear structure of existing BT
-  libraries (especially coroutine-based async actions).
-- Direction: a simple engine with a single, unified way of handling async
-  actions, plus web-based tooling.
+- 출발점: 기존 BT 라이브러리의 불명확한 구조(특히 코루틴 기반 비동기 액션)에
+  대한 불만.
+- 방향: 비동기 액션을 다루는 단일하고 통일된 방식을 갖춘 단순한 엔진, 그리고
+  웹 기반 도구.
 
 ## Core capabilities (requirements)
 
-- **FSM replacement**: use behavior trees to replace finite state machines,
-  giving an **extensible and easily reusable task system**.
-- **Declarative definition**: define a BT in **JSON**.
-- **Reusable subtrees**: define a tree once and reference it from others, with
-  scoped data flow (isolation by default; only explicitly remapped keys cross
-  the boundary).
-- **Observability and debugging**: support **logging, profiling, record/replay,
-  and debug (pause/resume, variable inspection)**.
-- **Web-based tooling**: provide visualization and editing in a **web browser**
-  (instead of a paid desktop tool). Cross-platform, no install.
-- **Remote editing**: edit a running tree **remotely and apply the change**.
-  Applying does not restart the process but **restarts the BT** (running
-  runtime state is not preserved). Live editing of values/parameters without a
-  restart is a goal. (See the decision log.)
-- **Simplicity**: a tick-based async model (no coroutines) with an optional
-  thread-backed node for blocking calls, and a near dependency-free core (only a
-  small vendored JSON parser; see the decision log). The core
-  tick loop is single-threaded.
+- **FSM replacement**: 행동 트리를 사용해 유한 상태 기계를 대체하여,
+  **확장 가능하고 재사용하기 쉬운 태스크 시스템**을 제공한다.
+- **Declarative definition**: BT를 **JSON**으로 정의한다.
+- **Reusable subtrees**: 트리를 한 번 정의하고 다른 트리에서 참조하며,
+  스코프가 적용된 데이터 흐름을 갖는다(기본적으로 격리되며, 명시적으로 리맵된
+  키만 경계를 넘는다).
+- **Observability and debugging**: **로깅, 프로파일링, 기록/재생, 디버그(일시정지/재개,
+  변수 검사)**를 지원한다.
+- **Web-based tooling**: **웹 브라우저**에서 시각화와 편집을 제공한다(유료
+  데스크톱 도구 대신). 크로스 플랫폼, 설치 불필요.
+- **Remote editing**: 실행 중인 트리를 **원격으로 편집하고 변경을 적용한다**.
+  적용은 프로세스를 재시작하지 않지만 **BT를 재시작한다**(실행 중인 런타임 상태는
+  보존되지 않는다). 재시작 없이 값/파라미터를 실시간 편집하는 것이 목표다.
+  (결정 로그를 참조한다.)
+- **Simplicity**: 틱 기반 비동기 모델(코루틴 없음)에 블로킹 호출을 위한 선택적
+  스레드 기반 노드를 더하고, 의존성이 거의 없는 코어(작은 벤더링된 JSON 파서
+  하나뿐; 결정 로그를 참조한다). 코어 틱 루프는 단일 스레드다.
 
 ## Non-goals (for now)
 
-- Low-level real-time control loops (motor control, etc.) are out of scope. The
-  BT is used only at the higher-level decision layer.
+- 저수준 실시간 제어 루프(모터 제어 등)는 범위 밖이다. BT는 상위 수준 결정
+  계층에서만 사용된다.
 
 ## Roadmap
 
-- **Core engine**: nodes, status, blackboard, factory, tick execution.
-- **Web monitor**: stream node status transitions to the browser in real time,
-  plus post-hoc replay (timeline).
-- **Remote editing**: edit the tree in the browser and hot-reload at runtime.
-- **Validation/debug tools**: fault injection (force a specific node to fail to
-  validate error handling), static analysis (lint a tree without running it),
-  and an interactive debugger.
+- **Core engine**: 노드, 상태, 블랙보드, 팩토리, 틱 실행.
+- **Web monitor**: 노드 상태 전이를 실시간으로 브라우저에 스트리밍하고, 사후
+  재생(타임라인)을 더한다.
+- **Remote editing**: 브라우저에서 트리를 편집하고 런타임에 핫 리로드한다.
+- **Validation/debug tools**: 폴트 주입(특정 노드를 강제로 실패시켜 에러 처리를
+  검증), 정적 분석(실행하지 않고 트리를 린트), 그리고 대화형 디버거.
 
-Settled choices live in the decision log; candidates not yet settled are
-managed in the undecided list.
+확정된 선택은 결정 로그에 있으며, 아직 확정되지 않은 후보는 미결 목록에서
+관리한다.

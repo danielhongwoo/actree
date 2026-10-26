@@ -1,337 +1,317 @@
 # Design backlog (undecided items)
 
-A place to keep **candidate features and open questions whose design is not yet
-settled**.
+**설계가 아직 확정되지 않은 후보 기능과 열린 질문**을 모아 두는 곳이다.
 
-- Once a direction and implementation scope become clear enough, remove the item
-  from here and promote it to the roadmap in [`prd.md`](requirements/prd.md) or to the
-  relevant component spec.
-- Roadmap items with a decided direction live in [`prd.md`](requirements/prd.md); settled
-  decisions live in [`decisions.md`](decisions.md) (e.g. replay, fault
-  injection).
+- 방향과 구현 범위가 충분히 분명해지면 항목을 여기서 제거하고
+  [`prd.md`](requirements/prd.md)의 로드맵 또는 관련 컴포넌트 스펙으로
+  승격한다.
+- 방향이 결정된 로드맵 항목은 [`prd.md`](requirements/prd.md)에 있고, 확정된
+  결정은 [`decisions.md`](decisions.md)에 있다(예: 리플레이, 결함 주입).
 
-Status labels: `idea` (only evaluated) / `deferred` (valuable, needs more
-design) / `blocked` (needs a prerequisite).
+상태 라벨: `idea`(평가만 함) / `deferred`(가치는 있으나 더 많은 설계가 필요) /
+`blocked`(선행 조건이 필요).
 
 ---
 
 ## 1. Interactive debugger (deferred)
 
-Attach to a running BT to debug with pause / resume / next / step in / step out,
-and breakpoints.
+실행 중인 BT에 붙어 pause / resume / next / step in / step out과
+브레이크포인트로 디버깅한다.
 
-**Value**: BTs are hard to debug from logs alone. Step debugging synchronized
-with a visual tree is powerful. It shares infrastructure with replay and fault
-injection (status-change callbacks, pre-tick hooks, a WebSocket control
-channel). Users are the developers who author BTs / QA / robot commissioning.
+**가치**: BT는 로그만으로 디버깅하기 어렵다. 시각적 트리와 동기화된 스텝
+디버깅은 강력하다. 리플레이 및 결함 주입과 인프라(status 변경 콜백, 틱 전 훅,
+WebSocket 제어 채널)를 공유한다. 사용자는 BT를 작성하는 개발자 / QA / 로봇
+커미셔닝 담당자다.
 
-**Open questions that need thought**:
-- Step granularity: tick-level (time axis) and node-level (space axis; step
-  in/out/over) - which one, or both.
-- Physical meaning of pausing (robot safety): simulation only vs real hardware
-  ("hold last command" vs "safe hold").
-- Time during pause/step: the mechanism is decided (a supplied clock, see the
-  decision log and core.md "Time"); open is the debugger's policy - freeze time
-  while paused, or advance it manually per step.
-- Implementing a mid-tick stop: a condition-variable gate vs turning traversal
-  into an iterator/coroutine (judge the rewrite cost).
-- Session/permissions: multiple observers, and the authority to stop a running
-  robot remotely.
-- Choosing the top use scenario (simulation debugging / field commissioning /
-  QA recovery validation / bug reproduction).
+**생각이 필요한 열린 질문**:
+- 스텝 단위: 틱 수준(시간 축)과 노드 수준(공간 축; step in/out/over) - 둘 중
+  하나인지, 둘 다인지.
+- 일시정지의 물리적 의미(로봇 안전): 시뮬레이션 전용 vs 실제 하드웨어("마지막
+  명령 유지" vs "안전 정지").
+- 일시정지/스텝 중의 시간: 메커니즘은 결정되었다(공급된 시계, 결정 로그와
+  core.md "Time" 참고); 열린 것은 디버거의 정책이다 - 일시정지 중 시간을
+  동결할지, 스텝마다 수동으로 진행할지.
+- 틱 중간 정지의 구현: 조건 변수 게이트 vs 순회를 이터레이터/코루틴으로 전환
+  (재작성 비용을 판단).
+- 세션/권한: 다수의 관찰자, 그리고 실행 중인 로봇을 원격으로 정지시킬 권한.
+- 최우선 사용 시나리오 선택(시뮬레이션 디버깅 / 현장 커미셔닝 / QA 복구 검증 /
+  버그 재현).
 
-**Recommended phases (value vs cost)**: 1) pause/resume + tick step, 2)
-breakpoints (reuse the pre-tick hook), 3) node-level step in/out (needs a
-mid-tick stop; high cost).
+**권장 단계(가치 대 비용)**: 1) pause/resume + 틱 스텝, 2) 브레이크포인트(틱 전
+훅 재사용), 3) 노드 수준 step in/out(틱 중간 정지가 필요; 비용 높음).
 
 ---
 
 ## 2. Node manifest + BT static analyzer (idea; manifest is a prerequisite = blocked)
 
-Introduce a per-node-type **port declaration (manifest)**, and on top of it a
-linter that **checks a declarative BT (JSON) without running it**.
+노드 타입별 **포트 선언(매니페스트)**을 도입하고, 그 위에 **선언적 BT(JSON)를
+실행하지 않고 검사하는** 린터를 올린다.
 
-**The manifest is the key lever**: declare port name/direction (in/out)/type
-(see BT.CPP `providedPorts()`). It enables not only static analysis but also
-**web editor autocomplete/validation** and **automatic documentation
-generation** - a foundational feature that unlocks all three.
+**매니페스트가 핵심 지렛대다**: 포트 이름/방향(in/out)/타입을 선언한다(BT.CPP의
+`providedPorts()` 참고). 정적 분석뿐 아니라 **웹 에디터 자동완성/검증**과
+**자동 문서 생성**도 가능하게 한다 - 세 가지를 모두 여는 기반 기능이다.
 
-**Static checks (severity error/warning)**:
-- Placing an undefined node type (error) - possible even without a manifest
-  (some cases are caught at build time today).
-- Port existence/type mismatch (error) - needs a manifest.
-- Blackboard def-use: a key that is read but never written = uninitialized
-  (error); a key that is written but never read = unused (warning) - needs a
-  manifest.
-- Subtree data-flow validation - needs subtree support in place first.
-- Infinite retry patterns (`-1`, etc.) warning; missing failure handling
-  warning (heuristic).
+**정적 검사(심각도 error/warning)**:
+- 정의되지 않은 노드 타입 배치(error) - 매니페스트 없이도 가능(일부 경우는
+  현재 빌드 시점에 잡힌다).
+- 포트 존재/타입 불일치(error) - 매니페스트 필요.
+- 블랙보드 def-use: 읽기만 하고 쓰지 않는 키 = 미초기화(error); 쓰기만 하고
+  읽지 않는 키 = 미사용(warning) - 매니페스트 필요.
+- 서브트리 데이터 흐름 검증 - 서브트리 지원이 먼저 갖춰져야 한다.
+- 무한 재시도 패턴(`-1` 등) warning; 실패 처리 누락 warning(휴리스틱).
 
-**Architecture**: `analyze(NodeDef tree, node registry) -> diagnostics`. A pure
-function; no instantiation or ticking required. Wired into both CI and the web
-editor (inline warnings).
+**아키텍처**: `analyze(NodeDef tree, node registry) -> diagnostics`. 순수
+함수이며, 인스턴스화나 틱이 필요 없다. CI와 웹 에디터(인라인 경고) 양쪽에
+연결한다.
 
-**Limits (honest)**: the blackboard uses string keys (see item 4), so static
-type checking is only as precise as the manifest declarations. Keys computed at
-runtime and truly infinite loops (the halting problem) can only be handled with
-patterns/heuristics.
+**한계(솔직하게)**: 블랙보드는 문자열 키를 쓰므로(항목 4 참고), 정적 타입
+검사는 매니페스트 선언만큼만 정밀하다. 런타임에 계산되는 키와 진짜 무한
+루프(정지 문제)는 패턴/휴리스틱으로만 다룰 수 있다.
 
-**Prerequisite**: introducing the node manifest.
+**선행 조건**: 노드 매니페스트 도입.
 
 ---
 
 ## 3. Preserving runtime state across a live tree edit (hot-reload) (idea; not pursued for now)
 
-> Decided (2026-10-21): hot-reload uses the **BT restart approach** (no state
-> preservation). The below records the challenges of a "state-preserving"
-> variant should we pursue it later; **we do not pursue it now**. See the
-> decision log.
+> 결정(2026-10-21): 핫 리로드는 **BT 재시작 방식**을 쓴다(상태 보존 없음).
+> 아래는 나중에 추진할 경우를 대비해 "상태 보존" 변형의 난제를 기록한 것이며,
+> **지금은 추진하지 않는다**. 결정 로그 참고.
 
-When applying a structural edit to a running tree, the core challenge is **how
-to handle runtime state**. Even without a recompile (data-driven rebuild), it is
-entangled with C++ runtime state.
+실행 중인 트리에 구조 편집을 적용할 때 핵심 난제는 **런타임 상태를 어떻게
+다루느냐**다. 재컴파일이 없더라도(데이터 기반 재빌드), 그 상태는 C++ 런타임
+상태와 얽혀 있다.
 
-**What is hard**:
-- **There is a lot of runtime state**: node status (which node is RUNNING),
-  control-node progress (sequence index, SequenceWithMemory position, Parallel
-  completion set, Repeat/Retry counters), a StatefulAction's **in-progress async
-  work** (robot moving, awaiting a response), blackboard values, custom node
-  members.
-- **Rebuild = discard state**: rebuilding from JSON reinitializes nodes to Idle,
-  so in-progress work is dropped. If the robot is moving, this is a safety issue
-  (the in-progress action needs onHalted cleanup; physical motion must stop).
-- **Node identity/matching problem**: to continue state you must map "which node
-  before the edit is the same node after". Structural edits add/remove/move
-  nodes, so without stable node IDs the old->new mapping is unstable.
-- **In-progress async actions**: replacing a RUNNING StatefulAction forces a
-  choice between halting (safe but loses progress) and having the new node take
-  over the in-progress work (hard).
+**어려운 점**:
+- **런타임 상태가 많다**: 노드 status(어느 노드가 RUNNING인지), Control 노드의
+  진행 상태(sequence 인덱스, SequenceWithMemory 위치, Parallel 완료 집합,
+  Repeat/Retry 카운터), StatefulAction의 **진행 중인 비동기 작업**(로봇 이동 중,
+  응답 대기 중), 블랙보드 값, 커스텀 노드 멤버.
+- **재빌드 = 상태 폐기**: JSON에서 재빌드하면 노드가 Idle로 재초기화되므로 진행
+  중인 작업이 버려진다. 로봇이 이동 중이라면 이는 안전 문제다(진행 중인
+  액션에는 onHalted 정리가 필요하고, 물리적 운동은 정지해야 한다).
+- **노드 정체성/매칭 문제**: 상태를 이어가려면 "편집 전의 어느 노드가 편집 후의
+  어느 노드와 같은가"를 매핑해야 한다. 구조 편집은 노드를 추가/제거/이동하므로,
+  안정적인 노드 ID 없이는 old->new 매핑이 불안정하다.
+- **진행 중인 비동기 액션**: RUNNING인 StatefulAction을 교체하려면 중단(안전하지만
+  진행을 잃음)과 새 노드가 진행 중인 작업을 넘겨받는 것(어려움) 사이에서
+  선택해야 한다.
 
-**What we can handle (an honest breakdown)**:
-- **Live editing of values/parameters**: structure unchanged, only port
-  values/blackboard change -> easy and safe. (First goal.)
-- **Blackboard values**: independent of structure, so mostly preservable across
-  a rebuild.
-- **Structural editing**: reset/restart at a safe point (between ticks / when
-  idle) is the default. The state-preserving variant (stable node IDs +
-  per-node state migration + structural-change reconciliation) is complex, so it
-  is advanced/lower-priority.
-- **Robot safety**: replacing the tree during physical motion needs rules like
-  "apply only under a safe hold or when idle" (shared with the pause-safety
-  discussion of the [interactive debugger](#1-interactive-debugger-deferred)).
+**다룰 수 있는 것(솔직한 분류)**:
+- **값/파라미터의 라이브 편집**: 구조는 그대로이고 포트 값/블랙보드만 바뀜 ->
+  쉽고 안전하다. (첫 번째 목표.)
+- **블랙보드 값**: 구조와 독립적이므로 재빌드를 거쳐도 대부분 보존 가능하다.
+- **구조 편집**: 안전한 시점(틱 사이 / 유휴 상태)에 리셋/재시작하는 것이
+  기본이다. 상태 보존 변형(안정적인 노드 ID + 노드별 상태 이전 + 구조 변경
+  조정)은 복잡하므로 고급/낮은 우선순위다.
+- **로봇 안전**: 물리적 운동 중에 트리를 교체하려면 "안전 정지 상태이거나 유휴
+  상태일 때만 적용" 같은 규칙이 필요하다([interactive
+  debugger](#1-interactive-debugger-deferred)의 일시정지 안전 논의와 공유).
 
-**Prerequisites/related**: stable node IDs (identity), applying at a safe point
-(runner tick control), status callbacks (runner).
+**선행 조건/관련**: 안정적인 노드 ID(정체성), 안전한 시점에 적용(러너 틱
+제어), status 콜백(러너).
 
 ---
 
 ## 4. Blackboard representation: RTTI-free static typing (storage decided; extensions open)
 
-> Decided (2026-10-22): the blackboard stores values in a **bounded
-> `std::variant`** over a fixed set of built-in types, replacing `std::any`.
-> Access is **mutex-synchronized** and returns values **by copy** (not by
-> pointer into storage). The remaining items below (templated type set, plugin
-> types, build-time slot resolution) stay open. See the decision log.
+> 결정(2026-10-22): 블랙보드는 `std::any`를 대체하여 고정된 내장 타입 집합에
+> 대한 **경계가 있는(bounded) `std::variant`**로 값을 저장한다. 접근은 **뮤텍스로
+> 동기화**되며 값을 (저장소를 가리키는 포인터가 아니라) **복사로** 반환한다.
+> 아래의 나머지 항목(템플릿 타입 집합, 플러그인 타입, 빌드 시 슬롯 해석)은
+> 열려 있다. 결정 로그 참고.
 
-The blackboard previously stored values in `std::any`, which depends on
-`type_info` (RTTI) and hidden dynamic allocation - both restricted by the MISRA
-C++:2023-informed rules (see the coding guidelines). Since the set of port value
-types is known at compile time, the blackboard is statically typed, avoiding
-RTTI and keeping allocation out of the hot path.
+블랙보드는 이전에 `std::any`로 값을 저장했는데, 이는 `type_info`(RTTI)와 숨은
+동적 할당에 의존한다 - 둘 다 MISRA C++:2023에 기반한 규칙(코딩 가이드라인
+참고)에서 제한된다. 포트 값 타입 집합은 컴파일 시점에 알려져 있으므로,
+블랙보드는 정적으로 타입이 정해져 RTTI를 피하고 핫 패스에서 할당을 배제한다.
 
-**Chosen: bounded `std::variant`.** Each value is a `std::variant` over the
-fixed built-in type set (`bool`, `int`, `long`, `unsigned`, `unsigned long`,
-`float`, `double`, `std::string` - the types `convertFromString` supports).
-`set<T>`/`get<T>` use the variant alternatives directly (`std::get_if<T>`);
-`set<T>` `static_assert`s that `T` is one of them. Lifetimes are handled by the
-variant. Cost: every slot is sized to the largest alternative (minor here - the
-widest alternative is `std::string`), and the type set is fixed at compile time.
+**선택: 경계가 있는 `std::variant`.** 각 값은 고정된 내장 타입 집합(`bool`, `int`,
+`long`, `unsigned`, `unsigned long`, `float`, `double`, `std::string` -
+`convertFromString`이 지원하는 타입들)에 대한 `std::variant`다.
+`set<T>`/`get<T>`는 variant 대안을 직접 사용한다(`std::get_if<T>`); `set<T>`는
+`T`가 그중 하나임을 `static_assert`한다. 수명은 variant가 처리한다. 비용: 모든
+슬롯이 가장 큰 대안의 크기를 가지며(여기서는 사소함 - 가장 넓은 대안이
+`std::string`), 타입 집합이 컴파일 시점에 고정된다.
 
-**Synchronization and the accessor shape.** The store is guarded by an internal
-`std::mutex`. Crucially, the read accessor returns a value **by copy**
-(`std::optional<BlackboardValue>`), not a pointer into the map: a pointer read
-outside the lock would be a data race (and could dangle across a concurrent
-write). Returning by copy is what makes the mutex actually sufficient, and it is
-cheap because `BlackboardValue` is a small bounded variant. (With `std::any` the
-former pointer-returning accessor was only safe under the tick-thread-only
-contract; the variant lets us make the store genuinely self-synchronized.)
+**동기화와 접근자 형태.** 저장소는 내부 `std::mutex`로 보호된다. 결정적으로,
+읽기 접근자는 맵을 가리키는 포인터가 아니라 값을 **복사로**
+(`std::optional<BlackboardValue>`) 반환한다: 락 밖에서 포인터를 읽는 것은
+데이터 레이스다(동시 쓰기를 가로질러 댕글링할 수도 있다). 복사 반환이야말로
+뮤텍스를 실제로 충분하게 만드는 것이고, `BlackboardValue`가 작은 경계가 있는
+variant이므로 비용도 싸다. (`std::any`에서는 이전의 포인터 반환 접근자가 틱
+스레드 전용 계약 아래에서만 안전했다; variant 덕분에 저장소를 진정으로
+자체 동기화되게 만들 수 있다.)
 
-**Considered and not taken: per-type maps (typed columns)** - one
-`unordered_map<key, T>` per type held in a tuple, dispatching at compile time.
-No per-slot size waste, but it spreads one logical key across several maps
-(a key's type is implied by which map holds it; wrong-type access silently
-misses) and complicates "does this key exist" / iteration. The variant keeps a
-single `key -> value` map, which is simpler and matches the small type set.
+**검토했으나 채택하지 않음: 타입별 맵(typed columns)** - 타입마다 하나의
+`unordered_map<key, T>`를 튜플에 담고 컴파일 시점에 디스패치한다. 슬롯별 크기
+낭비는 없지만, 하나의 논리적 키가 여러 맵에 흩어지고(키의 타입이 어느 맵이
+그것을 담고 있는지로 암시된다; 잘못된 타입 접근은 조용히 놓친다) "이 키가
+존재하는가" / 순회가 복잡해진다. variant는 단일 `key -> value` 맵을 유지하므로
+더 단순하고 작은 타입 집합에 맞는다.
 
-**Rejected**: a raw arena with an offset/type-id descriptor table. It packs
-tightly, but the gain is small against the cost (`reinterpret_cast`, alignment,
-object-lifetime management for non-trivial types, strict-aliasing handling), and
-those are themselves MISRA-sensitive.
+**기각**: 오프셋/타입 ID 디스크립터 테이블을 갖춘 원시 아레나. 빽빽하게
+채우지만 비용(`reinterpret_cast`, 정렬, 비자명 타입의 객체 수명 관리, strict
+aliasing 처리)에 비해 이득이 작고, 그것들 자체가 MISRA에 민감하다.
 
-**Reaffirmed (storage re-examined 2026): keep the bounded variant.** Per-type
-maps buy little here - the widest alternative is `std::string`, so the variant's
-per-slot size waste is small - while costing key-identity complexity, so they
-stay not-taken. Two boundaries are intentional, not gaps:
-- **Large values go off the blackboard, through a user-owned side channel** (an
-  immutable snapshot behind a `shared_ptr`, etc.), as the Objectives and the
-  `ThreadedActionNode` contract already state. Putting bulk data in the variant
-  would make the copy-returning accessor copy it on every read.
-- **A hybrid "small types in the variant, user types in `std::any`/a tag+cast"**
-  is rejected: it reintroduces RTTI or `reinterpret_cast`, which the MISRA-
-  informed rules forbid. If first-class user-defined blackboard values are ever
-  needed, the posture-preserving path is the templated `Blackboard<Types...>`
-  below (a closed, compile-time-extensible set), not type erasure.
+**재확인(2026년 저장소 재검토): 경계가 있는 variant 유지.** 타입별 맵은 여기서 얻는
+것이 적고 - 가장 넓은 대안이 `std::string`이므로 variant의 슬롯별 크기 낭비가
+작다 - 키 정체성 복잡성이라는 비용을 치르므로 계속 채택하지 않는다. 두 가지
+경계는 결함이 아니라 의도된 것이다:
+- **큰 값은 블랙보드 밖으로, 사용자 소유의 사이드 채널을 통해** 간다
+  (`shared_ptr` 뒤의 불변 스냅샷 등). Objectives와 `ThreadedActionNode` 계약이
+  이미 그렇게 명시한다. 대량 데이터를 variant에 넣으면 복사 반환 접근자가 매
+  읽기마다 그것을 복사하게 된다.
+- **"작은 타입은 variant에, 사용자 타입은 `std::any`/태그+캐스트에" 하이브리드**는
+  기각한다: RTTI나 `reinterpret_cast`를 다시 들여오며, MISRA 기반 규칙이 이를
+  금지한다. 일급 사용자 정의 블랙보드 값이 언젠가 필요해지면, 기조를 유지하는
+  경로는 타입 소거가 아니라 아래의 템플릿 `Blackboard<Types...>`(닫혀 있고
+  컴파일 시점에 확장 가능한 집합)다.
 
-**Still open (not part of this decision)**:
-- **Build-time slot resolution**: resolve a port's `{key}` to a concrete
-  slot/handle once at tree build, and do direct typed access at tick time (no
-  string lookup on the hot path). Independent of the storage choice; not yet
-  implemented.
-- Fixed built-in type set vs a templated `Blackboard<Types...>` (the latter is
-  more flexible but templatizes `TreeNode`/`Tree`, a large core-API ripple).
-- Plugin-introduced value types unknown at compile time (a closed type set
-  cannot hold them).
-- Relation to the node manifest (item 2): declared port types would drive the
-  resolution above.
+**아직 열려 있음(이 결정의 일부가 아님)**:
+- **빌드 시 슬롯 해석**: 포트의 `{key}`를 트리 빌드 시 한 번 구체적인
+  슬롯/핸들로 해석하고, tick time에는 직접 타입 접근을 한다(핫 패스에서 문자열
+  조회 없음). 저장소 선택과 독립적이며, 아직 구현되지 않았다.
+- 고정 내장 타입 집합 vs 템플릿 `Blackboard<Types...>`(후자가 더 유연하지만
+  `TreeNode`/`Tree`를 템플릿화하여 코어 API에 큰 파급이 있다).
+- 컴파일 시점에 알 수 없는 플러그인 도입 값 타입(닫힌 타입 집합은 담을 수
+  없다).
+- 노드 매니페스트(항목 2)와의 관계: 선언된 포트 타입이 위의 해석을 이끌게
+  된다.
 
 ---
 
 ## 5. Flowchart / control-flow view for non-experts (idea)
 
-Reading a behavior tree needs prior knowledge (tick semantics, node categories,
-the `Running` state). For non-experts, rendering a tree as a familiar
-**flowchart** lowers the barrier. Expose this in Actree as an exporter (tree
-definition -> diagram text) and, later, a view in the web tooling.
+행동 트리를 읽으려면 사전 지식(틱 의미론, 노드 카테고리, `Running` 상태)이
+필요하다. 비전문가에게는 트리를 익숙한 **플로우차트**로 렌더링하는 것이 진입
+장벽을 낮춘다. Actree에서는 이를 익스포터(트리 정의 -> 다이어그램 텍스트)로
+노출하고, 나중에는 웹 툴링의 뷰로 노출한다.
 
-**Value**: makes a tree legible to stakeholders who do not know BTs (operators,
-QA, product). Pairs with the web tooling (item on the roadmap) and the node
-manifest (item 2), which would supply richer decision/port labels.
+**가치**: BT를 모르는 이해관계자(운영자, QA, 제품)에게 트리를 읽을 수 있게
+한다. 웹 툴링(로드맵의 항목) 및 노드 매니페스트(항목 2)와 짝을 이루며, 후자는
+더 풍부한 결정/포트 라벨을 공급하게 된다.
 
-**Architecture (independent of the core)**: a pure function over the data-level
-tree (`NodeDef` / JSON) -> diagram text; no node instantiation or ticking. Same
-shape as the static analyzer (item 2). First output target: **Mermaid**
-(`flowchart`), since it is text-only (no new dependency), already used in the
-docs, and renders on GitHub and in the planned web UI. SVG / interactive web
-rendering can come later.
+**아키텍처(코어와 독립)**: 데이터 수준 트리(`NodeDef` / JSON) -> 다이어그램
+텍스트의 순수 함수; 노드 인스턴스화나 틱이 없다. 정적 분석기(항목 2)와 같은
+형태다. 첫 출력 대상: **Mermaid**(`flowchart`). 텍스트 전용이고(새 의존성
+없음), 이미 문서에서 사용하며, GitHub와 계획된 웹 UI에서 렌더링되기 때문이다.
+SVG / 인터랙티브 웹 렌더링은 나중에 올 수 있다.
 
-**Two candidate targets** (pick one, or offer both):
+**두 가지 후보 대상**(하나를 고르거나 둘 다 제공):
 
-- **Structure mirror (tree/graph)**: render the node tree with category-styled
-  boxes. Faithful and trivial, but still "BT-shaped" (a `Sequence` is still a
-  `Sequence` box) - close to what the live monitor will draw, so it helps
-  experts more than newcomers.
-- **Control-flow flowchart (reinterpret semantics)**: map `Sequence` to chained
-  steps with "on failure -> exit" branches, `Fallback` to "try; on failure, next
-  alternative", `Condition` to a decision diamond, `Repeat`/`Retry`/`Inverter`
-  to loops/guards. This is the intuitive one for laypeople, but it is **lossy**:
-  `Parallel` (fork/join), reactive re-evaluation (each-tick loop-backs), and the
-  `Running`/async model have no clean flowchart analog.
+- **구조 미러(트리/그래프)**: 카테고리별 스타일의 상자로 노드 트리를
+  렌더링한다. 충실하고 쉽지만 여전히 "BT 모양"이다(`Sequence`는 여전히
+  `Sequence` 상자) - 라이브 모니터가 그릴 것과 가까우므로 초보자보다 전문가에게
+  더 도움이 된다.
+- **제어 흐름 플로우차트(의미론 재해석)**: `Sequence`를 "실패 시 -> 종료"
+  분기를 갖는 연쇄 단계로, `Fallback`을 "시도; 실패 시 다음 대안"으로,
+  `Condition`을 결정 마름모로, `Repeat`/`Retry`/`Inverter`를 루프/가드로
+  대응시킨다. 일반인에게 직관적인 쪽이지만 **손실이 있다**: `Parallel`(fork/join),
+  반응적 재평가(매 틱 루프백), `Running`/비동기 모델에는 깔끔한 플로우차트
+  대응물이 없다.
 
-**Key constraint/risk**: a classic flowchart assumes sequential control flow,
-whereas a BT is tick-based and reactive. The reactive/parallel/async parts are
-exactly where flowchart intuition breaks, so a "faithful" control-flow flowchart
-is only possible for the Sequence/Fallback/Condition/Action subset; the rest
-needs either an honest approximation or an explicit "not representable here"
-marker to avoid misleading a non-expert.
+**핵심 제약/위험**: 고전적인 플로우차트는 순차적 제어 흐름을 가정하지만, BT는
+틱 기반이고 반응적이다. 반응적/병렬/비동기 부분이 바로 플로우차트 직관이
+깨지는 곳이므로, "충실한" 제어 흐름 플로우차트는 Sequence/Fallback/Condition/
+Action 부분집합에 대해서만 가능하다. 나머지는 솔직한 근사이거나 비전문가를
+오도하지 않도록 명시적인 "여기서는 표현 불가" 표시가 필요하다.
 
-**Open questions**:
-- Which target (structure mirror vs control-flow vs both).
-- How to represent `Parallel`, reactive re-evaluation, and `Running`/async
-  without misleading a reader.
-- Output format and home: Mermaid-text exporter first (CLI / library) vs a view
-  inside the web tooling.
-- Static only vs **live-status overlay** (highlight the active path during a
-  run) - the overlay ties reactive runtime state to a static layout, which is
-  the hard part; it shares infrastructure with the web monitor and the
-  interactive debugger (item 1).
+**열린 질문**:
+- 어느 대상인가(구조 미러 vs 제어 흐름 vs 둘 다).
+- 독자를 오도하지 않고 `Parallel`, 반응적 재평가, `Running`/비동기를 어떻게
+  표현할 것인가.
+- 출력 형식과 위치: Mermaid 텍스트 익스포터 먼저(CLI / 라이브러리) vs 웹 툴링
+  안의 뷰.
+- 정적 전용 vs **라이브 status 오버레이**(실행 중 활성 경로 강조) - 오버레이는
+  반응적 런타임 상태를 정적 레이아웃에 묶는데, 그것이 어려운 부분이다; 웹
+  모니터 및 대화형 디버거(항목 1)와 인프라를 공유한다.
 
 ---
 
 ## 6. Candidate features from the BT.CPP v3/v4 review (idea)
 
-Outcome of reviewing BT.CPP against actree's philosophy (see the decision log).
-The instrumentation hooks were adopted into the core spec; the items below are
-the ones that fit but still need their own design/implementation scope.
+actree의 철학에 비추어 BT.CPP를 검토한 결과다(결정 로그 참고). 계측 훅은 코어
+스펙에 채택되었고, 아래 항목들은 맞기는 하지만 아직 자체 설계/구현 범위가
+필요한 것들이다.
 
-**Candidate built-in nodes** (structural, no scripting, bounded - all fit):
+**후보 내장 노드**(구조적, 스크립팅 없음, 경계가 있음 - 모두 맞음):
 
-- None remain: `RunOnce`, `IfThenElse`, `WhileDoElse`, `Switch`, `Delay`,
-  `ParallelAll`, `TryCatch`, and `SetBlackboard` were all promoted into the core
-  spec, and `ManualSelector` is a non-goal (interactive; see decisions.md).
+- 남은 것 없음: `RunOnce`, `IfThenElse`, `WhileDoElse`, `Switch`, `Delay`,
+  `ParallelAll`, `TryCatch`, `SetBlackboard`는 모두 코어 스펙으로 승격되었고,
+  `ManualSelector`는 non-goal이다(인터랙티브; decisions.md 참고).
 
-**Optional wake-up signal** (execution efficiency): let a completing
-`ThreadedActionNode` prompt an immediate re-tick instead of waiting for the next
-poll, cutting result latency. Optional and off by default; dependency-free. Open:
-the API and how it interacts with the single-threaded tick loop (runner-level).
+**선택적 웨이크업 신호**(실행 효율): 완료되는 `ThreadedActionNode`가 다음 폴링을
+기다리는 대신 즉시 재틱을 촉발할 수 있게 하여 결과 지연을 줄인다. 선택적이며
+기본은 꺼짐; 의존성 없음. 열린 것: API, 그리고 단일 스레드 틱 루프와의 상호작용
+(러너 수준).
 
-**Entry-updated reactivity + blackboard stamping**: a monotonic per-entry update
-stamp on the blackboard, enabling "run only if this key changed" nodes (BT.CPP's
-`SkipUnlessUpdated` / `WasEntryUpdated`) and richer record/replay (what changed,
-when). Fit: reactivity without scripting, and it directly aids replay. Cost: a
-stamp field per blackboard entry; and the "skip when unchanged" variant wants a
-no-op outcome that actree currently lacks (ties to the `SKIPPED` non-goal) - so
-the node set must be chosen to return a defined `Success`/`Failure`/`Running`
-instead.
+**엔트리 갱신 반응성 + 블랙보드 스탬핑**: 블랙보드에 엔트리별 단조 증가 갱신
+스탬프를 두어 "이 키가 바뀌었을 때만 실행" 노드(BT.CPP의 `SkipUnlessUpdated` /
+`WasEntryUpdated`)와 더 풍부한 기록/리플레이(무엇이 언제 바뀌었는지)를
+가능하게 한다. 적합성: 스크립팅 없는 반응성이며, 리플레이에 직접 도움이 된다.
+비용: 블랙보드 엔트리당 스탬프 필드 하나; 그리고 "바뀌지 않았으면 건너뜀"
+변형은 actree에 현재 없는 no-op 결과를 원한다(`SKIPPED` non-goal과 연결) -
+따라서 노드 집합은 대신 정의된 `Success`/`Failure`/`Running`을 반환하도록
+선택해야 한다.
 
 ---
 
 ## 7. `<filesystem>` link dependency from `createTreeFromFile` (constraint; low priority)
 
-The multi-document `include` loader puts the filesystem convenience
-(`createTreeFromFile` / `parseDefinitionFromFile`) in the core library, which
-pulls in `<filesystem>`. C++17 makes it available, but it is not header-only at
-link time on older toolchains: GCC < 9 needs `-lstdc++fs` and libc++ < 9 needs
-`-lc++fs`. The core is otherwise deliberately near-dependency-free and
-C++17-portable (easy to adopt elsewhere, e.g. ROS), so downstream adopters on
-those toolchains must add the link flag; modern toolchains need nothing. Recorded
-as a constraint only - the decision (filesystem convenience in the core) stands.
+다중 문서 `include` 로더는 파일시스템 편의 기능(`createTreeFromFile` /
+`parseDefinitionFromFile`)을 코어 라이브러리에 두며, 이는 `<filesystem>`을
+끌어온다. C++17은 이를 제공하지만, 오래된 툴체인에서는 링크 시점에 헤더
+전용이 아니다: GCC < 9는 `-lstdc++fs`가, libc++ < 9는 `-lc++fs`가 필요하다.
+코어는 그 외에는 의도적으로 의존성이 거의 없고 C++17 이식성을 유지하므로(다른
+곳, 예: ROS에 채택하기 쉽게), 그런 툴체인을 쓰는 다운스트림 채택자는 링크
+플래그를 추가해야 한다; 최신 툴체인에는 아무것도 필요 없다. 제약으로만
+기록한다 - 결정(파일시스템 편의 기능을 코어에 둠)은 유지된다.
 
 ---
 
 ## 8. Deterministic re-execution prerequisites in the core (deferred)
 
-Timeline playback needs only the status stream and the per-tick tick time (core
-"Time"). Re-executing a recorded run - rebuilding the tree and ticking it so it
-makes the same decisions, with leaf results forced through the pre-tick hook -
-needs more from the core, found while reviewing the clock design:
+타임라인 재생에는 status 스트림과 틱별 tick time(코어 "Time")만 있으면 된다.
+기록된 실행을 재실행하는 것 - 트리를 재빌드하고 틱하여 같은 결정을 내리게
+하되, Leaf 결과는 틱 전 훅을 통해 강제하는 것 - 은 코어에 더 많은 것을
+요구하며, 시계 설계를 검토하는 중에 다음이 발견되었다:
 
-- **Stable node ids.** `uid()` is not required to be stable across processes or
-  rebuilds; logs and the replay hook need an id that is identical for the same definition in any
-  process (for example a pre-order index over the expanded tree).
-- **Halting a forced node safely.** A node whose `Running` was forced is halted
-  through its real `halt()`, which may run user code that touches hardware
-  (`onHalted`, a worker cancel). Needs a non-virtual halt entry point (like
-  `executeTick` / `tick`) or a halt hook - an API change once users override
-  `halt()`, so better decided before 1.0.
-- **Blackboard writes.** A forced leaf skips its output writes, so later reads
-  diverge; the blackboard cannot enumerate its keys for a snapshot. Options: a
-  blackboard write tap (also serves the entry-stamp idea in item 6) or per-scope
-  enumeration.
-- **Per-tick seams.** A passive recorder cannot see where a tick begins or ends
-  (no event for a tick without status changes) and cannot query the tick index.
-  Options: `onTickBegin` / `onTickEnd` observer callbacks, `Tree::tickIndex()`.
+- **안정적인 노드 ID.** `uid()`는 프로세스나 재빌드를 가로질러 안정적일
+  필요가 없다; 로그와 리플레이 훅에는 같은 정의에 대해 어느 프로세스에서든
+  동일한 ID(예: 확장된 트리에 대한 전위 순회 인덱스)가 필요하다.
+- **강제된 노드의 안전한 중단.** `Running`이 강제된 노드는 실제 `halt()`를 통해
+  중단되는데, 이는 하드웨어를 건드리는 사용자 코드(`onHalted`, 워커 취소)를
+  실행할 수 있다. 비가상 halt 진입점(`executeTick` / `tick`처럼) 또는 halt 훅이
+  필요하다 - 사용자가 `halt()`를 오버라이드하기 시작하면 API 변경이 되므로
+  1.0 전에 결정하는 것이 좋다.
+- **블랙보드 쓰기.** 강제된 Leaf는 출력 쓰기를 건너뛰므로 이후 읽기가
+  달라진다; 블랙보드는 스냅샷을 위해 키를 열거할 수 없다. 선택지: 블랙보드
+  쓰기 탭(항목 6의 엔트리 스탬프 아이디어에도 쓰임) 또는 스코프별 열거.
+- **틱별 이음새.** 수동적 기록기는 틱이 어디서 시작하고 끝나는지 볼 수
+  없고(status 변경이 없는 틱에는 이벤트가 없음) 틱 인덱스를 조회할 수 없다.
+  선택지: `onTickBegin` / `onTickEnd` 옵저버 콜백, `Tree::tickIndex()`.
 
-Open: which of these belong in the core now (they shape the log format) and
-which in the runner. Prerequisite for the record/replay work.
+열린 것: 이 중 어느 것이 지금 코어에 속하고(로그 형식을 좌우함) 어느 것이
+러너에 속하는지. 기록/리플레이 작업의 선행 조건이다.
 
 ---
 
 ## 9. Infinite `Repeat` over a synchronous child never yields (constraint; low priority)
 
-`Repeat` with `num_cycles` `-1` loops inside one tick while the child keeps
-succeeding synchronously (core "Built-in node return rules"): a synchronous
-child that always returns `Success` therefore never returns from `tick()`. The
-loop yields only when the child returns `Running`. This is inherent to the
-"repeat within one tick" rule and matches BT.CPP; it is a usage constraint, not
-a defect - an infinite `Repeat` is meant to wrap an action that is `Running`
-most of the time. Options if it ever bites: a per-tick cycle cap, or a `Running`
-yield after N synchronous cycles. Recorded as a constraint only.
+`num_cycles`가 `-1`인 `Repeat`는 자식이 동기적으로 계속 성공하는 동안 한 틱
+안에서 루프를 돈다(코어 "Built-in node return rules"): 따라서 항상 `Success`를
+반환하는 동기 자식은 `tick()`에서 결코 반환하지 않는다. 루프는 자식이
+`Running`을 반환할 때만 양보한다. 이는 "한 틱 안에서 반복" 규칙에 내재된
+것이며 BT.CPP와 일치한다; 결함이 아니라 사용상의 제약이다 - 무한 `Repeat`는
+대부분의 시간 `Running`인 액션을 감싸기 위한 것이다. 문제가 될 경우의 선택지:
+틱당 사이클 상한, 또는 N번의 동기 사이클 후 `Running` 양보. 제약으로만
+기록한다.
 
 
 ---
 
 ## Promotion rule
 
-When an item (a) has a decided direction and (b) a clear implementation scope,
-remove it from here and move it to the roadmap in [`prd.md`](requirements/prd.md) or to the
-relevant component spec.
+항목이 (a) 결정된 방향과 (b) 분명한 구현 범위를 갖추면, 여기서 제거하고
+[`prd.md`](requirements/prd.md)의 로드맵 또는 관련 컴포넌트 스펙으로 옮긴다.
