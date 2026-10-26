@@ -1,7 +1,5 @@
 # Chapter 3 - Writing your own nodes
 
-> Status: written
-
 Goal: write Action nodes and Condition nodes as classes, and configure them
 from JSON through **input ports**.
 

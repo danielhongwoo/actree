@@ -1,7 +1,5 @@
 # Chapter 9 - Splitting a tree across files
 
-> Status: written
-
 Goal: keep reusable trees in library files, load a tree from disk, and supply
 documents from somewhere other than the filesystem.
 

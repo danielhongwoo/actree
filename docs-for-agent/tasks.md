@@ -116,8 +116,6 @@ and queued next.
 
 - Google-style PascalCase naming is not applied yet (formatting only, not
   naming) - a large rename, deferred.
-- `features.md` intentionally has no Status marker; whether to drop the Status
-  markers in the other docs is an open style question, not scheduled.
 
 ## Workflow
 

@@ -1,7 +1,5 @@
 # Chapter 6 - Reacting to change and doing things at once
 
-> Status: written
-
 Goal: make a running tree notice when a condition changes, and run several
 actions during the same ticks.
 

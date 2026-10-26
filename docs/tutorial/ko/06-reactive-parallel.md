@@ -2,8 +2,6 @@
 
 *이 문서는 영문 원본 [06-reactive-parallel.md](../06-reactive-parallel.md)의 한글 번역이다. 내용이 다르면 영문 원본이 기준이다.*
 
-> Status: written
-
 목표: 실행 중인 트리가 condition의 변화를 알아차리게 하고, 여러 액션을 같은
 틱들 동안 함께 실행한다.
 

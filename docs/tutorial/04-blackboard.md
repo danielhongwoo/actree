@@ -1,7 +1,5 @@
 # Chapter 4 - Sharing data: the blackboard
 
-> Status: written
-
 Goal: pass data from one node to another, and between the tree and your C++
 code.
 

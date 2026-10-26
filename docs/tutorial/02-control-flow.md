@@ -1,7 +1,5 @@
 # Chapter 2 - Control flow: Sequence and Fallback
 
-> Status: written
-
 Goal: combine several actions into a decision, and understand how a status
 travels up the tree.
 

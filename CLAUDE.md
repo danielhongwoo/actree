@@ -123,8 +123,15 @@ guarantee:
   status, code file paths, build/test results, or links to implementation
   notes). Cross-references between peer (design) docs are allowed.
 - **Document status**: mark the authoring status (written / draft / scaffold)
-  near the top of each doc's body. A higher-layer doc does not track the status
-  of a lower-layer doc.
+  near the top of each **working doc** - the requirements, the specs, and the
+  decision log - since that status serves the authors and the review loop. A
+  higher-layer doc does not track the status of a lower-layer doc.
+- **Reader-facing docs carry no process metadata**: the README, the features
+  overview, the tutorial, and the examples are written for library users, so
+  they have no status marker or other authoring/agent bookkeeping (review
+  state, task IDs, "TODO for the agent" notes). Before adding anything to a
+  doc, ask who reads it; if only the authors or agents need it, it belongs in
+  `docs-for-agent/`, not in a reader-facing doc.
 - README is a "whole-project description" doc, so it is not a higher-layer doc
   under this layering rule (free to reference anything; but if requirement-like
   content creeps in, split it out).

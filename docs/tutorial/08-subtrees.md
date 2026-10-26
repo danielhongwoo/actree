@@ -1,7 +1,5 @@
 # Chapter 8 - Reusing trees: subtrees
 
-> Status: written
-
 Goal: give trees names, use one tree inside another, and control exactly which
 data crosses the boundary between them.
 

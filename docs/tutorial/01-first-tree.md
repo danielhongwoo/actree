@@ -1,7 +1,5 @@
 # Chapter 1 - Your first tree
 
-> Status: written
-
 Goal: build the library, write a program that loads a one-node tree from JSON,
 run it, and see what happens when something goes wrong.
 

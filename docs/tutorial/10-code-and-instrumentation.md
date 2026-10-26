@@ -1,7 +1,5 @@
 # Chapter 10 - Trees in code, and watching them run
 
-> Status: written
-
 Goal: build a tree without JSON, observe every status change while it runs,
 and override a node's result from outside for testing.
 

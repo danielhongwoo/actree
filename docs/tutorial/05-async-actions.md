@@ -1,7 +1,5 @@
 # Chapter 5 - Long-running actions
 
-> Status: written
-
 Goal: write actions that take many ticks to finish, drive the tree from your
 application's main loop, and stop a running action cleanly.
 

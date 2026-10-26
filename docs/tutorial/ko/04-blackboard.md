@@ -2,8 +2,6 @@
 
 *이 문서는 영문 원본 [04-blackboard.md](../04-blackboard.md)의 한글 번역이다. 내용이 다르면 영문 원본이 기준이다.*
 
-> Status: written
-
 목표: 노드에서 노드로, 그리고 트리와 C++ 코드 사이에서 데이터를 전달한다.
 
 ## The problem

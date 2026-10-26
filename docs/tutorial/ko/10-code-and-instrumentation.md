@@ -2,8 +2,6 @@
 
 *이 문서는 영문 원본 [10-code-and-instrumentation.md](../10-code-and-instrumentation.md)의 한글 번역이다. 내용이 다르면 영문 원본이 기준이다.*
 
-> Status: written
-
 목표: JSON 없이 트리를 빌드하고, 실행 중 모든 status 변화를 관찰하고, 테스트를
 위해 바깥에서 노드의 결과를 덮어쓴다.
 

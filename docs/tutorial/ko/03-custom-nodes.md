@@ -2,8 +2,6 @@
 
 *이 문서는 영문 원본 [03-custom-nodes.md](../03-custom-nodes.md)의 한글 번역이다. 내용이 다르면 영문 원본이 기준이다.*
 
-> Status: written
-
 목표: Action 노드와 Condition 노드를 클래스로 작성하고, **입력 포트**를 통해
 JSON에서 설정한다.
 

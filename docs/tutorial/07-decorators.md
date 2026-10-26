@@ -1,7 +1,5 @@
 # Chapter 7 - Decorator nodes and error handling
 
-> Status: written
-
 Goal: change how a single child behaves - retry it, repeat it, invert it, limit
 its time - and guarantee cleanup when something fails.
 

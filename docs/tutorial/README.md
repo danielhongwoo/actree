@@ -1,7 +1,5 @@
 # Actree tutorial
 
-> Status: written
-
 A step-by-step guide to building behavior trees with actree. Each chapter
 introduces one idea, shows a complete program you can compile and run, and
 shows the output it prints. Read the chapters in order: later chapters assume
