@@ -49,7 +49,8 @@ Guidelines와 아래 1절, 3절에서 온다.
     노드는 **소유하지 않는 raw 포인터**로 자식을 참조한다. 그 수명은 `Tree`가
     보장한다.
 - **const 정확성**, 적절한 곳에서는 값으로 전달/이동, 불필요한 할당 회피.
-- 경고를 오류로 취급한다: `-Wall -Wextra`로 빌드한다.
+- 경고 없이 빌드한다: `-Wall -Wextra`가 항상 켜져 있고, CI는 `ACTREE_WERROR=ON`으로
+  경고를 오류로 취급한다.
 
 ### 3. Restricted constructs (MISRA C++:2023-informed)
 
@@ -287,7 +288,7 @@ MISRA C++:2023이 이를 제한하는 이유:
 
 - **clang-format**: 저장소 루트의 `.clang-format`에 따른 통일된 포매팅.
 - **clang-tidy**: 아래 clang-tidy 정책 참고.
-- **컴파일러 경고**: `-Wall -Wextra`(CMake에서 설정).
+- **컴파일러 경고**: `-Wall -Wextra`(CMake에서 설정); CI에서는 `ACTREE_WERROR=ON`.
 - **3절(제한된 구성 요소)**: 설계와 코드 리뷰로 강제한다. 현재의 무료 툴링은
   MISRA C++:2023을 완전히 검사하지 못한다(그러려면 적합성을 갖춘 상용 분석기가
   필요하다).

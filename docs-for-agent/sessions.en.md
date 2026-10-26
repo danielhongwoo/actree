@@ -11,7 +11,7 @@ of each other's way.
 
 ## The shared state (all committed, all in the repo)
 
-- [`tasks.md`](tasks.en.md) - the board (Now / Next / Done). The single place that
+- [`tasks.md`](tasks.en.md) - the board (Now / Done / Next / Later / Parking lot). The single place that
   says what is active and who owns it.
 - [`active/`](active) - one handoff note per in-progress task
   (`active/<task>.md`): the resume point, decisions made, and the next step.

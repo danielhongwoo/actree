@@ -38,7 +38,7 @@
 
 ### D. Feasibility and constraints (at least a shallow check)
 
-- 의존성 없는 C++17로 구현 가능하다.
+- C++17로, 벤더링한 JSON 파서(yyjson) 외의 서드파티 의존성 없이 구현 가능하다.
 - 기존 아키텍처와의 상호작용과 리스크를 고려했다: 단일 스레드 틱 모델, 블랙보드
   (한정된 `std::variant` + 뮤텍스, 복사를 반환하는 접근자),
   `ThreadedActionNode` 계약, `Result<T>` 오류 처리, 팩토리 / JSON 빌드 경로.

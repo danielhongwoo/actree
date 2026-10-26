@@ -25,4 +25,4 @@ Rules:
 
 Contents:
 
-- [`tasks.md`](tasks.en.md) - the task board (Now / Next / Later / Parking lot).
+- [`tasks.md`](tasks.en.md) - the task board (Now / Done / Next / Later / Parking lot).

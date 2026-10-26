@@ -43,7 +43,8 @@ propose a concrete fix.
 
 ### D. Feasibility and constraints (at least a shallow check)
 
-- Implementable in dependency-free C++17.
+- Implementable in C++17 with no third-party dependency beyond the vendored
+  JSON parser (yyjson).
 - Interactions and risks with the existing architecture are considered:
   single-threaded tick model, blackboard (bounded `std::variant` + mutex,
   copy-returning accessor), `ThreadedActionNode` contract, `Result<T>` error

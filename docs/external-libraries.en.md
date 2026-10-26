@@ -34,9 +34,10 @@ enter the shipped library.
 The tree-definition format is JSON (see `spec/tree-format.md`). Parsing happens
 only at tree build (`createTreeFromJson`), never on the tick path, so build-time
 allocation is acceptable; the constraints that bite are **no exceptions**,
-**controlled allocation**, and **simplicity**. A hand-rolled parser (`src/json.cpp`)
-is the starting point; this evaluation is about replacing it with a small,
-well-tested library.
+**controlled allocation**, and **simplicity**. At the time of the evaluation a
+hand-rolled parser (`src/json.cpp`) was the starting point, and the evaluation
+was about replacing it with a small, well-tested library (see Decision below
+for the outcome).
 
 | Library | Lang / model | Exceptions | Allocation | Serialize | Size | Fit |
 |---|---|---|---|---|---|---|

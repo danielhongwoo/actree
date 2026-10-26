@@ -56,7 +56,8 @@ handle them locally.
     `Tree` guarantees their lifetime.
 - **const correctness**, pass/move by value where appropriate, avoid
   unnecessary allocations.
-- Treat warnings as errors: build with `-Wall -Wextra`.
+- Build warning-free: `-Wall -Wextra` is always on, and CI builds with
+  `ACTREE_WERROR=ON` so warnings are errors there.
 
 ### 3. Restricted constructs (MISRA C++:2023-informed)
 
@@ -305,7 +306,7 @@ the value types are known at compile time.
 
 - **clang-format**: unified formatting per the repo-root `.clang-format`.
 - **clang-tidy**: see the clang-tidy policy below.
-- **Compiler warnings**: `-Wall -Wextra` (set in CMake).
+- **Compiler warnings**: `-Wall -Wextra` (set in CMake); `ACTREE_WERROR=ON` in CI.
 - **Section 3 (restricted constructs)**: enforced by design and code review; the
   current free tooling does not fully check MISRA C++:2023 (that would need a
   conforming commercial analyzer).

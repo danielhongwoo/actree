@@ -8,7 +8,7 @@
 
 ## The shared state (all committed, all in the repo)
 
-- [`tasks.md`](tasks.md) - 보드(Now / Next / Done). 무엇이 진행 중이고 누가
+- [`tasks.md`](tasks.md) - 보드(Now / Done / Next / Later / Parking lot). 무엇이 진행 중이고 누가
   소유하는지를 말하는 유일한 장소.
 - [`active/`](active) - 진행 중인 태스크마다 하나의 인계 노트
   (`active/<task>.md`): 재개 지점, 내려진 결정, 다음 단계. 이것이 다른 세션은 볼

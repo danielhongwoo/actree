@@ -76,8 +76,8 @@ Sequence dereferences end()") over vague concerns.
 - Tests cover the spec's normative behavior and the edge cases: empty children,
   `halt()` while Idle vs Running, re-tick after a terminal/latched result,
   `Result` error paths, scope isolation and bidirectional remapping, subtree
-  expansion plus unknown-name/cycle/depth build errors, and (when implemented)
-  the instrumentation on-change/halt/forced-result behavior.
+  expansion plus unknown-name/cycle/depth build errors, and the
+  instrumentation on-change/halt/forced-result behavior.
 - Tests assert behavior, not just run it. They are deterministic (threaded tests
   are bounded and join).
 - A bug fix comes with a test that fails without the fix.

@@ -22,4 +22,4 @@
 
 내용:
 
-- [`tasks.md`](tasks.md) - 태스크 보드(Now / Next / Later / Parking lot).
+- [`tasks.md`](tasks.md) - 태스크 보드(Now / Done / Next / Later / Parking lot).
