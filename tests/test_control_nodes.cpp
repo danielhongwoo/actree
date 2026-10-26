@@ -1128,3 +1128,464 @@ TEST(TryCatch, RemembersTryPositionAcrossTicks) {
   EXPECT_EQ(try_b->ticks, 2);
   EXPECT_EQ(catch_c->ticks, 0);
 }
+
+TEST(Sequence, ChildFailureIsImmediateLaterChildNotTicked) {
+  Bag b;
+  auto* seq = b.add<SequenceNode>("seq", cfg());
+  auto* a = b.add<Scripted>("a", cfg());
+  auto* c = b.add<Scripted>("c", cfg());
+  a->script = {Status::Failure};
+  c->script = {Status::Success};
+  seq->addChild(a);
+  seq->addChild(c);
+  EXPECT_EQ(seq->executeTick(), Status::Failure);
+  EXPECT_EQ(c->ticks, 0);  // catches: ticking every child before deciding
+}
+
+TEST(Fallback, ChildSuccessIsImmediateLaterChildNotTicked) {
+  Bag b;
+  auto* fb = b.add<FallbackNode>("fb", cfg());
+  auto* a = b.add<Scripted>("a", cfg());
+  auto* c = b.add<Scripted>("c", cfg());
+  a->script = {Status::Success};
+  c->script = {Status::Failure};
+  fb->addChild(a);
+  fb->addChild(c);
+  EXPECT_EQ(fb->executeTick(), Status::Success);
+  EXPECT_EQ(c->ticks, 0);  // catches: ticking every child before deciding
+}
+
+TEST(Fallback, RemembersRunningPosition) {
+  Bag b;
+  auto* fb = b.add<FallbackNode>("fb", cfg());
+  auto* a = b.add<Scripted>("a", cfg());
+  auto* c = b.add<Scripted>("c", cfg());
+  auto* d = b.add<Scripted>("d", cfg());
+  a->script = {Status::Failure};
+  c->script = {Status::Running, Status::Success};
+  d->script = {Status::Success};
+  fb->addChild(a);
+  fb->addChild(c);
+  fb->addChild(d);
+  EXPECT_EQ(fb->executeTick(), Status::Running);
+  EXPECT_EQ(d->ticks, 0);
+  EXPECT_EQ(fb->executeTick(), Status::Success);
+  EXPECT_EQ(a->ticks, 1);  // catches: re-evaluating from the start (reactive)
+  EXPECT_EQ(d->ticks, 0);  // catches: reaching past the Running child
+}
+
+namespace {
+// Scripted whose script position survives halt(): a reactive parent halts the
+// non-Running siblings every tick, which would otherwise replay entry 0.
+class Persistent : public Scripted {
+ public:
+  using Scripted::Scripted;
+  void halt() override {
+    ++halts;
+    // Deliberately skips Scripted::halt() (which rewinds the script); only the
+    // status reset is wanted here.
+    ActionNode::halt();  // NOLINT(bugprone-parent-virtual-call)
+  }
+};
+}  // namespace
+
+TEST(ReactiveSequence, HaltsRunningChildThatIsNoLongerSelected) {
+  Bag b;
+  auto* rs = b.add<ReactiveSequenceNode>("rs", cfg());
+  auto* a = b.add<Persistent>("a", cfg());
+  auto* c = b.add<Scripted>("c", cfg());
+  a->script = {Status::Success, Status::Running};
+  c->script = {Status::Running};
+  rs->addChild(a);
+  rs->addChild(c);
+  EXPECT_EQ(rs->executeTick(), Status::Running);  // c running
+  EXPECT_EQ(rs->executeTick(), Status::Running);  // a now running: c halted
+  EXPECT_EQ(c->halts, 1);  // catches: leaving a de-selected child Running
+  EXPECT_EQ(c->ticks, 1);
+}
+
+TEST(ReactiveFallback, ReevaluatesFromStartEveryTick) {
+  Bag b;
+  auto* rf = b.add<ReactiveFallbackNode>("rf", cfg());
+  auto* a = b.add<Scripted>("a", cfg());
+  auto* c = b.add<Scripted>("c", cfg());
+  a->script = {Status::Failure};
+  c->script = {Status::Running, Status::Success};
+  rf->addChild(a);
+  rf->addChild(c);
+  EXPECT_EQ(rf->executeTick(), Status::Running);
+  EXPECT_EQ(rf->executeTick(), Status::Success);
+  EXPECT_EQ(a->ticks, 2);  // catches: latching the Running child (Fallback)
+}
+
+TEST(ReactiveFallback, HigherPrioritySuccessHaltsRunningLowerChild) {
+  Bag b;
+  auto* rf = b.add<ReactiveFallbackNode>("rf", cfg());
+  auto* a = b.add<Persistent>("a", cfg());
+  auto* c = b.add<Scripted>("c", cfg());
+  a->script = {Status::Failure, Status::Success};
+  c->script = {Status::Running};
+  rf->addChild(a);
+  rf->addChild(c);
+  EXPECT_EQ(rf->executeTick(), Status::Running);  // c running
+  EXPECT_EQ(rf->executeTick(), Status::Success);  // a succeeds first
+  EXPECT_EQ(c->halts, 1);  // catches: returning Success without halting c
+  EXPECT_EQ(c->ticks, 1);  // catches: ticking c before/after a decided
+}
+
+TEST(ReactiveFallback, HigherPriorityRunningHaltsRunningLowerChild) {
+  Bag b;
+  auto* rf = b.add<ReactiveFallbackNode>("rf", cfg());
+  auto* a = b.add<Persistent>("a", cfg());
+  auto* c = b.add<Scripted>("c", cfg());
+  a->script = {Status::Failure, Status::Running};
+  c->script = {Status::Running};
+  rf->addChild(a);
+  rf->addChild(c);
+  EXPECT_EQ(rf->executeTick(), Status::Running);  // c running
+  EXPECT_EQ(rf->executeTick(), Status::Running);  // a now running: c halted
+  EXPECT_EQ(c->halts, 1);  // catches: not halting children other than Running
+  EXPECT_EQ(c->ticks, 1);
+}
+
+TEST(ReactiveFallback, AllChildrenFailReturnsFailure) {
+  Bag b;
+  auto* rf = b.add<ReactiveFallbackNode>("rf", cfg());
+  auto* a = b.add<Scripted>("a", cfg());
+  auto* c = b.add<Scripted>("c", cfg());
+  a->script = {Status::Failure};
+  c->script = {Status::Failure};
+  rf->addChild(a);
+  rf->addChild(c);
+  EXPECT_EQ(rf->executeTick(), Status::Failure);  // catches: Running/Success
+  EXPECT_EQ(c->ticks, 1);  // catches: stopping at the first Failure
+}
+
+TEST(ReactiveFallback, SuccessIsImmediateLaterChildNotTicked) {
+  Bag b;
+  auto* rf = b.add<ReactiveFallbackNode>("rf", cfg());
+  auto* a = b.add<Scripted>("a", cfg());
+  auto* c = b.add<Scripted>("c", cfg());
+  a->script = {Status::Success};
+  c->script = {Status::Failure};
+  rf->addChild(a);
+  rf->addChild(c);
+  EXPECT_EQ(rf->executeTick(), Status::Success);
+  EXPECT_EQ(c->ticks, 0);  // catches: ticking every child before deciding
+}
+
+TEST(Parallel, SuccessCountReachedSucceedsAndHaltsRunningChild) {
+  Bag b;
+  auto* par = b.add<ParallelNode>("par", cfgPorts({{"success_count", "2"}}));
+  auto* a = b.add<Scripted>("a", cfg());
+  auto* c = b.add<Scripted>("c", cfg());
+  auto* d = b.add<Scripted>("d", cfg());
+  a->script = {Status::Running, Status::Success};
+  c->script = {Status::Success};
+  d->script = {Status::Running};
+  par->addChild(a);
+  par->addChild(c);
+  par->addChild(d);
+  EXPECT_EQ(par->executeTick(), Status::Running);  // 1 of 2 so far
+  EXPECT_EQ(par->executeTick(), Status::Success);  // 2 of 2 reached
+  EXPECT_EQ(d->halts, 1);  // catches: waiting for all / not halting d
+}
+
+TEST(Parallel, FailureCountAboveOneToleratesFewerFailures) {
+  Bag b;
+  auto* par = b.add<ParallelNode>(
+      "par", cfgPorts({{"success_count", "1"}, {"failure_count", "2"}}));
+  auto* a = b.add<Scripted>("a", cfg());
+  auto* c = b.add<Scripted>("c", cfg());
+  auto* d = b.add<Scripted>("d", cfg());
+  a->script = {Status::Failure};
+  c->script = {Status::Running, Status::Failure};
+  d->script = {Status::Running};
+  par->addChild(a);
+  par->addChild(c);
+  par->addChild(d);
+  EXPECT_EQ(par->executeTick(), Status::Running);  // 1 failure < 2
+  EXPECT_EQ(par->executeTick(), Status::Failure);  // 2 failures >= 2
+  EXPECT_EQ(d->halts, 1);  // catches: failure_count ignored (default 1)
+}
+
+TEST(Parallel, UnreachableSuccessThresholdFailsImmediately) {
+  // success_count 3 (all) with failure_count 3: a single failure makes the
+  // success threshold unreachable, so the node fails without waiting for the
+  // failure threshold.
+  Bag b;
+  auto* par = b.add<ParallelNode>("par", cfgPorts({{"failure_count", "3"}}));
+  auto* a = b.add<Scripted>("a", cfg());
+  auto* c = b.add<Scripted>("c", cfg());
+  auto* d = b.add<Scripted>("d", cfg());
+  a->script = {Status::Running, Status::Failure};
+  c->script = {Status::Running};
+  d->script = {Status::Running};
+  par->addChild(a);
+  par->addChild(c);
+  par->addChild(d);
+  EXPECT_EQ(par->executeTick(), Status::Running);
+  EXPECT_EQ(par->executeTick(), Status::Failure);  // catches: waiting for 3
+  EXPECT_EQ(c->halts, 1);
+  EXPECT_EQ(d->halts, 1);
+}
+
+TEST(Parallel, ReturnsRunningWhileUndecided) {
+  // One success, one failure, one running: neither threshold (2/2) is met and
+  // success is still reachable, so the node stays Running.
+  Bag b;
+  auto* par = b.add<ParallelNode>(
+      "par", cfgPorts({{"success_count", "2"}, {"failure_count", "2"}}));
+  auto* a = b.add<Scripted>("a", cfg());
+  auto* c = b.add<Scripted>("c", cfg());
+  auto* d = b.add<Scripted>("d", cfg());
+  a->script = {Status::Success};
+  c->script = {Status::Failure};
+  d->script = {Status::Running};
+  par->addChild(a);
+  par->addChild(c);
+  par->addChild(d);
+  EXPECT_EQ(par->executeTick(), Status::Running);  // catches: early verdict
+  EXPECT_EQ(d->ticks, 1);
+}
+
+TEST(Parallel, HaltMidRoundHaltsRunningChildren) {
+  Bag b;
+  auto* par = b.add<ParallelNode>("par", cfg());
+  auto* a = b.add<Scripted>("a", cfg());
+  auto* c = b.add<Scripted>("c", cfg());
+  a->script = {Status::Running};
+  c->script = {Status::Running};
+  par->addChild(a);
+  par->addChild(c);
+  EXPECT_EQ(par->executeTick(), Status::Running);
+  par->halt();
+  EXPECT_EQ(a->halts, 1);  // catches: halt() resetting only the node itself
+  EXPECT_EQ(c->halts, 1);
+  EXPECT_EQ(par->status(), Status::Idle);
+}
+
+TEST(Parallel, NegativeSuccessCountIsRelativeToChildCount) {
+  // success_count -2 with 3 children = 2: the verdict comes at the second
+  // success (after c, d were ticked), not at the first (1) nor never (3).
+  Bag b;
+  auto* par = b.add<ParallelNode>("par", cfgPorts({{"success_count", "-2"}}));
+  auto* a = b.add<Scripted>("a", cfg());
+  auto* c = b.add<Scripted>("c", cfg());
+  auto* d = b.add<Scripted>("d", cfg());
+  a->script = {Status::Success};
+  c->script = {Status::Running};
+  d->script = {Status::Success};
+  par->addChild(a);
+  par->addChild(c);
+  par->addChild(d);
+  EXPECT_EQ(par->executeTick(), Status::Success);  // catches: -2 read as all
+  EXPECT_EQ(d->ticks, 1);                          // catches: -2 read as 1
+}
+
+TEST(ParallelAll, UnresolvedRefFailureCountReadsAsDefault) {
+  auto bb = Blackboard::create();
+  Bag b;
+  NodeConfig c;
+  c.blackboard = bb;
+  c.ports = {{"failure_count", "{missing}"}};
+  auto* pa = b.add<ParallelAllNode>("pa", c);
+  auto* a = b.add<Scripted>("a", cfg());
+  auto* d = b.add<Scripted>("d", cfg());
+  a->script = {Status::Failure};
+  d->script = {Status::Success};
+  pa->addChild(a);
+  pa->addChild(d);
+  EXPECT_EQ(pa->executeTick(), Status::Failure);  // catches: unresolved -> all
+}
+
+TEST(ParallelAll, SingleChildRelaysSuccess) {
+  Bag b;
+  auto* pa = b.add<ParallelAllNode>("pa", cfg());
+  auto* a = b.add<Scripted>("a", cfg());
+  a->script = {Status::Success};
+  pa->addChild(a);
+  EXPECT_EQ(pa->executeTick(), Status::Success);  // catches: threshold 0
+}
+
+TEST(IfThenElse, ThenBranchFailurePropagates) {
+  Bag b;
+  auto* ite = b.add<IfThenElseNode>("ite", cfg());
+  auto* cond = b.add<Scripted>("cond", cfg());
+  auto* then_b = b.add<Scripted>("then", cfg());
+  auto* else_b = b.add<Scripted>("else", cfg());
+  cond->script = {Status::Success};
+  then_b->script = {Status::Failure};
+  else_b->script = {Status::Success};
+  ite->addChild(cond);
+  ite->addChild(then_b);
+  ite->addChild(else_b);
+  EXPECT_EQ(ite->executeTick(), Status::Failure);  // catches: then -> Success
+  EXPECT_EQ(else_b->ticks, 0);  // catches: falling through to else
+}
+
+TEST(IfThenElse, HaltWhileConditionRunningResetsCondition) {
+  Bag b;
+  auto* ite = b.add<IfThenElseNode>("ite", cfg());
+  auto* cond = b.add<Scripted>("cond", cfg());
+  auto* then_b = b.add<Scripted>("then", cfg());
+  cond->script = {Status::Running};
+  then_b->script = {Status::Success};
+  ite->addChild(cond);
+  ite->addChild(then_b);
+  EXPECT_EQ(ite->executeTick(), Status::Running);  // condition running
+  ite->halt();
+  EXPECT_EQ(cond->halts, 1);  // catches: halting only a latched branch
+  EXPECT_EQ(ite->status(), Status::Idle);
+  EXPECT_EQ(ite->executeTick(), Status::Running);
+  EXPECT_EQ(cond->ticks, 2);
+}
+
+TEST(WhileDoElse, HaltWhileConditionRunningResetsCondition) {
+  Bag b;
+  auto* wde = b.add<WhileDoElseNode>("wde", cfg());
+  auto* cond = b.add<Scripted>("cond", cfg());
+  auto* do_b = b.add<Scripted>("do", cfg());
+  cond->script = {Status::Running};
+  do_b->script = {Status::Success};
+  wde->addChild(cond);
+  wde->addChild(do_b);
+  EXPECT_EQ(wde->executeTick(), Status::Running);  // condition running
+  wde->halt();
+  EXPECT_EQ(cond->halts, 1);  // catches: halting only the branches
+  EXPECT_EQ(wde->status(), Status::Idle);
+  EXPECT_EQ(do_b->halts, 0);
+}
+
+TEST(WhileDoElse, ElseBranchFailurePropagates) {
+  Bag b;
+  auto* wde = b.add<WhileDoElseNode>("wde", cfg());
+  auto* cond = b.add<Scripted>("cond", cfg());
+  auto* do_b = b.add<Scripted>("do", cfg());
+  auto* else_b = b.add<Scripted>("else", cfg());
+  cond->script = {Status::Failure};
+  do_b->script = {Status::Success};
+  else_b->script = {Status::Failure};
+  wde->addChild(cond);
+  wde->addChild(do_b);
+  wde->addChild(else_b);
+  EXPECT_EQ(wde->executeTick(), Status::Failure);  // catches: else -> Success
+  EXPECT_EQ(do_b->ticks, 0);
+  EXPECT_EQ(else_b->halts, 1);  // terminal -> children reset to Idle
+}
+
+TEST(Switch, UnresolvedVariableSelectsDefault) {
+  auto bb = Blackboard::create();
+  Bag b;
+  NodeConfig c;
+  c.blackboard = bb;
+  c.ports = {{"variable", "{v}"}, {"case_1", "a"}};
+  auto* sw = b.add<SwitchNode>("sw", c);
+  auto* ca = b.add<Scripted>("ca", cfg());
+  auto* def = b.add<Scripted>("def", cfg());
+  ca->script = {Status::Failure};
+  def->script = {Status::Success};
+  sw->addChild(ca);
+  sw->addChild(def);
+  EXPECT_EQ(sw->executeTick(), Status::Success);  // "v" never set -> default
+  EXPECT_EQ(ca->ticks, 0);  // catches: unresolved read as "" or as case 1
+  EXPECT_EQ(def->ticks, 1);
+}
+
+TEST(Switch, AbsentCasePortNeverMatches) {
+  auto bb = Blackboard::create();
+  Bag b;
+  NodeConfig c;
+  c.blackboard = bb;
+  c.ports = {{"variable", "{v}"}, {"case_2", "a"}};  // case_1 absent
+  auto* sw = b.add<SwitchNode>("sw", c);
+  auto* ca = b.add<Scripted>("ca", cfg());
+  auto* cb = b.add<Scripted>("cb", cfg());
+  auto* def = b.add<Scripted>("def", cfg());
+  ca->script = {Status::Failure};
+  cb->script = {Status::Success};
+  def->script = {Status::Failure};
+  sw->addChild(ca);
+  sw->addChild(cb);
+  sw->addChild(def);
+  EXPECT_TRUE(bb->set<std::string>("v", "a"));
+  EXPECT_EQ(sw->executeTick(), Status::Success);
+  EXPECT_EQ(ca->ticks, 0);  // catches: an absent case_i treated as a wildcard
+  EXPECT_EQ(cb->ticks, 1);
+}
+
+TEST(Switch, FirstMatchingCaseWins) {
+  auto bb = Blackboard::create();
+  Bag b;
+  NodeConfig c;
+  c.blackboard = bb;
+  c.ports = {{"variable", "{v}"}, {"case_1", "a"}, {"case_2", "a"}};
+  auto* sw = b.add<SwitchNode>("sw", c);
+  auto* ca = b.add<Scripted>("ca", cfg());
+  auto* cb = b.add<Scripted>("cb", cfg());
+  auto* def = b.add<Scripted>("def", cfg());
+  ca->script = {Status::Success};
+  cb->script = {Status::Failure};
+  def->script = {Status::Failure};
+  sw->addChild(ca);
+  sw->addChild(cb);
+  sw->addChild(def);
+  EXPECT_TRUE(bb->set<std::string>("v", "a"));
+  EXPECT_EQ(sw->executeTick(), Status::Success);
+  EXPECT_EQ(ca->ticks, 1);  // catches: last match wins
+  EXPECT_EQ(cb->ticks, 0);
+}
+
+TEST(Switch, LiteralVariableMatchesCase) {
+  Bag b;
+  auto* sw = b.add<SwitchNode>(
+      "sw", cfgPorts({{"variable", "b"}, {"case_1", "a"}, {"case_2", "b"}}));
+  auto* ca = b.add<Scripted>("ca", cfg());
+  auto* cb = b.add<Scripted>("cb", cfg());
+  auto* def = b.add<Scripted>("def", cfg());
+  ca->script = {Status::Failure};
+  cb->script = {Status::Success};
+  def->script = {Status::Failure};
+  sw->addChild(ca);
+  sw->addChild(cb);
+  sw->addChild(def);
+  EXPECT_EQ(sw->executeTick(), Status::Success);
+  EXPECT_EQ(cb->ticks, 1);  // catches: requiring a {ref} variable
+  EXPECT_EQ(def->ticks, 0);
+}
+
+TEST(Switch, HaltWithNothingRunningHaltsNoChild) {
+  Bag b;
+  auto* sw =
+      b.add<SwitchNode>("sw", cfgPorts({{"variable", "a"}, {"case_1", "a"}}));
+  auto* ca = b.add<Scripted>("ca", cfg());
+  auto* def = b.add<Scripted>("def", cfg());
+  ca->script = {Status::Success};
+  def->script = {Status::Success};
+  sw->addChild(ca);
+  sw->addChild(def);
+  sw->halt();               // Idle: nothing to halt
+  EXPECT_EQ(ca->halts, 0);  // catches: halting every child unconditionally
+  EXPECT_EQ(def->halts, 0);
+  EXPECT_EQ(sw->status(), Status::Idle);
+}
+
+TEST(TryCatch, HaltWhenIdleOrTerminalHaltsNoChild) {
+  Bag b;
+  auto* tc = b.add<TryCatchNode>("tc", cfg());
+  auto* try_a = b.add<Scripted>("try_a", cfg());
+  auto* catch_c = b.add<Scripted>("catch", cfg());
+  try_a->script = {Status::Success};
+  catch_c->script = {Status::Success};
+  tc->addChild(try_a);
+  tc->addChild(catch_c);
+  tc->halt();                  // Idle
+  EXPECT_EQ(try_a->halts, 0);  // catches: halting every child unconditionally
+  EXPECT_EQ(catch_c->halts, 0);
+  EXPECT_EQ(tc->executeTick(), Status::Success);
+  const int after_verdict = try_a->halts;
+  tc->halt();  // terminal: children already reset to Idle
+  EXPECT_EQ(try_a->halts, after_verdict);
+  EXPECT_EQ(catch_c->halts, 0);
+  EXPECT_EQ(tc->status(), Status::Idle);
+}

@@ -420,3 +420,79 @@ TEST_F(IncludeFile, SymlinkEscapingRootIsError) {
   EXPECT_FALSE(f.createTreeFromFile(path("main.json")).hasValue());
   std::filesystem::remove(outside, ec);
 }
+
+// The single-tree form (an inline `root` node, no local `trees`) composes with
+// `include`: its SubTree resolves against the merged set. This is distinct from
+// an inline root alongside a LOCAL `trees` table, which is rejected
+// (Subtree.InlineRootWithTreesIsError).
+TEST(Include, InlineRootComposesWithIncludedTrees) {
+  ActionTreeFactory f;
+  registerOk(f);
+  SourceResolver r =
+      mapResolver({{"lib", R"({ "trees": { "Grasp": { "type": "ok" } } })"}});
+  const std::string entry = R"({
+    "include": ["lib"],
+    "root": { "type": "Sequence", "children": [
+      { "type": "ok" }, { "type": "SubTree", "id": "Grasp" } ] }
+  })";
+  Result<Tree> built = f.createTreeFromJson(entry, r);
+  ASSERT_TRUE(built.hasValue()) << built.error();
+  EXPECT_EQ(built.value().tickOnce(), Status::Success);
+}
+
+// A SubTree cycle spanning two documents (A in "a" references B in "b", which
+// references A) is a subtree cycle error on the merged set. The message must
+// name the cycle, not merely the depth bound hit by unbounded expansion.
+TEST(Include, SubtreeCycleAcrossDocumentsIsError) {
+  ActionTreeFactory f;
+  registerOk(f);
+  SourceResolver r = mapResolver({
+      {"a", R"({ "trees": { "A": { "type": "Sequence", "children": [
+              { "type": "ok" }, { "type": "SubTree", "id": "B" } ] } } })"},
+      {"b", R"({ "trees": { "B": { "type": "SubTree", "id": "A" } } })"},
+  });
+  const std::string entry = R"({ "include": ["a", "b"], "root": "A" })";
+  Result<Tree> built = f.createTreeFromJson(entry, r);
+  ASSERT_FALSE(built.hasValue());
+  EXPECT_NE(built.error().find("cycle"), std::string::npos) << built.error();
+}
+
+// The resolver-less parseDefinitionFromJson rejects a non-empty `include`
+// (and says a resolver is required), instead of silently ignoring it.
+TEST(Include, ParseWithoutResolverRejectsNonEmptyInclude) {
+  Result<TreeSet> def = ActionTreeFactory::parseDefinitionFromJson(
+      R"({ "include": ["x"], "root": { "type": "ok" } })");
+  ASSERT_FALSE(def.hasValue());
+  EXPECT_NE(def.error().find("resolver"), std::string::npos) << def.error();
+}
+
+// On the filesystem path the `from` handed to the resolver is the referring
+// file's canonical path: observed through the resolution-failure message,
+// which identifies the failing reference and its referring document. For the
+// entry's own include that is the entry file; for a nested include it is the
+// intermediate file, not the entry (a loader resolving everything against the
+// entry would name main.json for both).
+TEST_F(IncludeFile, ResolveErrorNamesReferringFileCanonicalPath) {
+  write("sub/mid.json", R"({ "include": ["missing.json"] })");
+  write("main.json",
+        R"({ "include": ["sub/mid.json"], "root": { "type": "ok" } })");
+  ActionTreeFactory f;
+  registerOk(f);
+  Result<Tree> nested = f.createTreeFromFile(path("main.json"));
+  ASSERT_FALSE(nested.hasValue());
+  const std::string mid =
+      std::filesystem::canonical(dir_ / "sub/mid.json").string();
+  EXPECT_NE(nested.error().find("[missing.json] from [" + mid + "]"),
+            std::string::npos)
+      << nested.error();
+
+  write("main2.json",
+        R"({ "include": ["gone.json"], "root": { "type": "ok" } })");
+  Result<Tree> direct = f.createTreeFromFile(path("main2.json"));
+  ASSERT_FALSE(direct.hasValue());
+  const std::string main2 =
+      std::filesystem::canonical(dir_ / "main2.json").string();
+  EXPECT_NE(direct.error().find("[gone.json] from [" + main2 + "]"),
+            std::string::npos)
+      << direct.error();
+}

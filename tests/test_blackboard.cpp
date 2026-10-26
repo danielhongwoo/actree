@@ -56,3 +56,45 @@ TEST(Blackboard, ContainsAndClear) {
   EXPECT_FALSE(bb->contains("b"));
   EXPECT_FALSE(bb->get("a").has_value());
 }
+
+// clear() removes only the local scope's private entries; it does not follow a
+// bound key into the parent scope. A clear that walked the binding chain would
+// erase the parent's "outer".
+TEST(Blackboard, ClearDoesNotFollowBoundKeys) {
+  auto root = Blackboard::create();
+  ASSERT_TRUE(root->set<int>("outer", 1));
+  std::unordered_map<std::string, ScopeBinding> remap;
+  remap["inner"] = ScopeBinding{ScopeBinding::Kind::ParentKey, "outer"};
+  auto child = Blackboard::createChild(root, remap);
+  ASSERT_TRUE(child->set<int>("priv", 2));
+  ASSERT_TRUE(child->contains("inner"));
+
+  child->clear();
+  EXPECT_FALSE(child->contains("priv"));
+  EXPECT_TRUE(child->contains("inner"));  // still reaches the parent entry
+  EXPECT_TRUE(root->contains("outer"));
+  EXPECT_EQ(std::get<int>(*root->get("outer")), 1);
+}
+
+// A "{key}" lookup returns the entry as-is when it is stored as T, and
+// converts it when it is stored as a string. An implementation that only
+// handled string entries would return nullopt for the double/bool entries.
+TEST(Blackboard, TypedLookupAsIsOrConvertedFromString) {
+  auto bb = Blackboard::create();
+  ASSERT_TRUE(bb->set<double>("d", 2.5));
+  ASSERT_TRUE(bb->set<bool>("b", true));
+  ASSERT_TRUE(bb->set<std::string>("ds", "2.5"));
+  ASSERT_TRUE(bb->set<std::string>("bs", "false"));
+
+  Bag bag;
+  NodeConfig c;
+  c.blackboard = bb;
+  c.ports = {{"d", "{d}"}, {"b", "{b}"}, {"ds", "{ds}"}, {"bs", "{bs}"}};
+  auto* node = bag.add<Scripted>("n", c);
+
+  EXPECT_EQ(node->getInput<double>("d").value_or(0.0), 2.5);   // as-is
+  EXPECT_EQ(node->getInput<bool>("b").value_or(false), true);  // as-is
+  EXPECT_EQ(node->getInput<double>("ds").value_or(0.0), 2.5);  // converted
+  ASSERT_TRUE(node->getInput<bool>("bs").has_value());
+  EXPECT_FALSE(*node->getInput<bool>("bs"));  // converted
+}

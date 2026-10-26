@@ -69,6 +69,16 @@ TEST(ThreadedAction, HaltCancelsAndJoins) {
   EXPECT_EQ(node.status(), Status::Idle);
 }
 
+// Ticks until the node leaves Running, bounded (~200 ms at most).
+static Status pollToCompletion(TreeNode& node) {
+  Status s = node.executeTick();
+  for (int i = 0; i < 200 && s == Status::Running; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    s = node.executeTick();
+  }
+  return s;
+}
+
 class ThrowingThreaded : public ThreadedActionNode {
  public:
   using ThreadedActionNode::ThreadedActionNode;
@@ -76,6 +86,15 @@ class ThrowingThreaded : public ThreadedActionNode {
  protected:
   Status work() override { throw std::runtime_error("boom"); }
 };
+
+// An exception in work() must not escape the worker (std::terminate); it is
+// reported as Failure through the tick interface.
+TEST(ThreadedAction, ExceptionInWorkReportsFailure) {
+  NodeConfig cfg;
+  ThrowingThreaded node("throws", cfg);
+  EXPECT_EQ(pollToCompletion(node), Status::Failure);
+  EXPECT_EQ(node.status(), Status::Failure);
+}
 
 class CountingThreaded : public ThreadedActionNode {
  public:
@@ -88,6 +107,32 @@ class CountingThreaded : public ThreadedActionNode {
     return isHaltRequested() ? Status::Failure : Status::Success;
   }
 };
+
+// After a completed activation is reset by halt(), the next tick starts a
+// fresh activation: work() runs again and the result is reported anew (a stale
+// halt request or a consumed future would break this).
+TEST(ThreadedAction, ReentryAfterCompletionRunsWorkAgain) {
+  NodeConfig cfg;
+  CountingThreaded node("count", cfg);
+  EXPECT_EQ(pollToCompletion(node), Status::Success);
+  node.halt();  // resets the latched result
+  EXPECT_EQ(node.status(), Status::Idle);
+  EXPECT_EQ(pollToCompletion(node), Status::Success);
+  EXPECT_EQ(node.runs, 2);
+}
+
+// halt() on an Idle node (no worker ever started) is a no-op that returns at
+// once: nothing to join, status stays Idle.
+TEST(ThreadedAction, HaltWhenIdleIsNoOp) {
+  NodeConfig cfg;
+  CountingThreaded node("count", cfg);
+  const auto t0 = std::chrono::steady_clock::now();
+  node.halt();
+  const auto elapsed = std::chrono::steady_clock::now() - t0;
+  EXPECT_EQ(node.status(), Status::Idle);
+  EXPECT_EQ(node.runs, 0);
+  EXPECT_LT(elapsed, std::chrono::milliseconds(100));
+}
 
 // Records the hook order and the thread each hook ran on.
 class LoggingThreaded : public ThreadedActionNode {
@@ -113,3 +158,16 @@ class LoggingThreaded : public ThreadedActionNode {
     log.push_back("complete");
   }
 };
+
+// onStart() runs on the tick thread before the worker starts, the work runs on
+// another thread, and onComplete() runs on the tick thread afterwards with the
+// worker's result.
+TEST(ThreadedAction, OnStartThenWorkThenOnCompleteWithResult) {
+  NodeConfig cfg;
+  LoggingThreaded node("log", cfg);
+  EXPECT_EQ(pollToCompletion(node), Status::Failure);
+  ASSERT_EQ(node.log, (std::vector<std::string>{"start", "work", "complete"}));
+  EXPECT_EQ(node.tick_thread, std::this_thread::get_id());
+  EXPECT_NE(node.work_thread, std::this_thread::get_id());
+  EXPECT_EQ(node.completed_with, Status::Failure);
+}

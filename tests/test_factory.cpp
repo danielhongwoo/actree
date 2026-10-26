@@ -253,3 +253,118 @@ TEST(BuiltinChildCount, RangesAreEnforcedAtBuild) {
   })")
                   .hasValue());
 }
+
+// createTreeFromDefinition(TreeSet): a named root plus a SubTree with a
+// boundary remap builds and ticks; the subtree's write crosses into the root
+// scope. A build that ignored the named-tree table could not resolve "Sub".
+TEST(Factory, DefinitionTreeSetBuildsAndTicks) {
+  ActionTreeFactory factory;
+  factory.registerSimpleAction("write42", [](TreeNode& n) {
+    n.setOutput<int>("dst", 42);
+    return Status::Success;
+  });
+  factory.registerSimpleAction("expect42", [](TreeNode& n) {
+    auto v = n.getInput<int>("src");
+    return (v && *v == 42) ? Status::Success : Status::Failure;
+  });
+  NodeDef sub;
+  sub.type = "SubTree";
+  sub.subtree_id = "Sub";
+  sub.remap = {{"inner", "{outer}"}};
+  NodeDef check;
+  check.type = "expect42";
+  check.ports = {{"src", "{outer}"}};
+  NodeDef main;
+  main.type = "Sequence";
+  main.children = {sub, check};
+  NodeDef body;
+  body.type = "write42";
+  body.ports = {{"dst", "{inner}"}};
+
+  TreeSet set;
+  set.trees["Main"] = main;
+  set.trees["Sub"] = body;
+  set.root = set.trees["Main"];
+
+  Result<Tree> built = factory.createTreeFromDefinition(set);
+  ASSERT_TRUE(built.hasValue()) << built.error();
+  EXPECT_EQ(built.value().tickOnce(), Status::Success);
+  EXPECT_TRUE(built.value().blackboard()->contains("outer"));
+}
+
+// createTreeFromDefinition(NodeDef): a single anonymous tree with ports, built
+// over a caller-supplied blackboard. The literal port and the "{v}" reference
+// must both reach the node, and the supplied blackboard must be the tree's.
+TEST(Factory, DefinitionNodeDefBuildsWithPorts) {
+  ActionTreeFactory factory;
+  factory.registerSimpleAction("sum_is_ten", [](TreeNode& n) {
+    auto a = n.getInput<int>("a");
+    auto b = n.getInput<int>("b");
+    return (a && b && *a + *b == 10) ? Status::Success : Status::Failure;
+  });
+  auto bb = Blackboard::create();
+  ASSERT_TRUE(bb->set<int>("v", 7));
+  NodeDef def;
+  def.type = "sum_is_ten";
+  def.ports = {{"a", "3"}, {"b", "{v}"}};
+
+  Result<Tree> built = factory.createTreeFromDefinition(def, bb);
+  ASSERT_TRUE(built.hasValue()) << built.error();
+  EXPECT_EQ(built.value().blackboard(), bb);
+  EXPECT_EQ(built.value().tickOnce(), Status::Success);
+}
+
+namespace {
+// A custom node type registered through registerNodeType<T>; counts how many
+// instances the factory constructed.
+class CountingAction : public ActionNode {
+ public:
+  CountingAction(const std::string& n, const NodeConfig& c) : ActionNode(n, c) {
+    ++built;
+  }
+  static int
+      built;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+  Status tick() override { return Status::Success; }
+};
+int CountingAction::built =
+    0;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+}  // namespace
+
+// registerNodeType<T> / registerBuilder make an id visible to isRegistered,
+// and createTreeFromJson instantiates nodes through the registered builder:
+// the custom type is constructed and the custom builder runs (its flag is set
+// and the node it returns is ticked).
+TEST(Factory, RegisterNodeTypeAndBuilderRoundTrip) {
+  ActionTreeFactory factory;
+  EXPECT_FALSE(factory.isRegistered("counting"));
+  EXPECT_FALSE(factory.isRegistered("flagged"));
+  factory.registerNodeType<CountingAction>("counting");
+  bool builder_ran = false;
+  int flagged_ticks = 0;
+  factory.registerBuilder(
+      "flagged", [&](const std::string& name, const NodeConfig& config) {
+        builder_ran = true;
+        return std::make_unique<SimpleActionNode>(name, config,
+                                                  [&flagged_ticks](TreeNode&) {
+                                                    ++flagged_ticks;
+                                                    return Status::Success;
+                                                  });
+      });
+  EXPECT_TRUE(factory.isRegistered("counting"));
+  EXPECT_TRUE(factory.isRegistered("flagged"));
+
+  const int before = CountingAction::built;
+  Result<Tree> built = factory.createTreeFromJson(R"({
+    "root": { "type": "Sequence", "children": [
+      { "type": "counting" }, { "type": "flagged", "name": "f" } ] }
+  })");
+  ASSERT_TRUE(built.hasValue()) << built.error();
+  EXPECT_EQ(CountingAction::built, before + 1);
+  EXPECT_TRUE(builder_ran);
+  EXPECT_EQ(built.value().tickOnce(), Status::Success);
+  EXPECT_EQ(flagged_ticks, 1);
+  const auto& nodes = built.value().nodes();
+  ASSERT_EQ(nodes.size(), 3U);
+  EXPECT_EQ(nodes[1]->registrationId(), "counting");
+  EXPECT_EQ(nodes[2]->name(), "f");
+}
