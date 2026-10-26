@@ -32,6 +32,11 @@ and queued next.
 
 ## Done (recent milestones)
 
+- **Injectable clock + tick time** - core.md "Time" spec (`b76b552`) and
+  implementation (`41c69dd`): Clock / ManualClock, one read per tick
+  accumulated into a non-decreasing tick time, Timeout/Delay on tick time,
+  strict numeric port conversion, `examples/clock.cpp`, docs (+ko).
+
 - **Built-in node: TryCatch** - control node for error handling: children
   `0..N-2` are the try body (run in order like a `Sequence`), the last child is
   the catch. All try children succeeding -> `Success` (catch skipped); the first
