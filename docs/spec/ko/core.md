@@ -41,9 +41,11 @@ enum class Status { Idle, Running, Success, Failure };
   - `Status executeTick()`: `tick()`을 호출하고 그 결과를 status로 기록한다
     (유일한 공개 실행 경로).
   - `virtual Status tick()` (protected, 순수 가상): 각 노드의 실제 동작.
-  - `virtual void halt()`: `Running` 노드와 그 자손을 중단하고 `Idle`로
-    리셋한다. (노드는 자신의 규칙이 그렇게 정하면 `halt()`를 가로질러 래치된
-    종료 결과를 유지할 수 있다(MAY). `RunOnce`가 그렇게 하는 유일한 내장
+  - `virtual void halt()`: 노드를 어떤 status에서든 - `Running`이든 유지된
+    종료 결과든 - `Idle`로 리셋하고, `Idle`이 아닌 모든 자손을 중단한다. 이미
+    `Idle`인 노드에 대해서는 no-op다. 이것이 아래 내장 규칙들이 가리키는 일반
+    halt 계약이다. (노드는 자신의 규칙이 그렇게 정하면 `halt()`를 가로질러
+    래치된 종료 결과를 유지할 수 있다(MAY). `RunOnce`가 그렇게 하는 유일한 내장
     노드로, 리셋하지 않고 종료 status에 머문다 - 아래 그 규칙 참고.)
   - `status()`, `name()`, `uid()`, `registrationId()`, `config()`.
   - `getInput<T>(key) -> std::optional<T>`, `setOutput<T>(key, value) -> bool`.
@@ -97,6 +99,18 @@ enum class Status { Idle, Running, Success, Failure };
   호출된다). 워커가 예외를 잡아 `Status::Failure`를 보고한다.
 - **결과 지연**: 완료는 워커가 끝나는 순간이 아니라 다음 틱(노드가 폴링될 때)에
   트리에 보이게 된다.
+- **수명 주기 훅과 스레드 친화성**: `onStart()`는 워커를 띄우는 틱에, `work()`가
+  시작되기 전에 틱 스레드에서 실행된다. `work()`는 워커 스레드에서 실행된다.
+  `onComplete(result)`는 완료를 관찰하는 틱에, `work()`가 반환한 뒤 그 결과와
+  함께 틱 스레드에서 실행된다(`work()`가 예외를 던졌거나 `Idle`을 반환했으면
+  `Failure`). `halt()`로 끝난 활성화는 `onComplete()`에 결코 도달하지 않으며, 그
+  결과는 버려진다. 입력 포트는 `onStart()`에서 읽어야 하고(MUST) 출력 포트는
+  `onComplete()`에서 써야 한다(MUST) - 이 둘이 틱 스레드에서 실행되는 유일한
+  훅이다. `work()`는 포트를 건드리면 안 된다(MUST NOT)(위의 블랙보드 규칙 참고).
+- **종료 결과는 halt까지 유지된다**: 완료되면 노드는 종료 status를 유지하며 이후
+  틱에서 워커를 다시 띄우지 않는다. `halt()`가 노드를 `Idle`로 리셋하며, 그 뒤의
+  다음 틱이 새 활성화를 시작한다. `Idle`인 노드에 대한 `halt()`는 no-op다(취소하거나
+  조인할 것이 없다).
 
 주의 사항: 워커는 입력 스냅샷에 대해 동작하며 실행 중에 이뤄진 블랙보드 변경을
 보지 못한다(실행 중 반응성 없음). 각 활성화는 스레드 하나를 사용한다(경계가
@@ -106,20 +120,29 @@ enum class Status { Idle, Running, Success, Failure };
 
 ## Built-in node return rules (normative)
 
-Control 노드:
+Control 노드. 자신의 규칙이 달리 정하지 않는 한, Control 노드는 종료 status를
+반환하는 틱에 모든 자식을 `Idle`로 리셋한다. 그래서 종료 결과를 유지하는
+자식(예: `ThreadedActionNode`)이 부모의 다음 진입에서 그것을 재생하지 않는다.
+달리 정하는 내장 노드가 하나 있다: `SequenceWithMemory`는 `Failure` 시 이미
+성공한 자식들을 `Success`에 남겨 둔다(그것이 그 노드가 기억하는 진행이다).
 
 - `Sequence`: 앞에서부터 틱한다. 자식이 `Failure`면 즉시 `Failure`(진행을
   리셋). 모두 `Success`면 `Success`. `Running` 위치를 기억한다.
-- `SequenceWithMemory`: 동일하되, `Failure` 시 진행을 리셋하지 않는다(다음
-  틱에서 실패한 자식부터 재개).
+- `SequenceWithMemory`: 동일하되, `Failure` 시 진행을 리셋하지 않는다: 실패한
+  자식과 그 뒤의 자식들은 중단되고, 그 앞의 자식들은 `Success` status를
+  유지하며, 다음 틱은 실패한 자식부터 재개한다. `Success` 시에는 `Sequence`처럼
+  모든 자식이 리셋된다.
 - `Fallback`: 자식이 `Success`면 즉시 `Success`. 모두 `Failure`면 `Failure`.
   `Running` 위치를 기억한다.
-- `ReactiveSequence` / `ReactiveFallback`: 매 틱 처음부터 재평가한다. `Running`
-  자식이 아닌 자식들은 중단된다.
+- `ReactiveSequence` / `ReactiveFallback`: 매 틱 처음부터 재평가한다. `Running`을
+  반환하는 매 틱에서 `Running`인 자식이 아닌 모든 자식은 중단된다(그래서 이전
+  틱에 `Running`이었다가 더 이상 선택되지 않는 자식은 그것을 선택 해제하는 틱에
+  중단된다). 종료 결과에서는 모든 자식이 리셋된다.
 - `Parallel`: 한 틱에 모든 자식을 틱한다. 성공 수 >= 성공 임계값이면 `Success`,
   실패 수 >= 실패 임계값(또는 성공 임계값을 더 이상 만족할 수 없는 경우)이면
   `Failure`, 그 외에는 `Running`. 임계값 포트: `success_count`(기본 -1 = 전체),
-  `failure_count`(기본 1). 음수 값은 자식 수에 대한 상대값이다.
+  `failure_count`(기본 1). 음수 값은 자식 수에 대한 상대값이다. 자식 수보다 큰
+  `success_count`는 결코 만족될 수 없으며 계약 위반이다(틱될 때 `LogicError`).
 - `ParallelAll`: 자신의 **모든** 자식을 평가한다(`Sequence`/`Fallback`처럼 먼저
   결판난 자식에서 즉시 끝내지 않는다). 다만 `Parallel`과 달리 각 자식을 **라운드당
   최대 한 번** 틱하고(라운드는 하나의 진입-판정 구간이다: 모든 자식이 `Idle`인
@@ -185,8 +208,10 @@ Control 노드:
   선택하며, 선택된 자식이 종료 status를 반환한 후에도 그렇다. **variable에
   반응형**: 현재 `Running`인 자식이 없으면(첫 틱, 또는 종료 결과 이후) 선택된
   자식을 직접 틱한다. 어떤 자식이 `Running`인 동안 선택이 바뀌면, 그 실행 중인
-  자식을 중단한 후 새 선택을 틱한다. 선택된 자식의 status를 반환한다. `halt()`는
-  현재 `Running`인 자식(있다면)을 중단하고 `Idle`로 리셋한다.
+  자식을 중단한 후 새 선택을 틱한다. 선택된 자식의 status를 반환한다. 종료
+  결과에서는 모든 자식이 `Idle`로 리셋되므로(일반 Control 노드 규칙), 자신의
+  결과를 유지하는 자식도 다시 선택되면 처음부터 다시 실행된다. `halt()`는 현재
+  `Running`인 자식(있다면)을 중단하고 `Idle`로 리셋한다.
 - `TryCatch`: **자식 2개 이상** - 자식 `0 .. N-2`가 **try** 본문이고 마지막
   자식(`N-1`)이 **catch**다(2자식 `TryCatch`는 try 자식 하나와 catch 하나). try
   본문을 `Sequence`처럼 순서대로 실행한다(앞에서부터 틱하고, `Running`인 try
@@ -206,7 +231,8 @@ Control 노드:
   catch 래치를 지운다. 그래서 이후 진입은 try 본문부터 다시 시작한다. 반응형이
   아니다: `Running`인 try 자식은 재평가되지 않고 기다려진다. `halt()`는 `Running`인
   자식(try 자식이든 catch든)을 중단하고 `Idle`로 리셋하며 catch 래치를 지운다
-  (노드가 이미 `Idle`이거나 종료 상태면 no-op).
+  (노드가 이미 `Idle`이면 no-op; 종료 상태인 `TryCatch`는 다른 모든 노드처럼
+  `Idle`로 리셋된다).
 
 Decorator 노드:
 
@@ -214,7 +240,9 @@ Decorator 노드:
 - `ForceSuccess`/`ForceFailure`: 자식이 `Running`이면 `Running`, 그 외에는 각각
   `Success`/`Failure`.
 - `KeepRunningUntilFailure`: 자식이 계속 성공하는 동안 `Running`, 실패 시
-  `Failure`.
+  `Failure`. 자식은 매 `Success` 후에(그래서 다음 틱에 처음부터 다시 실행된다)
+  그리고 종료시키는 `Failure`에서 `Idle`로 리셋된다. `Running`인 자식은
+  `Running`으로 통과한다. `halt()`는 자식이 `Idle`이 아니면 자식을 중단한다.
 - `RunOnce` (포트 없음): 자식을 한 번 완료까지 실행한 뒤 그 결과를 래치하고
   노드의 남은 수명 동안 재생한다. 진입 틱(아무것도 래치되지 않은 채 노드가
   `Idle`인 동안 수행되는 틱: 첫 틱, 또는 아래에 설명된 진행 중 `halt()` 리셋
@@ -235,16 +263,24 @@ Decorator 노드:
   처음부터 다시 시작한다. (actree에는 `SKIPPED` status가 없으므로, 완료된
   `RunOnce`는 skip을 보고하는 대신 자식의 실제 결과를 재생한다.)
 - `Repeat` (포트 `num_cycles`, 기본 1, -1 = 무한): 자식이 주어진 횟수만큼
-  성공할 때까지 반복한다. 자식 실패 시 즉시 `Failure`.
+  성공할 때까지 반복한다. 자식 실패 시 즉시 `Failure`. 자식은 사이클 사이에
+  `Idle`로 리셋된다. `Running`인 자식은 사이클을 세지 않고 노드를 `Running`으로
+  만들며, 그 사이클은 다음 틱에 이어진다. 지금까지 완료한 사이클 수는 `halt()`
+  시와 노드 자신의 종료 결과 시에 잊히므로, 매 진입은 0부터 시작한다.
 - `RetryUntilSuccessful` (포트 `num_attempts`, 기본 1, -1 = 무한): 자식 실패 시
-  재시도한다. 성공 시 `Success`, 소진 시 `Failure`.
+  재시도한다. 성공 시 `Success`, 소진 시 `Failure`. 자식은 시도 사이에 `Idle`로
+  리셋된다. `Running`인 자식은 시도를 소비하지 않고 노드를 `Running`으로 만들며,
+  그 시도는 다음 틱에 이어진다. 지금까지 사용한 시도 수는 `halt()` 시와 노드
+  자신의 종료 결과 시에 잊히므로, 매 진입은 0부터 시작한다.
 - `Timeout`과 `Delay`는 다음 용어를 공유한다. **실행(run)**은 진행 중인 실행이
   없을 때 노드의 실제 틱(강제된 결과가 아닌)에서 시작한다. 그 진입 틱에서 노드는
   포트를 `int` 밀리초로 읽고 - 없거나, 정수가 아니거나, 음수이거나, 범위를
   벗어난 값은 0으로 읽는다 - 현재 tick time("Time" 참조)을 실행의 시작으로
   삼는다. 둘 다 실행 동안 고정된다. **경과(elapsed)** 시간은 현재 tick time에서
   시작을 뺀 값이며, (밀리초로 반올림하지 않고) 전체 정밀도로 포트 값과 비교한다. 실행은 노드가 종료
-  status를 반환하거나 중단(halt)될 때 끝난다. `halt()`는 자식이 `Idle`이
+  status를 반환하거나 중단(halt)될 때 끝난다. 자식의 종료 결과는 자식을 리셋하지
+  않고 그대로 전달되므로, 자신의 결과를 유지하는 자식(`ThreadedActionNode`)은
+  중단될 때까지 다음 실행에서 그것을 재생한다. `halt()`는 자식이 `Idle`이
   아니면 자식을 중단하고(그래서 종료 결과를 가진 자식도 리셋된다), 진행 중인
   실행을 끝내고, 노드를 `Idle`로 리셋한다. pre-tick
   훅이 노드 자신에게 강제한 결과는 실행을 시작하지도 끝내지도 않는다.
@@ -273,7 +309,8 @@ Action 노드:
   복사된다). `SetBlackboard`는 복사 소스 `{src}`에 값이 없거나(복사할 것이 없음)
   쓰기가 거부되면(예: `output_key`가 읽기 전용 리터럴 바인딩 키로 해석되는 경우)
   `Failure`를 반환한다. 쓰기 가능한 키에 쓰인 리터럴 `value`는 항상 성공한다.
-  리프 노드(자식 없음)다.
+  `output_key` 또는 `value` 포트가 없는 것은 잘못된 구성이며 `Failure`를
+  반환한다. Leaf 노드(자식 없음)다.
 
 자식 수 규칙. 일반 카테고리 규칙(Leaf 0, Decorator 1, Control >= 1) 외에, 내장
 노드 타입은 더 엄격한 자식 수 범위를 선언할 수 있다(MAY)(`IfThenElse` = 2 또는
@@ -360,9 +397,9 @@ Action 노드:
   status를 보유하지 않는다: 그것을 틱하면 본문을 틱하고 본문의 status를 변경
   없이 반환하며, 어떤 래치도 추가하지 않는다. 본문이 종료 status를 반환한
   `SubTree`를 다시 틱하는 것은 본문이 하는 대로 한다(본문이 자신의 재진입을
-  관장한다). `halt()`는 모든 본문 상태에 대해 정의되며, 일반 halt 계약과
-  일관된다: 본문이 `Running`이면 본문을 중단하고 `Idle`로 리셋하며, 본문이 이미
-  `Idle`이거나 종료 상태이면 no-op다.
+  관장한다). `halt()`는 일반 halt 계약(Node model 참고)을 따른다: 본문이
+  `Idle`이 아니면 본문을 중단하고 - 종료 결과를 가진 본문도 리셋된다 -
+  `SubTree`를 `Idle`로 리셋한다. `SubTree` 자신이 `Idle`일 때만 no-op다.
 - **스코프 생성.** 각 `SubTree` 인스턴스는 `SubTree` 노드가 속한 스코프를 부모로
   하는 자식 스코프 하나를 생성한다. 같은 이름 붙은 트리의 두 인스턴스는 두 개의
   독립된 스코프를 얻는다. 키는 Scope 규칙에 따라 해석된다. `SubTree` 경계에서
@@ -479,7 +516,8 @@ Action 노드:
 코어는 노드의 기록된 status가 **변할** 때마다 - 새로 기록된 status가 노드의 이전
 status와 다를 때 - 옵저버에게 알린다. 변하지 않은 status를 기록하는
 `executeTick`(예: `Running`에 머무는 노드)은 알리지 **않는다**. `halt()`에 의해
-일어나는 전이(`Running -> Idle` 리셋)는 status 변화이며 관찰된다. 그래서 소비자는
+일어나는 전이(`Running -> Idle` 또는 `Success`/`Failure -> Idle` 리셋)는 status
+변화이며 관찰된다. 그래서 소비자는
 반응형 형제가 노드를 중단한 후 그 노드가 `Running`에 멈춰 있는 것을 결코 보지
 않는다.
 
@@ -556,10 +594,15 @@ status 스트림에 각 틱의 tick time을 더한 것 위에 세워진다("Time
   `{ id, text }`다. `ref`는 식별자가 `from`인 문서에 적힌 그대로의 참조
   문자열이고, resolver는 참조된 문서의 `text`와 안정적인 canonical `id`를
   반환한다(두 해석이 같은 문서를 가리키는 것은 그 `id`가 같을 때 그리고
-  그때뿐이다). 합성은 `id`를 키로 삼아, 둘 이상의 경로로 도달한 문서를 중복
-  제거하고(한 번만 병합, 중복 아님), include 사이클을 검출하며(현재 include
-  경로에 이미 있는 `id`로 재진입 - 직접 self-include 포함 - 은 에러 Result), 또한
-  그 문서 자신의 `include` 엔트리를 해석할 때 넘기는 `from`으로 쓴다. 엔트리
+  그때뿐이다). `id`는 비어 있지 않아야 한다(MUST) - 빈 식별자는 인메모리 엔트리
+  문서를 위해 예약되어 있다 - 그리고 빈 `id`를 반환하는 resolver는 생성이 에러
+  Result를 반환하게 한다. 합성은 `id`를 키로 삼아, 둘 이상의 경로로 도달한
+  문서를 중복 제거하고(한 번만 병합, 중복 아님), include 사이클을 검출하며(현재
+  include 경로에 이미 있는 `id`로 재진입 - 직접 self-include 포함 - 은 에러
+  Result), include 경로를 한정하며(트리의 최대 깊이보다 깊은 경로 - 엔트리
+  문서가 깊이 1이고 중첩된 `include` 하나마다 1을 더한다 - 는 에러 Result;
+  Subtrees의 깊이 한계 참고), 또한 그 문서 자신의 `include` 엔트리를 해석할 때
+  넘기는 `from`으로 쓴다. 엔트리
   문서의 식별자는 진입 호출에 따라 다르다: `createTreeFromFile(path)` /
   `parseDefinitionFromFile(path)` 경로에서는 엔트리 파일의 canonical 경로다(그리고
   엔트리 자신의 `include` 엔트리에 대한 `from`이 된다). bare
@@ -602,6 +645,10 @@ status 스트림에 각 틱의 tick time을 더한 것 위에 세워진다("Time
 
 ## Open questions
 
+- 진행 중인 워커가 없는 `ThreadedActionNode`에 pre-tick 훅이 `Running`을
+  강제하면 워커를 띄우지 않는다. 다음 실제 틱이 무엇을 반환하는지는 명시되지
+  않았다(중단된 활성화 이후라면 그 활성화의 버려진 결과를 관찰할 수도 있다).
+  후보 규칙: 다음 실제 틱이 `Failure`를 반환하는 계약 위반.
 - 외부 모니터로의 전송을 위한 status 스트림의 와이어 형태(코어 `TreeObserver` /
   `PreTickHook` 탭은 존재하나, 직렬화된 프로토콜은 존재하지 않는다). 틱마다의
   tick time을 어떻게 직렬화하는지, 그리고 그것이 프로토콜이 제안한 이벤트

@@ -106,8 +106,9 @@ their JSON shape.
 ] }
 ```
 
-- `SetBlackboard`: a leaf action. Port `output_key` names the entry to write;
-  `value` is the literal to store, or a `{src}` reference to copy.
+- `SetBlackboard`: a Leaf action. Port `output_key` names the entry to write;
+  `value` is the literal to store, or a `{src}` reference to copy. Both ports
+  are required: a missing one fails at tick (see core.md).
 
 ```json
 { "type": "SetBlackboard", "ports": { "output_key": "answer", "value": "42" } }
@@ -267,7 +268,11 @@ tick-time behavior, scope rules, or the status state machine.
   subtree-reference cycle (between trees); both are build-time errors. The depth
   bound and the cycle/unknown-name checks of core.md "Subtrees" apply to the
   fully merged, fully expanded node graph, regardless of how the trees are
-  distributed across documents.
+  distributed across documents. The include chain itself is bounded by the same
+  depth limit: the number of documents on one include path (the entry document
+  is depth 1; each nested `include` adds 1) may not exceed the maximum tree
+  depth, so a resolver that keeps producing new documents cannot recurse without
+  bound; exceeding it makes tree creation return an error Result.
 
 ## Node manifest (proposed, not settled)
 

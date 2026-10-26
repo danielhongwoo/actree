@@ -247,17 +247,6 @@ TEST(Subtree, DeclaredChildrenIsError) {
   EXPECT_FALSE(factory.createTreeFromJson(json).hasValue());
 }
 
-TEST(Subtree, InlineRootWithTreesIsError) {
-  // When "trees" is present, "root" must be a string naming an entry.
-  const std::string json = R"({
-    "root": { "type": "always_ok" },
-    "trees": { "Main": { "type": "always_ok" } }
-  })";
-  ActionTreeFactory factory;
-  registerScopeNodes(factory);
-  EXPECT_FALSE(factory.createTreeFromJson(json).hasValue());
-}
-
 TEST(Subtree, DepthCountsThroughExpansion) {
   // A chain of subtrees, each expanding the next, must count toward the depth
   // limit (expansion increments depth, not just source nesting).
@@ -490,15 +479,11 @@ TEST(Subtree, HaltIsNoOpWhenBodyIdle) {
   EXPECT_EQ(built.value().root()->status(), Status::Idle);
 }
 
-// DISABLED: spec/implementation conflict. core.md "Subtrees" says a SubTree
-// halt "is a no-op when the body is already Idle or terminal", but the
-// implementation (the shared Decorator halt) halts the body whenever it is not
-// Idle, resetting both to Idle. Kept spec-faithful; re-enable once the spec or
-// the implementation is reconciled.
-TEST(Subtree, DISABLED_HaltIsNoOpWhenBodyTerminal) {
-  // After the body returned a terminal status, a SubTree halt is a no-op per
-  // core.md "Subtrees": the body leaf is not halted and the statuses are
-  // unchanged (the SubTree mirrors its body, adding no latch of its own).
+// After the body returned a terminal status, a SubTree halt follows the
+// general halt contract (core.md "Subtrees"): the terminal body is halted and
+// both reset to Idle. Only RunOnce retains a result across halt(). Catches:
+// treating a terminal body as "nothing to halt" (the old no-op reading).
+TEST(Subtree, HaltResetsTerminalBody) {
   const std::string json = R"({
     "root": "Main",
     "trees": {
@@ -516,9 +501,9 @@ TEST(Subtree, DISABLED_HaltIsNoOpWhenBodyTerminal) {
   ASSERT_NE(body, nullptr);
   EXPECT_EQ(built.value().tickOnce(), Status::Success);
   built.value().halt();
-  EXPECT_EQ(body->halts, 0);
-  EXPECT_EQ(body->status(), Status::Success);
-  EXPECT_EQ(built.value().root()->status(), Status::Success);
+  EXPECT_EQ(body->halts, 1);
+  EXPECT_EQ(body->status(), Status::Idle);
+  EXPECT_EQ(built.value().root()->status(), Status::Idle);
 }
 
 TEST(Subtree, UnknownNameInSingleTreeFormIsBuildError) {

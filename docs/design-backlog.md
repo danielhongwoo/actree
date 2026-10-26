@@ -316,6 +316,20 @@ which in the runner. Prerequisite for the record/replay work.
 
 ---
 
+## 9. Infinite `Repeat` over a synchronous child never yields (constraint; low priority)
+
+`Repeat` with `num_cycles` `-1` loops inside one tick while the child keeps
+succeeding synchronously (core "Built-in node return rules"): a synchronous
+child that always returns `Success` therefore never returns from `tick()`. The
+loop yields only when the child returns `Running`. This is inherent to the
+"repeat within one tick" rule and matches BT.CPP; it is a usage constraint, not
+a defect - an infinite `Repeat` is meant to wrap an action that is `Running`
+most of the time. Options if it ever bites: a per-tick cycle cap, or a `Running`
+yield after N synchronous cycles. Recorded as a constraint only.
+
+
+---
+
 ## Promotion rule
 
 When an item (a) has a decided direction and (b) a clear implementation scope,

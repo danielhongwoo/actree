@@ -42,10 +42,13 @@ enum class Status { Idle, Running, Success, Failure };
     (the only public execution path).
   - `virtual Status tick()` (protected, pure virtual): each node's actual
     behavior.
-  - `virtual void halt()`: stops a `Running` node and its descendants, resetting
-    to `Idle`. (A node MAY retain a latched terminal result across `halt()` where
-    its own rule says so; `RunOnce` is the one built-in that does, staying at its
-    terminal status instead of resetting - see its rule below.)
+  - `virtual void halt()`: resets the node to `Idle` from any status - `Running`
+    or a retained terminal result - and halts every descendant that is not
+    `Idle`; a no-op on a node that is already `Idle`. This is the general halt
+    contract the built-in rules below refer to. (A node MAY retain a latched
+    terminal result across `halt()` where its own rule says so; `RunOnce` is the
+    one built-in that does, staying at its terminal status instead of
+    resetting - see its rule below.)
   - `status()`, `name()`, `uid()`, `registrationId()`, `config()`.
   - `getInput<T>(key) -> std::optional<T>`, `setOutput<T>(key, value) -> bool`.
   - `tickTime() -> std::chrono::nanoseconds`: the current tick time (see
@@ -101,6 +104,19 @@ Contract (normative):
   `std::terminate`); the worker catches it and reports `Status::Failure`.
 - **Result latency**: completion becomes visible to the tree on the next tick
   (when the node is polled), not at the instant the worker finishes.
+- **Lifecycle hooks and thread affinity**: `onStart()` runs on the tick thread
+  on the tick that launches the worker, before `work()` starts; `work()` runs on
+  the worker thread; `onComplete(result)` runs on the tick thread, on the tick
+  that observes completion, after `work()` has returned and with its result
+  (`Failure` if `work()` threw or returned `Idle`). An activation ended by
+  `halt()` never reaches `onComplete()`; its result is discarded. Input ports
+  MUST be read in `onStart()` and output ports MUST be written in
+  `onComplete()` - the only hooks on the tick thread; `work()` MUST NOT touch
+  ports (see the blackboard rule above).
+- **Terminal result is retained until halt**: once complete, the node keeps its
+  terminal status and does not relaunch the worker on later ticks; `halt()`
+  resets it to `Idle`, after which the next tick starts a fresh activation.
+  `halt()` on an `Idle` node is a no-op (nothing to cancel or join).
 
 Caveats: the worker operates on the input snapshot and does not see blackboard
 changes made while it runs (no mid-flight reactivity); each activation uses a
@@ -110,22 +126,34 @@ be chunked into ticks.
 
 ## Built-in node return rules (normative)
 
-Control nodes:
+Control nodes. Unless its rule says otherwise, a Control node resets all of its
+children to `Idle` on the tick it returns a terminal status, so a child that
+retains a terminal result (a `ThreadedActionNode`, for example) does not replay
+it on the parent's next entry. One built-in says otherwise: `SequenceWithMemory`
+on `Failure` leaves the already-succeeded children at `Success` (that is its
+remembered progress).
 
 - `Sequence`: tick from the front. On a child `Failure`, immediately `Failure`
   (reset progress). If all `Success`, `Success`. Remembers the `Running`
   position.
-- `SequenceWithMemory`: same, but does not reset progress on `Failure` (on the
-  next tick, resume from the failed child).
+- `SequenceWithMemory`: same, but does not reset progress on `Failure`: the
+  failed child and those after it are halted, the children before it keep their
+  `Success` status, and the next tick resumes from the failed child. On
+  `Success` all children are reset like a `Sequence`.
 - `Fallback`: on a child `Success`, immediately `Success`. If all `Failure`,
   `Failure`. Remembers the `Running` position.
 - `ReactiveSequence` / `ReactiveFallback`: re-evaluate from the start every
-  tick. Children other than the `Running` child are halted.
+  tick. On every tick that returns `Running`, every child other than the
+  `Running` one is halted (so a child that was `Running` on the previous tick
+  and is no longer selected is halted on the tick that de-selects it); on a
+  terminal result all children are reset.
 - `Parallel`: tick all children in one tick. `Success` if success count >=
   success threshold; `Failure` if failure count >= failure threshold (or the
   success threshold can no longer be met); otherwise `Running`. Threshold ports:
   `success_count` (default -1 = all), `failure_count` (default 1). A negative
-  value is relative to the child count.
+  value is relative to the child count. A `success_count` greater than the child
+  count can never be met and is a contract violation (a `LogicError` when
+  ticked).
 - `ParallelAll`: evaluates **all** of its children (it does not short-circuit on
   the first child to resolve, the way `Sequence`/`Fallback` do), but unlike
   `Parallel` it ticks each child **at most once per round** (a round is one
@@ -197,8 +225,10 @@ Control nodes:
   the variable**: if no child is currently `Running` (first tick, or after a
   terminal result) the selected child is ticked directly; if the selection
   changes while a child is `Running`, that running child is halted before the new
-  selection is ticked. Return the selected child's status. `halt()` halts the
-  currently `Running` child (if any) and resets to `Idle`.
+  selection is ticked. Return the selected child's status; on a terminal result
+  all children are reset to `Idle` (the general Control-node rule), so a child
+  that retains its result runs again from its start when re-selected. `halt()`
+  halts the currently `Running` child (if any) and resets to `Idle`.
 - `TryCatch`: **2 or more children** - children `0 .. N-2` are the **try** body
   and the last child (`N-1`) is the **catch** (a 2-child `TryCatch` is one try
   child and one catch). Run the try body in order like a `Sequence` (tick from
@@ -220,8 +250,9 @@ Control nodes:
   the node resets all children to `Idle` and clears the catch latch, so a later
   entry restarts from the try body. Not reactive: a `Running` try child is
   awaited, not re-evaluated. `halt()` halts whichever child is `Running` (a try
-  child or the catch), resets to `Idle`, and clears the catch latch (a no-op when
-  the node is already `Idle` or terminal).
+  child or the catch), resets to `Idle`, and clears the catch latch (a no-op
+  when the node is already `Idle`; a terminal `TryCatch` is reset to `Idle` like
+  any other node).
 
 Decorator nodes:
 
@@ -229,7 +260,10 @@ Decorator nodes:
 - `ForceSuccess`/`ForceFailure`: `Running` if the child is `Running`, otherwise
   `Success`/`Failure` respectively.
 - `KeepRunningUntilFailure`: `Running` while the child keeps succeeding,
-  `Failure` on failure.
+  `Failure` on failure. The child is reset to `Idle` after each `Success` (so it
+  runs again from its start on the next tick) and on the terminating `Failure`;
+  a `Running` child passes through as `Running`. `halt()` halts the child
+  unless it is `Idle`.
 - `RunOnce` (no ports): runs its child to completion once, then latches that
   result and replays it for the rest of the node's lifetime. On the entry tick
   (any tick taken while the node is `Idle` with nothing latched: the first tick,
@@ -255,8 +289,16 @@ Decorator nodes:
   result rather than reporting a skip.)
 - `Repeat` (port `num_cycles`, default 1, -1 = infinite): repeat until the child
   succeeds the given number of times. Immediately `Failure` on a child failure.
+  The child is reset to `Idle` between cycles. A `Running` child makes the node
+  `Running` without counting a cycle; the cycle continues on the next tick.
+  Cycles completed so far are forgotten on `halt()` and on the node's own
+  terminal result, so every entry starts from zero.
 - `RetryUntilSuccessful` (port `num_attempts`, default 1, -1 = infinite): retry
-  on a child failure. `Success` on success, `Failure` when exhausted.
+  on a child failure. `Success` on success, `Failure` when exhausted. The child
+  is reset to `Idle` between attempts. A `Running` child makes the node
+  `Running` without consuming an attempt; the attempt continues on the next
+  tick. Attempts used so far are forgotten on `halt()` and on the node's own
+  terminal result, so every entry starts from zero.
 - `Timeout` and `Delay` share these terms. A **run** starts on a real tick of
   the node (not a forced result) while no run is in progress. On that entry tick
   the node reads its port as an `int` number of milliseconds - an absent,
@@ -264,10 +306,12 @@ Decorator nodes:
   current tick time (see "Time") as the run's start; both are fixed for the run.
   **Elapsed** time is the current tick time minus the start, compared at full
   precision against the port value. A run ends when the node returns a terminal
-  status or is halted. `halt()` halts the child unless it is `Idle` (so a child
-  holding a terminal result is reset too), ends any run in progress, and resets
-  the node to `Idle`. A result forced on the node itself by the pre-tick hook
-  neither starts nor ends a run.
+  status or is halted. A terminal child result is relayed without resetting the
+  child, so a child that retains its result (a `ThreadedActionNode`) replays it
+  on the next run until halted. `halt()` halts the child unless it is `Idle` (so
+  a child holding a terminal result is reset too), ends any run in progress, and
+  resets the node to `Idle`. A result forced on the node itself by the pre-tick
+  hook neither starts nor ends a run.
 - `Timeout` (port `msec`, default 0): a Decorator node that bounds how long its
   child may run. On every tick of a run, entry included, it first compares: if
   elapsed is at least `msec`, it halts the child (if `Running`), returns
@@ -296,7 +340,8 @@ Action nodes:
   and is copied as such). `SetBlackboard` returns `Failure` if the copy source
   `{src}` has no value (nothing to copy) or if the write is rejected (for example
   `output_key` resolves to a read-only literal-bound key); a literal `value`
-  written to a writable key always succeeds. A leaf node (no children).
+  written to a writable key always succeeds. A missing `output_key` or `value`
+  port is a misconfiguration and returns `Failure`. A Leaf node (no children).
 
 Child-count rules. Beyond the generic category rule (Leaf 0, Decorator 1,
 Control >= 1), a built-in node type MAY declare a stricter child-count range
@@ -386,9 +431,10 @@ Normative behavior:
   mirroring its body: ticking it ticks the body and returns the body's status
   unchanged, adding no latch. Re-ticking a `SubTree` whose body returned a
   terminal status does whatever the body does (the body governs its own
-  re-entry). `halt()` is defined for all body states, consistent with the
-  general halt contract: it halts the body and resets to `Idle` when the body is
-  `Running`, and is a no-op when the body is already `Idle` or terminal.
+  re-entry). `halt()` follows the general halt contract (see Node model): it
+  halts the body unless the body is `Idle` - a body holding a terminal result is
+  reset too - and resets the `SubTree` to `Idle`; it is a no-op only when the
+  `SubTree` itself is `Idle`.
 - **Scope creation.** Each `SubTree` instance creates one child scope whose
   parent is the scope the `SubTree` node belongs to. Two instances of the same
   named tree get two independent scopes. Keys are resolved per the Scope rules;
@@ -517,8 +563,8 @@ The core notifies the observer whenever a node's recorded status **changes** -
 when the newly recorded status differs from the node's previous status. An
 `executeTick` that records an unchanged status (for example a node that stays
 `Running`) does NOT notify. Transitions caused by `halt()` (a `Running -> Idle`
-reset) are status changes and ARE observed, so a consumer never sees a node stuck
-at `Running` after a reactive sibling halts it.
+or `Success`/`Failure -> Idle` reset) are status changes and ARE observed, so a
+consumer never sees a node stuck at `Running` after a reactive sibling halts it.
 
 Each notification carries the node's identity (`uid()`), the previous status, the
 new status, and the current tick index. The tick index is a tree-level monotonic
@@ -597,11 +643,17 @@ needs more from the core (see Open questions).
   where `ResolvedDocument` is `{ id, text }`. `ref` is the reference string
   exactly as written in the document whose identity is `from`; the resolver
   returns the referenced document's `text` and a stable canonical `id` (two
-  resolutions denote the same document iff their `id`s are equal). Composition
+  resolutions denote the same document iff their `id`s are equal). The `id` MUST
+  be non-empty - the empty identity is reserved for the in-memory entry
+  document - and a resolver that returns an empty `id` makes creation return an
+  error Result. Composition
   uses `id` as the key to deduplicate a document reached along more than one path
   (merged once, not a duplicate), to detect include cycles (re-entering an `id`
   already on the current include path - including a direct self-include - is an
-  error Result), and as the `from` passed when resolving that document's own
+  error Result), to bound the include path (a path deeper than the tree's
+  maximum depth - the entry document counts as depth 1 and each nested `include`
+  adds 1 - is an error Result; see the depth bound under Subtrees), and as the
+  `from` passed when resolving that document's own
   `include` entries. The entry document's identity depends on the entry call: on
   the `createTreeFromFile(path)` / `parseDefinitionFromFile(path)` paths it is the
   entry file's canonical path (and the `from` for the entry's own `include`
@@ -650,6 +702,10 @@ needs more from the core (see Open questions).
 
 ## Open questions
 
+- A pre-tick hook forcing `Running` on a `ThreadedActionNode` with no worker in
+  flight launches none; what the next real tick returns is unspecified (after a
+  halted activation it may observe that activation's discarded result).
+  Candidate rule: a contract violation whose next real tick returns `Failure`.
 - The status stream's wire shape for transport to an external monitor (the core
   `TreeObserver` / `PreTickHook` taps exist; the serialized protocol does not),
   including how the per-tick tick time is serialized and whether it is the

@@ -106,8 +106,9 @@ runner(로딩), analyzer(검사)가 공유한다. 이 포맷을 고정해 두면
 ] }
 ```
 
-- `SetBlackboard`: leaf action. 포트 `output_key`는 쓸 엔트리를 지정하고,
-  `value`는 저장할 리터럴 또는 복사할 `{src}` 참조다.
+- `SetBlackboard`: Leaf 액션. 포트 `output_key`는 쓸 엔트리를 지정하고,
+  `value`는 저장할 리터럴 또는 복사할 `{src}` 참조다. 두 포트 모두 필수다: 하나라도
+  없으면 틱 시 실패한다(core.md 참고).
 
 ```json
 { "type": "SetBlackboard", "ports": { "output_key": "answer", "value": "42" } }
@@ -261,6 +262,10 @@ and tree"에 있다. 합성은 전적으로 트리 빌드 시점에 일어난다
   사이)은 서브트리 참조 사이클(트리 사이)과 구별되며, 둘 다 빌드 시점 에러다.
   core.md "Subtrees"의 깊이 한계와 사이클/알 수 없는 이름 검사는, 트리가 문서들에
   어떻게 분산되어 있든, 완전히 병합되고 완전히 확장된 노드 그래프에 적용된다.
+  include 체인 자체도 같은 깊이 한계로 한정된다: 하나의 include 경로에 있는 문서
+  수(엔트리 문서가 깊이 1이고 중첩된 `include` 하나마다 1을 더한다)는 최대 트리
+  깊이를 넘을 수 없다. 그래서 새 문서를 계속 만들어내는 resolver가 한없이
+  재귀할 수 없다. 이를 넘으면 트리 생성이 에러 Result를 반환한다.
 
 ## Node manifest (proposed, not settled)
 
