@@ -18,7 +18,8 @@ int main() {
   int rc = 0;
 
   // Happy path: every try step succeeds, so the catch (rollback) never runs.
-  rc |= actree_demo::runJson(factory, "TryCatch: try body succeeds, catch skipped",
+  rc |= actree_demo::runJson(factory,
+                             "TryCatch: try body succeeds, catch skipped",
                              R"({
     "root": { "type": "TryCatch", "children": [
       { "type": "Say", "name": "open",    "ports": { "message": "open file" } },

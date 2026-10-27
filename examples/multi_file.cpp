@@ -38,12 +38,14 @@ int main() {
   actree_demo::registerDemoNodes(factory);
 
   std::error_code ec;
-  const fs::path dir = fs::temp_directory_path(ec) / "actree_multi_file_example";
+  const fs::path dir =
+      fs::temp_directory_path(ec) / "actree_multi_file_example";
   if (!ec) {
     fs::create_directories(dir, ec);
   }
   if (ec) {
-    std::cerr << "error: cannot create a temp directory: " << ec.message() << "\n";
+    std::cerr << "error: cannot create a temp directory: " << ec.message()
+              << "\n";
     return 2;
   }
 
@@ -92,13 +94,14 @@ int main() {
 
   // 2. Parse the same files without building: the merged definition lists the
   //    named trees of both documents (unordered, so sorted here for display).
-  Result<TreeSet> parsed =
-      ActionTreeFactory::parseDefinitionFromFile((dir / "mission.json").string());
+  Result<TreeSet> parsed = ActionTreeFactory::parseDefinitionFromFile(
+      (dir / "mission.json").string());
   if (!parsed) {
     std::cerr << "error: " << parsed.error() << "\n";
     rc = 2;
   } else {
-    std::cout << "=== parseDefinitionFromFile - merged definition, no nodes ===\n";
+    std::cout
+        << "=== parseDefinitionFromFile - merged definition, no nodes ===\n";
     std::map<std::string, std::string> names;
     for (const auto& [name, def] : parsed.value().trees) {
       names.emplace(name, def.type);
@@ -123,7 +126,8 @@ int main() {
               const std::string& /*from*/) -> Result<ResolvedDocument> {
     auto it = docs.find(ref);
     if (it == docs.end()) {
-      return Result<ResolvedDocument>::failure("unknown document [" + ref + "]");
+      return Result<ResolvedDocument>::failure("unknown document [" + ref +
+                                               "]");
     }
     return ResolvedDocument{ref, it->second};  // id = the name, text = the JSON
   };

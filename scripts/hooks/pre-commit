@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Pre-commit: if the commit touches core C++ (include/ or src/), confirm every
-# added/changed line is covered by the test suite (scripts/coverage_diff.sh).
-# Blocks the commit on an uncovered changed line.
+# Pre-commit: every staged C++ file must match .clang-format
+# (scripts/format_check.sh). If the commit touches core C++ (include/ or src/),
+# also run clang-tidy on the changed sources and confirm every added/changed
+# line is covered by the test suite (scripts/coverage_diff.sh).
 #
 # Bypass (when the uncovered lines are intentionally exempt - defensive
 # unreachable code, trivial accessors, etc. - see the coverage note in
@@ -9,11 +10,25 @@
 #   ACTREE_SKIP_COVERAGE=1 git commit ...   (or: git commit --no-verify)
 set -euo pipefail
 
+ROOT="$(git rev-parse --show-toplevel)"
+
+# clang-format on every staged C++ file (cheap; skips if not installed).
+staged_cpp=()
+while IFS= read -r f; do staged_cpp+=("$f"); done < <(
+  git diff --cached --name-only --diff-filter=ACMR |
+    grep -E '^(include|src|tests|examples)/.*\.(h|hpp|cpp|cc)$' || true)
+if [ "${#staged_cpp[@]}" -gt 0 ]; then
+  echo "pre-commit: clang-format on staged C++ files..."
+  if ! "$ROOT/scripts/format_check.sh" "${staged_cpp[@]}"; then
+    echo "pre-commit: formatting differs (bypass: git commit --no-verify)." >&2
+    exit 1
+  fi
+fi
+
+# ACTREE_SKIP_COVERAGE=1 skips the core checks below (not formatting).
 if [ "${ACTREE_SKIP_COVERAGE:-0}" = "1" ]; then
   exit 0
 fi
-
-ROOT="$(git rev-parse --show-toplevel)"
 
 # Only run when staged changes include a core C++ source/header.
 if ! git diff --cached --name-only | grep -Eq '^(include/|src/).*\.(h|hpp|cpp|cc)$'; then

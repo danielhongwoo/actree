@@ -18,7 +18,8 @@ int main() {
 
   int rc = 0;
 
-  // Delay waits 50 ms (returning Running, child untouched), then ticks the child.
+  // Delay waits 50 ms (returning Running, child untouched), then ticks the
+  // child.
   rc |= actree_demo::runJson(factory, "Delay defers the child by 50 ms", R"({
     "root": { "type": "Delay", "ports": { "delay_msec": "50" },
       "children": [ { "type": "Say", "name": "delayed", "ports": { "message": "ran after the delay" } } ] }
@@ -26,15 +27,17 @@ int main() {
 
   // Timeout fires: the child needs far more ticks than the 15 ms budget allows,
   // so Timeout halts it and returns Failure (the intended outcome here).
-  rc |= actree_demo::runJson(factory, "Timeout halts a child that runs too long",
-                             R"({
+  rc |=
+      actree_demo::runJson(factory, "Timeout halts a child that runs too long",
+                           R"({
     "root": { "type": "Timeout", "ports": { "msec": "15" },
       "children": [ { "type": "RunFor", "name": "slow-job", "ports": { "ticks": "1000" } } ] }
   })");
 
   // Timeout does not fire: the child finishes well within a 60 s budget, so
   // Timeout passes the child's Success through.
-  rc |= actree_demo::runJson(factory, "Timeout passes a child that finishes in time",
+  rc |= actree_demo::runJson(factory,
+                             "Timeout passes a child that finishes in time",
                              R"({
     "root": { "type": "Timeout", "ports": { "msec": "60000" },
       "children": [ { "type": "RunFor", "name": "quick-job", "ports": { "ticks": "3" } } ] }

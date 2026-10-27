@@ -500,9 +500,9 @@ class IfThenElseNode : public ControlNode {
 /// halted, so flipping the condition stops the previously running branch. The
 /// selected branch is then ticked and its status returned; on a terminal status
 /// (or Failure with no `else`) all children (the condition included) are
-/// reset to Idle so the next tick re-evaluates the condition from Idle. Holds no
-/// latch state, so the base ControlNode::halt() (halt running children, reset to
-/// Idle) is sufficient.
+/// reset to Idle so the next tick re-evaluates the condition from Idle. Holds
+/// no latch state, so the base ControlNode::halt() (halt running children,
+/// reset to Idle) is sufficient.
 class WhileDoElseNode : public ControlNode {
  public:
   using ControlNode::ControlNode;
@@ -523,15 +523,16 @@ class WhileDoElseNode : public ControlNode {
 
     const size_t selected = (cond == Status::Success) ? 1 : 2;  // do : else
     const size_t other = (selected == 1) ? 2 : 1;
-    // Reactive: a branch left Running that is not the one now selected is halted
-    // before the selected branch runs (guard index 2 for the 2-child form).
+    // Reactive: a branch left Running that is not the one now selected is
+    // halted before the selected branch runs (index 2 guarded: 2-child form).
     if (other < children_.size()) {
       haltChild(other);
     }
 
     Status result = children_[selected]->executeTick();
     if (result != Status::Running) {
-      resetChildren();  // terminal: re-evaluate the condition from Idle next tick
+      // Terminal: re-evaluate the condition from Idle next tick.
+      resetChildren();
     }
     return result;
   }
@@ -608,11 +609,11 @@ class SwitchNode : public ControlNode {
 /// the "catch". Runs the try body in order like a Sequence (a Running try child
 /// is remembered and resumed; each Success advances), but a try Failure routes
 /// to the catch instead of resetting. If every try child succeeds, returns
-/// Success and never ticks the catch. On the first try Failure it commits to the
-/// catch and ticks it in the same tick, returning Failure once the catch reaches
-/// a terminal status - regardless of the catch's own result (the catch is
-/// cleanup, not a recovery path); a Running catch keeps the node Running. The
-/// catch commitment is a run-local latch, cleared on a terminal result or
+/// Success and never ticks the catch. On the first try Failure it commits to
+/// the catch and ticks it in the same tick, returning Failure once the catch
+/// reaches a terminal status - regardless of the catch's own result (the catch
+/// is cleanup, not a recovery path); a Running catch keeps the node Running.
+/// The catch commitment is a run-local latch, cleared on a terminal result or
 /// halt(), so a later entry restarts at the try body. Not reactive.
 class TryCatchNode : public ControlNode {
  public:

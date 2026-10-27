@@ -56,8 +56,8 @@ class RunFor : public actree::StatefulActionNode {
 // A condition true for its first "ticks" evaluations (default 3), then false. A
 // changing guard, so re-checking it every tick (ReactiveSequence, WhileDoElse)
 // is observable; also gives KeepRunningUntilFailure a child that eventually
-// fails. The count spans the node's lifetime (not reset on halt), so re-entering
-// it does not re-arm the guard.
+// fails. The count spans the node's lifetime (not reset on halt), so
+// re-entering it does not re-arm the guard.
 class TrueForTicks : public actree::ConditionNode {
  public:
   using actree::ConditionNode::ConditionNode;

@@ -108,8 +108,9 @@ class ActionTreeFactory {
 
   /// Parses JSON that may declare `include`, following references through the
   /// resolver and merging the reachable documents into one named-tree set, then
-  /// builds the tree. Returns an error Result on malformed JSON, an unresolvable
-  /// reference, a duplicate tree name, an include cycle, or an invalid tree.
+  /// builds the tree. Returns an error Result on malformed JSON, an
+  /// unresolvable reference, a duplicate tree name, an include cycle, or an
+  /// invalid tree.
   Result<Tree> createTreeFromJson(const std::string& json_text,
                                   const SourceResolver& resolver,
                                   Blackboard::Ptr blackboard = nullptr);
@@ -129,8 +130,8 @@ class ActionTreeFactory {
 
   /// Parses a definition that may declare `include`, following references
   /// through the resolver and returning the merged named-tree set.
-  static Result<TreeSet> parseDefinitionFromJson(const std::string& json_text,
-                                                 const SourceResolver& resolver);
+  static Result<TreeSet> parseDefinitionFromJson(
+      const std::string& json_text, const SourceResolver& resolver);
 
   /// Reads and parses a definition from the file at `path`, resolving `include`
   /// references relative to it on the filesystem. Returns the merged set.

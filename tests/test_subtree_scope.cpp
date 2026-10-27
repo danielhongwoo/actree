@@ -235,6 +235,26 @@ TEST(Subtree, RootNamesUnknownTreeIsError) {
   EXPECT_FALSE(factory.createTreeFromJson(json).hasValue());
 }
 
+// With a `trees` table, the entry document's `root` must be a string naming a
+// tree: an inline root node alongside `trees`, or no root at all, is an error.
+TEST(Subtree, RootWithTreesMustNameATree) {
+  ActionTreeFactory factory;
+  registerScopeNodes(factory);
+  Result<Tree> inline_root = factory.createTreeFromJson(R"({
+    "root": { "type": "always_ok" },
+    "trees": { "Main": { "type": "always_ok" } }
+  })");
+  ASSERT_FALSE(inline_root.hasValue());
+  EXPECT_NE(inline_root.error().find("must be a string naming a tree"),
+            std::string::npos);
+  Result<Tree> no_root = factory.createTreeFromJson(R"({
+    "trees": { "Main": { "type": "always_ok" } }
+  })");
+  ASSERT_FALSE(no_root.hasValue());
+  EXPECT_NE(no_root.error().find("must be a string naming a tree"),
+            std::string::npos);
+}
+
 TEST(Subtree, DeclaredChildrenIsError) {
   const std::string json = R"({
     "root": "Main",

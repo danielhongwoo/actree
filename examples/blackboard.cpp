@@ -19,7 +19,8 @@ int main() {
   // SetBlackboard writes "green" into "signal"; Switch reads "{signal}" and
   // ticks the child whose case value matches (here case_2 -> the green branch).
   // children = N cases + 1 default (the last child).
-  rc |= actree_demo::runJson(factory, "Switch selects a branch by a blackboard value",
+  rc |= actree_demo::runJson(factory,
+                             "Switch selects a branch by a blackboard value",
                              R"({
     "root": {
       "type": "Sequence",
@@ -36,10 +37,12 @@ int main() {
     }
   })");
 
-  // SetBlackboard writes "false" into "door_open"; CheckFlag reads "{door_open}"
-  // as the IfThenElse condition. It is false, so the else branch runs.
-  rc |= actree_demo::runJson(factory, "IfThenElse branches on a blackboard flag",
-                             R"({
+  // SetBlackboard writes "false" into "door_open"; CheckFlag reads
+  // "{door_open}" as the IfThenElse condition. It is false, so the else branch
+  // runs.
+  rc |=
+      actree_demo::runJson(factory, "IfThenElse branches on a blackboard flag",
+                           R"({
     "root": {
       "type": "Sequence",
       "children": [

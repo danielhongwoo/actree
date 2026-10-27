@@ -1,11 +1,11 @@
 // Example: control time with a ManualClock (no sleeping).
 //
-// Time-based nodes (Timeout, Delay) read the tree's tick time: one clock reading
-// per tickOnce, of which the tree adds only the non-negative difference to its
-// own timeline (starting at 0). Supplying a ManualClock lets a test, a lockstep
-// simulator, or a replay decide what time it is, so these runs are exact and
-// instant. The host drives tickOnce itself: tickWhileRunning sleeps in real
-// time and would never see a manual clock move.
+// Time-based nodes (Timeout, Delay) read the tree's tick time: one clock
+// reading per tickOnce, of which the tree adds only the non-negative difference
+// to its own timeline (starting at 0). Supplying a ManualClock lets a test, a
+// lockstep simulator, or a replay decide what time it is, so these runs are
+// exact and instant. The host drives tickOnce itself: tickWhileRunning sleeps
+// in real time and would never see a manual clock move.
 //
 //   1. Step time by hand: the Delay ends and the job finishes at exact times.
 //   2. Coarser steps: the job overruns its Timeout, which fails it.

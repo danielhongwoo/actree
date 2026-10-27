@@ -38,9 +38,9 @@ int main() {
     }
   })");
 
-  // ParallelAll with the SAME three jobs: it never halts a child early, so every
-  // job runs to completion (each prints "done", none is "halted") and the node
-  // returns Success only once the longest job has finished.
+  // ParallelAll with the SAME three jobs: it never halts a child early, so
+  // every job runs to completion (each prints "done", none is "halted") and the
+  // node returns Success only once the longest job has finished.
   rc |= actree_demo::runJson(factory,
                              "ParallelAll runs every child to completion",
                              R"({

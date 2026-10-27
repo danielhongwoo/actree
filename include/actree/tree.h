@@ -133,13 +133,14 @@ class Tree {
     if (instr_->has_reading) {
       const std::int64_t previous = instr_->last_reading.count();
       if (reading > previous) {
-        constexpr auto kMax =
-            static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max());
+        constexpr auto kMax = static_cast<std::uint64_t>(
+            std::numeric_limits<std::int64_t>::max());
         // Unsigned subtraction is exact here (reading > previous) and cannot
         // overflow the way the signed difference can.
         const std::uint64_t delta = static_cast<std::uint64_t>(reading) -
                                     static_cast<std::uint64_t>(previous);
-        const auto total = static_cast<std::uint64_t>(instr_->tick_time.count());
+        const auto total =
+            static_cast<std::uint64_t>(instr_->tick_time.count());
         const std::uint64_t room = kMax - total;
         const std::uint64_t sum = delta < room ? total + delta : kMax;
         instr_->tick_time =

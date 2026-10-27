@@ -15,8 +15,9 @@ int main() {
   actree_demo::registerDemoNodes(factory);
 
   // The Main tree writes "ball" into its own "target", then expands the Grasp
-  // subtree, remapping the subtree's "object" onto the parent "{target}". Inside
-  // Grasp, "{object}" therefore resolves to "ball" across the scope boundary.
+  // subtree, remapping the subtree's "object" onto the parent "{target}".
+  // Inside Grasp, "{object}" therefore resolves to "ball" across the scope
+  // boundary.
   return actree_demo::runJson(factory, "SubTree with a boundary remap", R"({
     "root": "Main",
     "trees": {

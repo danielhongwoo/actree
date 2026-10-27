@@ -145,7 +145,8 @@ int main() {
     std::cerr << "error: " << built.error() << "\n";
     return 2;
   }
-  const int rc = actree_demo::runTree(built.value(), "Custom nodes wired through ports");
+  const int rc =
+      actree_demo::runTree(built.value(), "Custom nodes wired through ports");
 
   // Read back what the tree wrote. get() returns an optional variant.
   if (auto battery = bb->get("battery")) {

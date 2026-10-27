@@ -91,7 +91,8 @@ int main() {
       std::cerr << "error: " << built.error() << "\n";
       return 2;
     }
-    std::cout << "=== ThreadedActionNode runs blocking work off the tick thread ===\n";
+    std::cout << "=== ThreadedActionNode runs blocking work off the tick "
+                 "thread ===\n";
     int ticks = 0;
     Status s = Status::Running;
     while (s == Status::Running) {

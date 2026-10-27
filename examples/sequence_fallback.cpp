@@ -24,7 +24,8 @@ int main() {
   // (1) Sequence runs step-1, then a Fallback that recovers from a failing
   // primary, then step-3. The Fallback turns the inner failure into a success,
   // so the whole Sequence succeeds.
-  rc |= actree_demo::runJson(factory, "Sequence with a recovering Fallback", R"({
+  rc |=
+      actree_demo::runJson(factory, "Sequence with a recovering Fallback", R"({
     "root": {
       "type": "Sequence",
       "children": [
@@ -38,12 +39,12 @@ int main() {
     }
   })");
 
-  // (2) SequenceWithMemory resume-after-failure. "flaky-check" (a FalseForTicks)
-  // fails on its first evaluation and passes on its second, so we tick the tree
-  // by hand to watch the resume: tick 1 runs setup (success) then flaky-check
-  // (fail) and the sequence fails there; tick 2 resumes AT flaky-check (setup is
-  // NOT re-ticked), it passes, then final runs. A plain Sequence would restart
-  // and re-run setup on tick 2.
+  // (2) SequenceWithMemory resume-after-failure. "flaky-check" (a
+  // FalseForTicks) fails on its first evaluation and passes on its second, so
+  // we tick the tree by hand to watch the resume: tick 1 runs setup (success)
+  // then flaky-check (fail) and the sequence fails there; tick 2 resumes AT
+  // flaky-check (setup is NOT re-ticked), it passes, then final runs. A plain
+  // Sequence would restart and re-run setup on tick 2.
   Result<Tree> built = factory.createTreeFromJson(R"({
     "root": {
       "type": "SequenceWithMemory",

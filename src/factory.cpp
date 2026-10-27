@@ -277,7 +277,8 @@ TreeSet composeDefinition(const std::string& entry_text,
   // The named-trees form: with a local `trees` table, root must name a tree (an
   // inline root alongside `trees` is rejected).
   if (entry.has_trees && (!entry.has_root_key || !entry.root_is_string)) {
-    throw RuntimeError(R"(with "trees", "root" must be a string naming a tree)");
+    throw RuntimeError(
+        R"(with "trees", "root" must be a string naming a tree)");
   }
   if (entry.has_root_key && entry.root_is_string) {
     auto it = merged.find(entry.root_string);
@@ -302,7 +303,8 @@ TreeSet composeDefinition(const std::string& entry_text,
 Result<std::string> readFile(const fs::path& p) {
   std::ifstream in(p, std::ios::binary);
   if (!in) {
-    return Result<std::string>::failure("cannot open file [" + p.string() + "]");
+    return Result<std::string>::failure("cannot open file [" + p.string() +
+                                        "]");
   }
   std::ostringstream ss;
   ss << in.rdbuf();
@@ -336,8 +338,8 @@ SourceResolver makeFilesystemResolver(const fs::path& root_dir) {
       return Result<ResolvedDocument>::failure(
           "absolute include reference not allowed: [" + ref + "]");
     }
-    fs::path normalized = (fs::path(from).parent_path() / ref_path)
-                              .lexically_normal();
+    fs::path normalized =
+        (fs::path(from).parent_path() / ref_path).lexically_normal();
     if (!isWithin(root_dir, normalized)) {
       return Result<ResolvedDocument>::failure(
           "include [" + ref + "] escapes the allowed directory");
@@ -545,7 +547,8 @@ Result<TreeSet> ActionTreeFactory::parseDefinitionFromFile(
     // file instead surfaces as the readFile failure below. Either way the
     // enclosing try returns a failure Result.
     fs::path entry = fs::weakly_canonical(path);
-    Result<std::string> text = readFile(entry);  // missing entry -> read failure
+    Result<std::string> text =
+        readFile(entry);  // missing entry -> read failure
     if (!text) {
       return Result<TreeSet>::failure(text.error());
     }

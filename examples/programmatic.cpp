@@ -38,5 +38,6 @@ int main() {
     std::cerr << "error: " << built.error() << "\n";
     return 2;
   }
-  return actree_demo::runTree(built.value(), "Tree built programmatically (no JSON)");
+  return actree_demo::runTree(built.value(),
+                              "Tree built programmatically (no JSON)");
 }
