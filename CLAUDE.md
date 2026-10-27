@@ -160,7 +160,10 @@ guarantee:
 - CI: `.github/workflows/ci.yml` builds with `-DACTREE_WERROR=ON` and runs the tests, every
   example (`scripts/run_examples.sh`), and an `add_subdirectory` consumer build
   (`tests/consumer/`) on Linux gcc/clang, an `ubuntu:20.04` container (old
-  glibc), and macOS; plus the docs ASCII check.
+  glibc), and macOS; plus the docs ASCII check, clang-tidy over the whole tree
+  (`scripts/lint.sh`, zero warnings), a coverage report uploaded as an
+  artifact with the changed-lines gate (`scripts/coverage_diff.sh`) on pull
+  requests, and the test suite under ASan + UBSan.
 - Tests live in per-topic files under `tests/` sharing `tests/test_helpers.h`;
   all compile into the single `actree_tests` target.
 - The core library is C++17 with one vendored dependency (yyjson, JSON parsing);

@@ -146,16 +146,16 @@ class LoggingThreaded : public ThreadedActionNode {
  protected:
   void onStart() override {
     tick_thread = std::this_thread::get_id();
-    log.push_back("start");
+    log.emplace_back("start");
   }
   Status work() override {
     work_thread = std::this_thread::get_id();
-    log.push_back("work");  // ordered before get() by the future
+    log.emplace_back("work");  // ordered before get() by the future
     return Status::Failure;
   }
   void onComplete(Status result) override {
     completed_with = result;
-    log.push_back("complete");
+    log.emplace_back("complete");
   }
 };
 

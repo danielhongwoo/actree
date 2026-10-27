@@ -5,6 +5,8 @@
 # - GoogleTest TEST() bodies are large by nature (cognitive-complexity);
 # - a noexcept observer stub that fills a vector may "throw" bad_alloc
 #   (exception-escape) - inherent to implementing the noexcept interface;
+# - unchecked-optional-access cannot see the has_value() check hidden inside
+#   a GoogleTest ASSERT_TRUE() on the previous line, so it is noise here;
 # - minor literal/param/declaration style nits in test fixtures.
 # The library (include/, src/) stays held to the full check set.
 InheritParentConfig: true
@@ -12,6 +14,7 @@ Checks: >
   -google-build-using-namespace,
   -readability-function-cognitive-complexity,
   -bugprone-exception-escape,
+  -bugprone-unchecked-optional-access,
   -readability-uppercase-literal-suffix,
   -readability-named-parameter,
   -readability-isolate-declaration,

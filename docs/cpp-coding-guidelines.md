@@ -322,11 +322,13 @@ readability-* bugprone-*`에서, 의도된 프로젝트 규칙과 충돌하거�
 uid 카운터(`avoid-non-const-global-variables`), 빌드 컨텍스트 참조
 멤버(`avoid-const-or-ref-data-members`). 테스트 번역 단위는
 `tests/.clang-tidy`를 통해 테스트 전용 검사 몇 가지를 완화한다(예: 최상위
-`using namespace`, GoogleTest 본문 복잡도). 라이브러리는 전체 집합을 유지한다.
+`using namespace`, GoogleTest 본문 복잡도, `ASSERT_TRUE(has_value())` 뒤를
+보지 못하는 `unchecked-optional-access`). 라이브러리는 전체 집합을 유지한다.
 
-clang-tidy가 모든 곳에 설치되어 있지는 않다. `scripts/lint.sh`는 있을 때만
-실행하며(`scripts/lint_diff.sh`는 변경된 파일만 검사), 커버리지 스크립트와 같은
-방식이다.
+`scripts/lint.sh`는 경고를 오류로 취급하므로(`--warnings-as-errors='*'`) 종료
+상태가 곧 판정이다. clang-tidy가 모든 곳에 설치되어 있지는 않다: 로컬에서는
+있을 때만 실행하며(`scripts/lint_diff.sh`는 변경된 파일만 검사), 커버리지
+스크립트와 같은 방식이다. CI는 전체 트리를 항상 검사한다.
 
 ## Error-handling pattern
 

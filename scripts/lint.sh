@@ -2,7 +2,8 @@
 # Run clang-tidy over the whole project (library + tests) using the build's
 # compile_commands.json. The library is held to a zero-warning baseline; test
 # TUs use tests/.clang-tidy. Skips cleanly (exit 0) when clang-tidy is not
-# installed, so it is safe in hooks on machines without it.
+# installed, so it is safe in hooks on machines without it. Any warning fails
+# the run (--warnings-as-errors='*'), so the exit status is the verdict.
 #
 # Usage: scripts/lint.sh
 set -euo pipefail
@@ -33,7 +34,7 @@ fi
 
 status=0
 for f in "${files[@]}"; do
-  if ! "$CLANG_TIDY" -p build --quiet "$f"; then
+  if ! "$CLANG_TIDY" -p build --quiet --warnings-as-errors='*' "$f"; then
     status=1
   fi
 done

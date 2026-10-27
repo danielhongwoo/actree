@@ -342,11 +342,13 @@ waived locally with `NOLINT`: the `Result<T>` implicit constructor
 (`avoid-non-const-global-variables`), and the build-context reference members
 (`avoid-const-or-ref-data-members`). Test translation units relax a few
 test-only checks via `tests/.clang-tidy` (e.g. a top-level `using namespace`,
-GoogleTest body complexity); the library keeps the full set.
+GoogleTest body complexity, `unchecked-optional-access`, which cannot see past
+an `ASSERT_TRUE(has_value())`); the library keeps the full set.
 
-clang-tidy is not installed everywhere; `scripts/lint.sh` runs it when present
-(and `scripts/lint_diff.sh` checks only changed files), mirroring the coverage
-scripts.
+`scripts/lint.sh` treats warnings as errors (`--warnings-as-errors='*'`), so
+its exit status is the verdict. clang-tidy is not installed everywhere: locally
+the script runs it only when present (and `scripts/lint_diff.sh` checks only
+changed files), mirroring the coverage scripts; CI always lints the whole tree.
 
 ## Error-handling pattern
 

@@ -1,5 +1,6 @@
-# Build output
+# Build output (build/ and any build-<variant>/, e.g. a sanitizer build)
 /build/
+/build-*/
 
 # Editor / tooling caches
 .cache/
@@ -7,11 +8,9 @@
 # Python bytecode cache (from scripts/)
 __pycache__/
 
-# Coverage build + artifacts
-/build-coverage/
+# Coverage artifacts
 *.profraw
 *.profdata
-/build-consumer/
 
 # Agent git worktrees (Claude Code isolation)
 /.claude/worktrees/

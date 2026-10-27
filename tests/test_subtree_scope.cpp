@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <array>
+
 #include "test_helpers.h"
 
 // Registers leaf nodes used by the subtree tests.
@@ -415,7 +417,7 @@ TEST(Subtree, DeadRemapEntryAndEmptyRemapAreAccepted) {
   // mapping is not an error), and "remap": {} behaves like an absent remap
   // (full isolation). In both cases "secret" stays private and the dead
   // target "never" is not created in the parent.
-  const char* const docs[] = {
+  const std::array<const char*, 2> docs = {
       R"({
     "root": "Main",
     "trees": {
