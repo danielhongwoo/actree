@@ -1,0 +1,8 @@
+@PACKAGE_INIT@
+
+# actree links the thread library publicly (ThreadedActionNode, Blackboard).
+include(CMakeFindDependencyMacro)
+find_dependency(Threads)
+
+include("${CMAKE_CURRENT_LIST_DIR}/actreeTargets.cmake")
+check_required_components(actree)

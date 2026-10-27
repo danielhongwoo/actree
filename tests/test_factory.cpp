@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <limits>
 #include <optional>
+#include <string>
 
 #include "test_helpers.h"
 
@@ -50,7 +52,7 @@ TEST(Factory, UnknownNodeTypeReturnsError) {
 }
 
 // JSON number and bool port values are readable by type through getInput<T>,
-// including a negative, a real, and a value above INT64_MAX. The internal
+// including a negative, a real, and the largest unsigned long. The internal
 // string rendering (tree-format: numbers are "kept internally as a string")
 // is not a contract, so it is not asserted.
 TEST(Factory, NumberAndBoolPortsReadByType) {
@@ -67,18 +69,21 @@ TEST(Factory, NumberAndBoolPortsReadByType) {
     got_big = n.getInput<unsigned long>("u");
     return Status::Success;
   });
-  Result<Tree> built = factory.createTreeFromJson(R"({
-    "root": { "type": "probe",
-              "ports": { "i": 3, "n": -5, "r": 2.5, "b": true,
-                         "u": 18446744073709551615 } }
-  })");
+  // The largest unsigned long: 64-bit on LP64 (Linux, macOS), 32-bit on
+  // LLP64 (Windows).
+  const unsigned long big = std::numeric_limits<unsigned long>::max();
+  Result<Tree> built = factory.createTreeFromJson(
+      R"({ "root": { "type": "probe",
+                     "ports": { "i": 3, "n": -5, "r": 2.5, "b": true,
+                                "u": )" +
+      std::to_string(big) + " } } }");
   ASSERT_TRUE(built.hasValue()) << built.error();
   EXPECT_EQ(built.value().tickOnce(), Status::Success);
   EXPECT_EQ(got_int, 3);
   EXPECT_EQ(got_neg, -5);
   EXPECT_EQ(got_real, 2.5);
   EXPECT_EQ(got_bool, true);
-  EXPECT_EQ(got_big, 18446744073709551615UL);
+  EXPECT_EQ(got_big, big);
 }
 
 // A node "name" is honored, and an unsupported port value type is an error.

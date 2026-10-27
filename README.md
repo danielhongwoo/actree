@@ -55,6 +55,34 @@ scripts/coverage.sh                           # code-coverage report (llvm-cov)
 - Coverage: `scripts/coverage.sh` builds with `-DACTREE_COVERAGE=ON`, runs the
   suite, and reports line/region coverage for `include/actree` and `src`
   (Clang/llvm-cov; `--html` for an annotated report). GCC falls back to gcov.
+- Platforms: Linux (GCC, Clang), macOS (Clang), and Windows (MSVC); CMake 3.16
+  or newer
+
+## Using actree in your project
+
+Either add the source tree to your build:
+
+```cmake
+add_subdirectory(third_party/actree)   # or FetchContent
+target_link_libraries(my_app PRIVATE actree::actree)
+```
+
+or install it once and find the package:
+
+```sh
+cmake -S actree -B actree/build -DCMAKE_BUILD_TYPE=Release
+cmake --build actree/build
+cmake --install actree/build --prefix /opt/actree
+```
+
+```cmake
+find_package(actree 0.1 REQUIRED)   # with CMAKE_PREFIX_PATH=/opt/actree
+target_link_libraries(my_app PRIVATE actree::actree)
+```
+
+Linking `actree::actree` brings the include path, C++17, and the thread
+library. yyjson is compiled into the library, so it is neither installed nor
+needed by consumers.
 
 ## Quick example
 
