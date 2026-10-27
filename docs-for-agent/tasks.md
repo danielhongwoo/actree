@@ -21,6 +21,12 @@
 
 ## Done (recent milestones)
 
+- **CI 확장 + 패키징** (2026-10-27) - clang-tidy(경고 0), 커버리지 아티팩트와
+  PR 변경 줄 게이트, ASan+UBSan, TSan, Release 빌드, clang-format(23 고정, 전체
+  재포맷), 헤더 독립 컴파일, 문서 링크/한영 쌍 검사, Windows MSVC(경고는 아직
+  비치명), CodeQL. `cmake --install`과 `find_package(actree)`/`actree::actree`
+  지원, consumer 테스트가 두 방식 모두 검사. MSVC와 CodeQL은 원격 저장소에 푸시한
+  뒤 첫 실행으로 확인해야 한다.
 - **문서 언어 정책: 한국어 기준** (2026-10-27) - `docs/`와 `docs-for-agent/`
   아래 모든 문서가 이제 기본 파일 이름의 한국어 문서이고 그 옆에 영어 번역
   `.en.md`가 있다. ASCII 검사, PostToolUse 훅, doc-check 스킬, CLAUDE.md,

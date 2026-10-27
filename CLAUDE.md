@@ -118,7 +118,12 @@ guarantee:
   and skips the Korean files (any other `.md` in those two directories). The
   `doc-check` skill (`/doc-check`) calls it, and the PostToolUse hook
   (`.claude/hooks/sdd_checks.py`) calls the same script, so the skill, the
-  hook, manual runs, and CI share the same logic.
+  hook, manual runs, and CI share the same logic. Two more scripts guard the
+  doc set: `scripts/check_docs_links.py` (relative links and anchors resolve,
+  and Korean docs link Korean files while `.en.md` files link `.en.md`
+  files) and `scripts/check_docs_pairs.py` (every doc has both languages and
+  each `.en.md` opens with its translation note). Run them after adding,
+  renaming, or moving a doc; CI runs all three.
 - **Terminology**: use the standard terms widely used in the behavior tree
   domain (overlap with BehaviorTree.CPP is fine). Always append "node" to node
   categories: Leaf node, Control node, Decorator node, Action node, Condition
@@ -155,15 +160,27 @@ guarantee:
 - Coverage: `scripts/coverage.sh` (whole-tree report) and
   `scripts/coverage_diff.sh [BASE]` (lists only the added/changed lines a change
   left uncovered; exits nonzero if any). Both build with `-DACTREE_COVERAGE=ON`.
+- Formatting: `scripts/format_check.sh` (check) and `scripts/format_check.sh
+  --fix` (reformat). CI pins clang-format 23; use the same major version.
+- Headers: `scripts/check_headers.sh` compiles each public header on its own.
 - Git hooks: run `scripts/install-hooks.sh` once after cloning to install the
-  pre-commit coverage check.
-- CI: `.github/workflows/ci.yml` builds with `-DACTREE_WERROR=ON` and runs the tests, every
-  example (`scripts/run_examples.sh`), and an `add_subdirectory` consumer build
-  (`tests/consumer/`) on Linux gcc/clang, an `ubuntu:20.04` container (old
-  glibc), and macOS; plus the docs ASCII check, clang-tidy over the whole tree
-  (`scripts/lint.sh`, zero warnings), a coverage report uploaded as an
-  artifact with the changed-lines gate (`scripts/coverage_diff.sh`) on pull
-  requests, and the test suite under ASan + UBSan.
+  pre-commit checks (clang-format on staged C++; clang-tidy and coverage when
+  include/ or src/ change).
+- Install: `cmake --install build --prefix <dir>` installs the library,
+  headers, and a CMake package; consumers `find_package(actree)` and link
+  `actree::actree` (the same target name works under `add_subdirectory`).
+- CI: `.github/workflows/ci.yml` builds with `-DACTREE_WERROR=ON` and runs the
+  tests, every example (`scripts/run_examples.sh`), the header
+  self-containment check, and consumer builds through both `add_subdirectory`
+  and an installed package (`tests/consumer/`) on Linux gcc/clang (Debug and
+  Release), an `ubuntu:20.04` container (old glibc, CMake 3.16 = the declared
+  minimum), and macOS; Windows MSVC builds and tests (warnings not yet
+  fatal). Separate jobs: the docs checks (ASCII, links, language pairs),
+  clang-format, clang-tidy over the whole tree (`scripts/lint.sh`, zero
+  warnings), a coverage report uploaded as an artifact with the changed-lines
+  gate (`scripts/coverage_diff.sh`) on pull requests, and the test suite under
+  ASan + UBSan and under TSan. `.github/workflows/codeql.yml` runs CodeQL
+  (security-and-quality) on main, pull requests, and weekly.
 - Tests live in per-topic files under `tests/` sharing `tests/test_helpers.h`;
   all compile into the single `actree_tests` target.
 - The core library is C++17 with one vendored dependency (yyjson, JSON parsing);

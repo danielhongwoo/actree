@@ -23,6 +23,14 @@ and queued next.
 
 ## Done (recent milestones)
 
+- **CI expansion + packaging** (2026-10-27) - clang-tidy (zero warnings),
+  coverage artifact with the PR changed-lines gate, ASan+UBSan, TSan, Release
+  builds, clang-format (pinned 23, whole tree reformatted), header
+  self-containment, doc link / Korean-English pair checks, Windows MSVC
+  (warnings not yet fatal), CodeQL. `cmake --install` and
+  `find_package(actree)` / `actree::actree` support; the consumer test checks
+  both ways. MSVC and CodeQL still need their first run after the repo is
+  pushed to a remote.
 - **Docs language policy: Korean authoritative** (2026-10-27) - every doc under
   `docs/` and `docs-for-agent/` is now Korean at the default file name with an
   English `.en.md` translation next to it; the ASCII check, the PostToolUse
