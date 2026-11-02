@@ -17,7 +17,12 @@
 
 ## Now (in progress)
 
-- (진행 중인 작업 없음)
+- **Protocol spec (P2 web monitor, step 1)** - owner: main (local session,
+  2026-11-02). `protocol.md`를 scaffold에서 written으로 올린다: 모니터링
+  스트림(runner -> monitor)과 리플레이용 로그 포맷을 규범화하고, 필요한 core의
+  최소 확장(안정적 노드 인덱스, 구조 순회)을 `core.md`에 먼저 반영한다. 제어
+  명령은 봉투(envelope)만 예약하고 구체 명령은 미결로 남긴다. 인계 노트:
+  [`active/protocol-spec.md`](active/protocol-spec.md).
 
 ## Done (recent milestones)
 
