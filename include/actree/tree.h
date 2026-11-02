@@ -22,13 +22,14 @@ class Tree {
   // A moved-from Tree has no root (tickOnce throws "no root") and no
   // instrumentation; it may only be destroyed or assigned to.
   Tree(Tree&& other) noexcept
-      : nodes_(std::move(other.nodes_)),
+      : instr_(std::move(other.instr_)),
+        nodes_(std::move(other.nodes_)),
         root_(std::exchange(other.root_, nullptr)),
-        blackboard_(std::move(other.blackboard_)),
-        instr_(std::move(other.instr_)) {}
+        blackboard_(std::move(other.blackboard_)) {}
   Tree& operator=(Tree&& other) noexcept {
     if (this != &other) {
       nodes_ = std::move(other.nodes_);
+      other.nodes_.clear();  // guaranteed empty, not just "valid"
       root_ = std::exchange(other.root_, nullptr);
       blackboard_ = std::move(other.blackboard_);
       instr_ = std::move(other.instr_);
@@ -66,9 +67,18 @@ class Tree {
     instr_->has_reading = false;  // the next reading is a fresh baseline
   }
 
-  /// The tick time of the most recent root tick (0 before the first).
+  /// The tick time of the most recent root tick (0 before the first, and 0
+  /// on a moved-from Tree).
   std::chrono::nanoseconds tickTime() const noexcept {
-    return instr_->tick_time;
+    return instr_ ? instr_->tick_time : std::chrono::nanoseconds(0);
+  }
+
+  /// The tick index: 0 after build, incremented at the start of every root
+  /// tick (also one that ends in an exception). Between root ticks it is the
+  /// index of the last tick (see core spec "Status-change observation"). 0 on
+  /// a moved-from Tree.
+  uint64_t tickIndex() const noexcept {
+    return instr_ ? instr_->tick_index : 0;
   }
 
   /// Ticks repeatedly until the root stops returning Running, sleeping between
@@ -93,9 +103,13 @@ class Tree {
   const Blackboard::Ptr& blackboard() const { return blackboard_; }
   const std::vector<std::unique_ptr<TreeNode>>& nodes() const { return nodes_; }
 
-  // Used by the factory while building.
+  // Used by the factory while building. Precondition: nodes are owned in
+  // pre-order (the root first, every parent before its children), so the
+  // position in nodes_ is the node index. Structural mutation after the build
+  // is a contract violation (core spec "Node model").
   TreeNode* own(std::unique_ptr<TreeNode> node) {
     node->setInstrumentation(instr_.get());
+    node->setIndex(nodes_.size());
     TreeNode* raw = node.get();
     nodes_.push_back(std::move(node));
     return raw;
@@ -151,13 +165,14 @@ class Tree {
     instr_->has_reading = true;
   }
 
+  // Heap-held so its address stays stable when the Tree is moved (nodes keep a
+  // raw pointer to it). Declared first so it is destroyed last: a node whose
+  // destructor halts itself still finds the instrumentation alive.
+  std::unique_ptr<TreeInstrumentation> instr_ =
+      std::make_unique<TreeInstrumentation>();
   std::vector<std::unique_ptr<TreeNode>> nodes_;
   TreeNode* root_ = nullptr;
   Blackboard::Ptr blackboard_;
-  // Heap-held so its address stays stable when the Tree is moved (nodes keep a
-  // raw pointer to it).
-  std::unique_ptr<TreeInstrumentation> instr_ =
-      std::make_unique<TreeInstrumentation>();
 };
 
 // Moving a Tree must not throw (nodes keep raw pointers into it; it is returned

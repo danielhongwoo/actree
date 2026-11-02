@@ -23,6 +23,11 @@ class ControlNode : public TreeNode {
   size_t childrenCount() const { return children_.size(); }
   const std::vector<TreeNode*>& children() const { return children_; }
 
+  size_t childCount() const noexcept override { return children_.size(); }
+  const TreeNode* child(size_t i) const noexcept override {
+    return i < children_.size() ? children_[i] : nullptr;
+  }
+
   // Allowed child-count range, validated at tree build. The generic Control
   // rule is ">= 1"; nodes with a stricter shape (IfThenElse, WhileDoElse,
   // Switch) override these.

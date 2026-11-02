@@ -45,7 +45,15 @@ enum class Status { Idle, Running, Success, Failure };
     halt 계약이다. (노드는 자신의 규칙이 그렇게 정하면 `halt()`를 가로질러
     래치된 종료 결과를 유지할 수 있다(MAY). `RunOnce`가 그렇게 하는 유일한 내장
     노드로, 리셋하지 않고 종료 status에 머문다 - 아래 그 규칙 참고.)
-  - `status()`, `name()`, `uid()`, `registrationId()`, `config()`.
+  - `status()`, `name()`, `uid()`, `index()`, `category() -> NodeCategory`,
+    `registrationId()`, `config()`. `config()`는 노드에 설정된 포트 맵(포트 이름
+    -> `NodeDef`에 담긴 그대로의 문자열; 리터럴 또는 블랙보드 참조 `{key}`;
+    JSON 리터럴을 문자열로 바꾸는 규칙은 [tree-format.md](tree-format.md)의
+    몫이다)과 노드가 속한 블랙보드 스코프를 노출한다. `SubTree` 노드의 포트 맵은
+    비어 있다(경계 리매핑은 포트가 아니라 자식 스코프의 바인딩이다 - Subtrees
+    참고).
+  - `childCount() -> size_t`, `child(i) const -> const TreeNode*` (읽기 전용
+    구조 순회; 아래 "노드 인덱스와 구조 순회" 참고).
   - `getInput<T>(key) -> std::optional<T>`, `setOutput<T>(key, value) -> bool`.
   - `tickTime() -> std::chrono::nanoseconds`: 현재 tick time("Time" 참조).
 - **카테고리(`NodeCategory`)와 자식 수 불변식**(트리 생성 시 강제):
@@ -54,6 +62,33 @@ enum class Status { Idle, Running, Success, Failure };
   - `Decorator`: 자식 정확히 1개.
 - 자식은 `unique_ptr`를 통해 `Tree`가 소유하고, control/decorator 노드는
   소유하지 않는 raw 포인터로 자식을 가리킨다.
+- **노드 인덱스와 구조 순회.** 트리의 각 노드는 빌드 시 **노드 인덱스**
+  `index()`를 받는다: 완전히 확장된 노드 그래프(서브트리 확장 후)의 전위 순회
+  (pre-order) 순서로 0부터 매긴 정수이며, 루트가 0이다. `SubTree` 노드 자신도
+  인덱스를 받고, 그 본문의 루트는 `SubTree`의 인덱스 + 1이다. 부모의 인덱스는
+  자식의 인덱스보다 항상 작고, 형제는 선언 순서대로 인덱스가 커지며, 한 노드의
+  자손은 그 노드 바로 뒤의 연속 구간을 이룬다. 인덱스는 **확장된 노드 그래프**
+  (루트 정의에서 각 `SubTree`를 그것이 참조하는 트리로 바꾼 것; 노드 이름,
+  포트 값, 참조되지 않은 이름 붙은 트리와는 무관하다)의 전위 순서로만 정해진다.
+  따라서 확장된 그래프가 같은 두 빌드는 빌드 경로(`*FromJson`, `*FromFile`,
+  `*FromDefinition`의 `NodeDef`/`TreeSet`), 프로세스, 재빌드와 상관없이 같은
+  인덱스 배정을 가져야 한다(MUST)(배정 규칙의 변경은 계약 변경이다 -
+  [protocol.md](protocol.md) 버저닝) - 그래서 로그, 모니터,
+  리플레이는 노드를 인덱스로 가리킨다. 인덱스는 확장된 그래프가 같은 동안만
+  안정적이다: 정의를 구조적으로 편집하면 편집 지점 뒤의 인덱스가 달라지며, 편집
+  전후의 노드를 대응시키는 것은 여기서 다루지 않는다
+  ([../design-backlog.md](../design-backlog.md) 3번). 트리에 속하지 않는 노드의
+  `index()`는 0이다(의미 없음). `uid()`는 진단용 프로세스 로컬 식별자이며, 한
+  트리 안에서의 고유성이나 프로세스/재빌드를 가로지르는 안정성은 보장하지
+  않는다; 노드 식별에는 `index()`를 쓰는 것이 좋다(SHOULD). 노드는 자식을
+  `childCount()` / `child(i)`로 노출한다: Leaf 노드는 0개, `i`는 자식 순서(=
+  인덱스 순)이며, 범위 밖의 `i`에는 `nullptr`를 반환해야 한다(MUST). `index()`,
+  `category()`, `childCount()`, `child(i)`는 할당하지 않고 예외를 던지지 않으며
+  (MUST NOT), const 노드를 돌려주는 읽기 전용 순회이므로 옵저버와 호스트가 트리
+  구조를 열거하는 데 쓸 수 있다(스레드 조건은 "Time"의 트리 스레드 규칙 참고).
+  `Tree::nodes()`는 모든 노드를 담고 `nodes()[i]`의 `index()`가 `i`여야
+  한다(MUST). 빌드가 끝난 뒤 트리의 구조(노드 집합, 자식 목록, 루트)를 바꾸는
+  것은 계약 위반이다.
 
 ### Leaf node bases
 
@@ -466,14 +501,22 @@ Action 노드:
   트리에도 속하지 않는 노드는 트리 시간축이 없다: 각 `tickTime()` 호출이 기본
   시계를 새로 읽으므로, 그 값은 원점이 임의이며 한 틱 안에서도 다를 수 있다.
 - **트리 스레드.** (이 문서의 다른 곳에서는 "틱 스레드"라고 부른다.) 트리의
-  연산 - `tickOnce`, `tickWhileRunning`, `halt`, `setClock`, 그리고 트리나 그
-  노드의 `tickTime()` - 은 트리를 구동하는 스레드에서 쓰이며, 시계는 `tickOnce`
+  연산 - `tickOnce`, `tickWhileRunning`, `halt`, `setClock`, `tickIndex()`,
+  트리나 그 노드의 `tickTime()`, 그리고 노드의 가변 상태를 읽는 모든 접근
+  (`status()` 등) - 은 트리를 구동하는 스레드에서 쓰이며, 시계는 `tickOnce`
   안에서만 읽힌다. 호스트는 이 연산들을 직렬화한다(각 연산은 다음 연산이
   시작하기 전에 끝난다). 그 직렬화 아래에서 이들은 서로 다른 스레드에서 실행될
   수 있다(MAY). 예를 들어 다중 스레드 executor의 연속한 타이머 콜백이다. 실행
-  중인 `tickOnce`와 동시에 일어나는 `setClock`이나 `tickTime()`은 정의되지
-  않는다. 틱 안에서 호출된 `setClock`만 (`LogicError`로) 검출된다. 어떤 트리에도
-  속하지 않는 노드에는 스레드 제약이 없다.
+  중인 `tickOnce`나 `halt`와 동시에 일어나는 `setClock`, `tickTime()`,
+  `tickIndex()`, `status()` 읽기는 정의되지 않는다. 틱 안에서 호출된 `setClock`만
+  (`LogicError`로) 검출된다. 어떤 트리에도 속하지 않는 노드에는 스레드 제약이
+  없다. 빌드 뒤 바뀌지 않는 구조 정보 - `index()`, `uid()`, `name()`,
+  `registrationId()`, `category()`, `childCount()` / `child(i)`, `config()`의
+  포트 맵, `Tree::nodes()`와 `root()` - 는 위 직렬화 대상이 아니며, 그 `Tree`
+  객체가 읽기와 동시에 이동되거나 파괴되지 않는 한 어느 스레드에서 읽어도
+  된다(MAY). `Tree`를 이동해도 노드 객체의 주소와 그 구조 정보는 유지되어야
+  하며(MUST), 이동된 뒤의 원본 `Tree`는 노드가 없다. 빌드 뒤 등록 ID를 바꾸는
+  것은 계약 위반이다.
 
 호스트를 위한 참고(정보성):
 
@@ -506,8 +549,8 @@ Action 노드:
 
 단일 status 옵저버와 단일 pre-tick 훅은 **트리 스코프**다: 틱이 시작되기 전에
 설정되고 실행 동안 고정되며, 모든 노드의 `executeTick`에서 도달 가능하고, 트리가
-틱되는 동안 재바인딩되지 않는다. 둘 다 정상 틱 경로 안에서 틱 스레드에서
-실행되므로, 블랙보드 접근과 동일한 일관된 단일 스레드 뷰를 본다.
+틱되는 동안 재바인딩되지 않는다. 둘 다 트리 스레드에서(루트 틱 안, 또는 status 옵저버의 경우 루트 틱 사이의
+`Tree::halt()` 안) 실행되므로, 블랙보드 접근과 동일한 일관된 단일 스레드 뷰를 본다.
 
 ### Status-change observation
 
@@ -519,15 +562,22 @@ status와 다를 때 - 옵저버에게 알린다. 변하지 않은 status를 기
 반응형 형제가 노드를 중단한 후 그 노드가 `Running`에 멈춰 있는 것을 결코 보지
 않는다.
 
-각 알림은 노드의 신원(`uid()`), 이전 status, 새 status, 그리고 현재 틱 인덱스를
-나른다. 틱 인덱스는 루트 틱(`tickOnce`)마다 한 번 전진하는 트리 수준의 단조
-카운터다. 하나의 틱 인덱스 안에서 노드는 한 번도 관찰되지 않거나 여러 번 관찰될 수 있다
-(반응형 control 노드는 자식을 재틱한다). 노드의 최초 알림의 이전 status는
-`Idle`이다.
+각 알림은 노드 참조(식별은 `index()`; `uid()`는 진단용), 이전 status, 새 status, 그리고 현재 틱 인덱스를 나른다. **틱 인덱스**는 트리 수준의
+단조 카운터다: 트리를 빌드할 때 0이고, 각 `tickOnce`는 시계 읽기와 루트 틱보다
+먼저 이를 1 증가시켜야 하며(MUST)(그래서 첫 루트 틱의 알림은 1을 나른다), 루트
+틱이 시작된 뒤 예외로 끝나도 틱 인덱스와 tick time의 전진은 유지된다(루트가
+없어 틱이 시작되지 못한 호출은 아무것도 바꾸지 않는다). `Tree::tickIndex()`는
+현재 값을 반환한다(루트 틱 사이에는 마지막 틱의 인덱스). 루트 틱 밖에서 일어난
+알림(예: 루트 틱 사이의 `Tree::halt()`)은 마지막 틱 인덱스(첫 `tickOnce` 전에는
+0)를 나른다. `tickOnce`가 아닌 경로(예: 노드에 대한 직접 `executeTick()`)는 틱
+인덱스를 전진시키지 않는다. 하나의 틱 인덱스 안에서 노드는 한 번도 관찰되지 않거나 여러
+번 관찰될 수 있다(반응형 control 노드는 자식을 재틱한다). 노드의 최초 알림의
+이전 status는 `Idle`이다.
 
-Status 관찰은 **읽기 전용**이다: 옵저버는 status 값과 `uid`를 받으며, 노드 상태를
-변이시킬 수 있는 핸들을 받지 않는다. 그리고 status나 트리 구조를 바꿔서는 안
-된다(MUST NOT).
+Status 관찰은 **읽기 전용**이다: 옵저버는 status 값과 const 노드 참조를 받으며,
+그것으로 노드의 status, 트리 구조, 블랙보드를 바꿔서는 안 된다(MUST NOT). 이
+금지는 타입으로 강제되지 않는다(`config()`의 블랙보드 스코프는 const 노드
+참조로도 쓰기 가능하다).
 
 ### Pre-tick override hook
 
@@ -635,9 +685,11 @@ status 스트림에 각 틱의 tick time을 더한 것 위에 세워진다("Time
   confinement 완화에 대한 open question은 [tree-format.md](tree-format.md)에
   있다.
 - `Tree`: `tickOnce() -> Status`, `tickWhileRunning() -> Status`, `halt()`,
-  `root()`, `blackboard()`, `nodes()`, 그리고 선택적 계측 탭
+  `root()`, `blackboard()`, `nodes()`(노드 인덱스 순; Node model 참고), 그리고
+  선택적 계측 탭
   `setObserver(TreeObserver*)` / `setPreTickHook(PreTickHook*)`(기본적으로 꺼짐;
-  "Observation and instrumentation" 참조), 그리고 시간 소스 `setClock(Clock*)` /
+  "Observation and instrumentation" 참조), 틱 인덱스 `tickIndex() -> uint64_t`
+  ("Status-change observation" 참조), 그리고 시간 소스 `setClock(Clock*)` /
   `tickTime() -> std::chrono::nanoseconds`(기본은 시스템 단조 시계; "Time"
   참조). 코어는 `Clock`과 `ManualClock`도 제공한다.
 
@@ -647,15 +699,12 @@ status 스트림에 각 틱의 tick time을 더한 것 위에 세워진다("Time
   강제하면 워커를 띄우지 않는다. 다음 실제 틱이 무엇을 반환하는지는 명시되지
   않았다(중단된 활성화 이후라면 그 활성화의 버려진 결과를 관찰할 수도 있다).
   후보 규칙: 다음 실제 틱이 `Failure`를 반환하는 계약 위반.
-- 외부 모니터로의 전송을 위한 status 스트림의 와이어 형태(코어 `TreeObserver` /
-  `PreTickHook` 탭은 존재하나, 직렬화된 프로토콜은 존재하지 않는다). 틱마다의
-  tick time을 어떻게 직렬화하는지, 그리고 그것이 프로토콜이 제안한 이벤트
-  타임스탬프인지도 포함한다 - [protocol.md](protocol.md)
-- 결정적 재실행이 tick time 외에 코어에서 필요로 하는 것: 재빌드를 가로질러
-  안정적인 노드 id, 결과가 강제된 노드를 그 사용자 halt 코드를 실행하지 않고
-  중단하는 것, 블랙보드 쓰기를 기록하는 방법(강제된 리프는 자신의 쓰기를
-  건너뛴다), 그리고 수동적 기록기를 위한 틱 단위 이음매(틱 시작/끝, 틱 인덱스) -
-  [../design-backlog.md](../design-backlog.md)
+- 결정적 재실행이 tick time과 노드 인덱스 외에 코어에서 필요로 하는 것:
+  결과가 강제된 노드를 그 사용자 halt 코드를 실행하지 않고 중단하는 것,
+  블랙보드 쓰기를 기록하는 방법(강제된 리프는 자신의 쓰기를 건너뛴다), 그리고
+  루트 틱을 스스로 구동하지 않는 수동적 기록기를 위한 틱 단위 이음매(틱
+  시작/끝 알림) - [../design-backlog.md](../design-backlog.md). (status 스트림의
+  와이어 형태와 tick time의 직렬화는 [protocol.md](protocol.md)가 정한다.)
 - 완료되는 `ThreadedActionNode`가 다음 폴링을 기다리는 대신 즉각적인 재틱을
   촉발할 수 있도록 하는 선택적 이벤트 구동 **웨이크업 신호**(결과 지연을 줄인다;
   선택적, 기본적으로 꺼짐) - [../design-backlog.md](../design-backlog.md)

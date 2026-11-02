@@ -51,7 +51,16 @@ enum class Status { Idle, Running, Success, Failure };
     terminal result across `halt()` where its own rule says so; `RunOnce` is the
     one built-in that does, staying at its terminal status instead of
     resetting - see its rule below.)
-  - `status()`, `name()`, `uid()`, `registrationId()`, `config()`.
+  - `status()`, `name()`, `uid()`, `index()`, `category() -> NodeCategory`,
+    `registrationId()`, `config()`. `config()` exposes the node's configured
+    port map (port name -> the string held in `NodeDef` as is; a literal or a
+    blackboard reference `{key}`; the rule that turns a JSON literal into a
+    string belongs to [tree-format.en.md](tree-format.en.md)) and the
+    blackboard scope the node belongs to. The port map of a `SubTree` node is
+    empty (boundary remapping is a binding of the child scope, not a port - see
+    Subtrees).
+  - `childCount() -> size_t`, `child(i) const -> const TreeNode*` (read-only
+    structure traversal; see "Node index and structure traversal" below).
   - `getInput<T>(key) -> std::optional<T>`, `setOutput<T>(key, value) -> bool`.
   - `tickTime() -> std::chrono::nanoseconds`: the current tick time (see
     "Time").
@@ -62,6 +71,37 @@ enum class Status { Idle, Running, Success, Failure };
   - `Decorator`: exactly 1 child.
 - Children are owned by `Tree` via `unique_ptr`, and control/decorator nodes
   point at them with non-owning raw pointers.
+- **Node index and structure traversal.** Each node of a tree receives a **node
+  index** `index()` at build time: an integer numbered from 0 in pre-order of
+  the fully expanded node graph (after subtree expansion), with the root at 0.
+  A `SubTree` node itself receives an index, and the root of its body is the
+  `SubTree`'s index + 1. A parent's index is always less than its children's
+  indices, siblings get increasing indices in declaration order, and the
+  descendants of a node form a contiguous range right after that node. The
+  index is determined only by the pre-order of the **expanded node graph** (the
+  root definition with each `SubTree` replaced by the tree it references;
+  independent of node names, port values, and unreferenced named trees). So two
+  builds with the same expanded graph MUST get the same index assignment
+  regardless of build path (`*FromJson`, `*FromFile`, `*FromDefinition` with
+  `NodeDef`/`TreeSet`), process, or rebuild (a change to the assignment rule is
+  a contract change - see versioning in [protocol.en.md](protocol.en.md)) - that
+  is why logs, monitors, and replay refer to nodes by index. The index is
+  stable only while the expanded graph is the same: a structural edit of the
+  definition shifts the indices after the edit point, and matching nodes before
+  and after an edit is not covered here
+  ([../design-backlog.en.md](../design-backlog.en.md) item 3). The `index()` of a
+  node that belongs to no tree is 0 (meaningless). `uid()` is a process-local
+  diagnostic identifier and does not guarantee uniqueness within a tree or
+  stability across processes or rebuilds; `index()` SHOULD be used to identify
+  nodes. A node exposes its children through `childCount()` / `child(i)`: a Leaf
+  node has 0, `i` is the child order (= index order), and an out-of-range `i`
+  MUST return `nullptr`. `index()`, `category()`, `childCount()`, and `child(i)`
+  MUST NOT allocate and MUST NOT throw; being a read-only traversal that returns
+  const nodes, they can be used by observers and hosts to enumerate the tree
+  structure (for the thread conditions see the tree thread rule in "Time").
+  `Tree::nodes()` holds all nodes, and the `index()` of `nodes()[i]` MUST be
+  `i`. Changing the tree's structure (the node set, the child lists, the root)
+  after the build is a contract violation.
 
 ### Leaf node bases
 
@@ -512,15 +552,24 @@ Normative behavior:
   `tickTime()` call reads the default clock afresh, so its values have an
   arbitrary origin and may differ within one tick.
 - **Tree thread.** (Called the "tick thread" elsewhere in this document.) The
-  tree's operations - `tickOnce`, `tickWhileRunning`, `halt`, `setClock`, and
-  `tickTime()` on the tree or its nodes - are used from the thread that drives
-  the tree, and the clock is read only within `tickOnce`. The host serializes
-  these operations (each completes before the next starts); under that
-  serialization they MAY run on different threads, for example successive timer
-  callbacks of a multi-threaded executor. A `setClock` or `tickTime()`
-  concurrent with a running `tickOnce` is undefined; only a `setClock` made from
-  within the tick is detected (as a `LogicError`). A node that belongs to no
-  tree has no thread restriction.
+  tree's operations - `tickOnce`, `tickWhileRunning`, `halt`, `setClock`,
+  `tickIndex()`, `tickTime()` on the tree or its nodes, and every access that
+  reads a node's mutable state (`status()` and so on) - are used from the thread
+  that drives the tree, and the clock is read only within `tickOnce`. The host
+  serializes these operations (each completes before the next starts); under
+  that serialization they MAY run on different threads, for example successive
+  timer callbacks of a multi-threaded executor. A `setClock`, `tickTime()`,
+  `tickIndex()`, or `status()` read concurrent with a running `tickOnce` or
+  `halt` is undefined; only a `setClock` made from within the tick is detected
+  (as a `LogicError`). A node that belongs to no tree has no thread restriction.
+  Structural information that does not change after the build - `index()`,
+  `uid()`, `name()`, `registrationId()`, `category()`, `childCount()` /
+  `child(i)`, the port map of `config()`, `Tree::nodes()`, and `root()` - is
+  not subject to the serialization above and MAY be read from any thread, as
+  long as that `Tree` object is not moved or destroyed concurrently with the
+  read. Moving a `Tree` MUST preserve the addresses of the node objects and
+  their structural information, and a moved-from `Tree` has no nodes. Changing a
+  registration ID after the build is a contract violation.
 
 Notes for hosts (informative):
 
@@ -555,9 +604,10 @@ dispatch), not type-erased callables, so enabling them adds no hidden allocation
 
 A single status observer and a single pre-tick hook are **tree-scoped**: set
 before ticking begins and fixed for the run, reachable from every node's
-`executeTick`, and not re-bound while the tree is ticking. Both run on the tick
-thread inside the normal tick path, so they see the same consistent
-single-threaded view as blackboard access.
+`executeTick`, and not re-bound while the tree is ticking. Both run on the tree
+thread (inside a root tick, or, for the status observer, inside `Tree::halt()`
+between root ticks), so they see the same consistent single-threaded view as
+blackboard access.
 
 ### Status-change observation
 
@@ -568,15 +618,27 @@ when the newly recorded status differs from the node's previous status. An
 or `Success`/`Failure -> Idle` reset) are status changes and ARE observed, so a
 consumer never sees a node stuck at `Running` after a reactive sibling halts it.
 
-Each notification carries the node's identity (`uid()`), the previous status, the
-new status, and the current tick index. The tick index is a tree-level monotonic
-counter advanced once per root tick (`tickOnce`); within one tick index a node
-may be observed zero or many times (reactive control nodes re-tick children). The
-previous status of a node's first-ever notification is `Idle`.
+Each notification carries a node reference (identify it by `index()`; `uid()` is
+diagnostic), the previous status, the new status, and the current tick index.
+The **tick index** is a tree-level monotonic counter: it is 0 when the tree is
+built, and each `tickOnce` MUST increment it by 1 before the clock read and the
+root tick (so the notifications of the first root tick carry 1). If a root tick
+that has started ends with an exception, the advance of the tick index and of
+the tick time is kept (a call that could not start a tick because there is no
+root changes nothing). `Tree::tickIndex()` returns the current value (between
+root ticks, the index of the last tick). A notification that happens outside a
+root tick (for example `Tree::halt()` between root ticks) carries the last tick
+index (0 before the first `tickOnce`). A path other than `tickOnce` (for example
+a direct `executeTick()` on a node) does not advance the tick index. Within one
+tick index a node may be observed zero or many times (reactive control nodes
+re-tick children). The previous status of a node's first-ever notification is
+`Idle`.
 
-Status observation is **read-only**: the observer receives status values and the
-`uid`, not a handle that can mutate node state, and it MUST NOT change status or
-tree structure.
+Status observation is **read-only**: the observer receives status values and a
+const node reference, and MUST NOT use it to change a node's status, the tree
+structure, or the blackboard. This prohibition is not enforced by type (the
+blackboard scope from `config()` is writable even through a const node
+reference).
 
 ### Pre-tick override hook
 
@@ -695,10 +757,12 @@ needs more from the core (see Open questions).
   `include` format contract, and the open question of relaxing this confinement,
   are in [tree-format.en.md](tree-format.en.md).
 - `Tree`: `tickOnce() -> Status`, `tickWhileRunning() -> Status`, `halt()`,
-  `root()`, `blackboard()`, `nodes()`, the optional instrumentation taps
+  `root()`, `blackboard()`, `nodes()` (in node index order; see Node model), the
+  optional instrumentation taps
   `setObserver(TreeObserver*)` / `setPreTickHook(PreTickHook*)` (off by default;
-  see "Observation and instrumentation"), and the time source
-  `setClock(Clock*)` / `tickTime() -> std::chrono::nanoseconds` (system
+  see "Observation and instrumentation"), the tick index
+  `tickIndex() -> uint64_t` (see "Status-change observation"), and the time
+  source `setClock(Clock*)` / `tickTime() -> std::chrono::nanoseconds` (system
   monotonic clock by default; see "Time"). The core also provides `Clock` and
   `ManualClock`.
 
@@ -708,15 +772,13 @@ needs more from the core (see Open questions).
   flight launches none; what the next real tick returns is unspecified (after a
   halted activation it may observe that activation's discarded result).
   Candidate rule: a contract violation whose next real tick returns `Failure`.
-- The status stream's wire shape for transport to an external monitor (the core
-  `TreeObserver` / `PreTickHook` taps exist; the serialized protocol does not),
-  including how the per-tick tick time is serialized and whether it is the
-  protocol's proposed event timestamp - [protocol.en.md](protocol.en.md)
-- What deterministic re-execution needs from the core beyond tick time: node
-  ids stable across rebuilds, halting a node whose result was forced without
-  running its user halt code, a way to record blackboard writes (forced leaves
-  skip theirs), and per-tick seams (tick begin/end, the tick index) for a
-  passive recorder - [../design-backlog.en.md](../design-backlog.en.md)
+- What deterministic re-execution needs from the core beyond tick time and the
+  node index: halting a node whose result was forced without running its user
+  halt code, a way to record blackboard writes (forced leaves skip theirs), and
+  per-tick seams (tick begin/end notifications) for a passive recorder that does
+  not drive root ticks itself - [../design-backlog.en.md](../design-backlog.en.md).
+  (The wire shape of the status stream and the serialization of the tick time
+  are defined by [protocol.en.md](protocol.en.md).)
 - An optional event-driven **wake-up signal** so a completing `ThreadedActionNode`
   can prompt an immediate re-tick instead of waiting for the next poll (reduces
   result latency; optional, off by default) - [../design-backlog.en.md](../design-backlog.en.md)

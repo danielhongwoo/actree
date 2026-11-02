@@ -106,6 +106,36 @@ changed, update this log.
   non-integer, negative, or out-of-range `msec` at the start of a run reads as
   the default 0 (fail at once) instead of reusing the last value seen; the limit
   was already fixed per run. See core.md "Time".
+- **Monitor protocol v1: JSON messages, per-tick batching, the live stream and
+  the log are the same messages, and nodes are identified by a pre-order
+  index** (protocol.md). For each root tick the producer (runner) emits one
+  `tick` message carrying that tick's tick time, the root result, and every
+  status change the core observer reported during that tick, in order; a run
+  starts with a `tree` snapshot holding the structure and current statuses,
+  and the same snapshot serves resync and late join; the log is JSON Lines of
+  the same messages. Nodes are identified by the node index the core assigns at
+  build time (the pre-order of the fully expanded tree). Reason: per-tick
+  batching carries the tick boundary and tick time in the wire format naturally
+  (a tick with no changes is still one message), bounds the number of live
+  frames and log lines by the number of ticks, and gives the consumer a single
+  state-reconstruction rule; with live and log identical, the monitor and the
+  replayer share interpretation code; a pre-order index is the same in any
+  process when the expanded node graph is the same, so unlike the process-local
+  `uid` it stays valid across logs; JSON is already the choice for tree
+  definitions and web transport, and yyjson supports serialization. The default
+  live binding is WebSocket text messages (browsers support it natively and it
+  preserves message boundaries and order); the log is JSON Lines (append per
+  line, and recovering from a truncated last line is simple). The node index is
+  stable only within the same definition and does not solve matching nodes
+  before and after a structural edit (hot reload) (design-backlog item 3).
+  Rejected: one message per change (the tick boundary is invisible and there is
+  nowhere to carry the time of a tick without changes); identifying by `uid`
+  (process-local and different on every rebuild); SSE/HTTP polling (a
+  bidirectional request is needed); length-prefixed binary framing (loses
+  readability and tool compatibility). A binary encoding is not adopted in v1
+  and will be revisited if a need is confirmed (protocol.md Open questions).
+  For control commands, only the observation-only request/response envelope
+  and `resync` are defined; the rest is open.
 - **Tree definition format is JSON**. Reason: natural fit for web
   transport and editing (fitness for purpose over handwriting brevity).
 - **Prefer return-based error handling (`Result<T>`) over exceptions**.

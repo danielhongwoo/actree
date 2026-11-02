@@ -297,9 +297,11 @@ Timeline playback needs only the status stream and the per-tick tick time (core
 makes the same decisions, with leaf results forced through the pre-tick hook -
 needs more from the core, found while reviewing the clock design:
 
-- **Stable node ids.** `uid()` is not required to be stable across processes or
-  rebuilds; logs and the replay hook need an id that is identical for the same definition in any
-  process (for example a pre-order index over the expanded tree).
+- (Resolved, see the decision log) Stable node ids: the core assigns the
+  pre-order index of the fully expanded tree as the node index `index()`, and
+  the protocol refers to nodes by it (core.md "Node model"). It is stable only
+  within the same definition, so matching nodes before and after a structural
+  edit (the identity problem of item 3) is still open.
 - **Halting a forced node safely.** A node whose `Running` was forced is halted
   through its real `halt()`, which may run user code that touches hardware
   (`onHalted`, a worker cancel). Needs a non-virtual halt entry point (like
@@ -310,8 +312,12 @@ needs more from the core, found while reviewing the clock design:
   blackboard write tap (also serves the entry-stamp idea in item 6) or per-scope
   enumeration.
 - **Per-tick seams.** A passive recorder cannot see where a tick begins or ends
-  (no event for a tick without status changes) and cannot query the tick index.
-  Options: `onTickBegin` / `onTickEnd` observer callbacks, `Tree::tickIndex()`.
+  (no event for a tick without status changes). Options: `onTickBegin` /
+  `onTickEnd` observer callbacks. (`Tree::tickIndex()` is now defined in
+  core.md "Status-change observation".) The protocol v1 producer drives root
+  ticks through itself, so it can build per-tick messages without this seam; it
+  is still needed to attach a recorder to an embedding where the host drives
+  ticks without going through the producer.
 
 Open: which of these belong in the core now (they shape the log format) and
 which in the runner. Prerequisite for the record/replay work.
@@ -329,6 +335,28 @@ a defect - an infinite `Repeat` is meant to wrap an action that is `Running`
 most of the time. Options if it ever bites: a per-tick cycle cap, or a `Running`
 yield after N synchronous cycles. Recorded as a constraint only.
 
+
+---
+
+## 10. Protocol producer v1: synchronous log sink and no resume (constraint)
+
+The protocol v1 producer component is a single-sink model that writes one
+complete stream. Two constraints were left on purpose.
+
+- **Synchronous log sink.** The JSON Lines file sink writes and flushes every
+  message synchronously on the tree thread. By itself it does not satisfy the
+  spec's "the producer does not delay the tick" (protocol.en.md "Ordering and
+  delivery"), so a host whose tick period cannot absorb a local file write
+  must put a queue (a worker-thread sink) between the producer and the file.
+  The queued sink is designed together with the runner (which also owns
+  multiple consumers, dropping and resync).
+- **No rotation and no resume after a write failure.** Run numbers live in
+  the producer object, and a producer can only attach to a tree that has not
+  ticked yet (so that the first `tree` obeys the spec rule "tick 0, no
+  `continues`"). Continuing an in-progress run of the same instance in a new
+  file (the spec's rotation / restart rules) is therefore not possible with
+  the v1 producer. If needed, add a sink switch to the producer (send `hello`
+  plus a current-state `tree` to the new sink while keeping run/continues).
 
 ---
 

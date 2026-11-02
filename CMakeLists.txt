@@ -71,6 +71,7 @@ set_source_files_properties(third_party/yyjson/yyjson.c PROPERTIES
 add_library(actree STATIC
   src/tree_node.cpp
   src/factory.cpp
+  src/protocol.cpp
   third_party/yyjson/yyjson.c
 )
 # Consumers use the namespaced name, the same under add_subdirectory and
@@ -142,7 +143,8 @@ if(ACTREE_BUILD_EXAMPLES)
       instrumentation
       threaded
       ports
-      clock)
+      clock
+      monitor_log)
   foreach(ex IN LISTS ACTREE_EXAMPLES)
     add_executable(actree_ex_${ex} examples/${ex}.cpp)
     target_link_libraries(actree_ex_${ex} PRIVATE actree)
@@ -176,8 +178,14 @@ if(ACTREE_BUILD_TESTS)
     tests/test_instrumentation.cpp
     tests/test_includes.cpp
     tests/test_time.cpp
+    tests/test_structure.cpp
+    tests/test_protocol.cpp
   )
   target_link_libraries(actree_tests PRIVATE actree GTest::gtest_main)
+  # The protocol tests parse the producer's JSON lines with the vendored yyjson
+  # (compiled into the library).
+  target_include_directories(actree_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/yyjson)
   if(ACTREE_WERROR)
     target_compile_options(actree_tests PRIVATE ${ACTREE_WERROR_FLAG})
   endif()

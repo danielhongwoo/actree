@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <cstddef>
 
 #include "actree/tree_node.h"
 
@@ -14,6 +15,11 @@ class DecoratorNode : public TreeNode {
 
   void setChild(TreeNode* child) { child_ = child; }
   TreeNode* child() const { return child_; }
+
+  size_t childCount() const noexcept override { return child_ ? 1 : 0; }
+  const TreeNode* child(size_t i) const noexcept override {
+    return (i == 0) ? child_ : nullptr;
+  }
 
   void halt() override {
     resetChild();

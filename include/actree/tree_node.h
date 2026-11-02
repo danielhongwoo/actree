@@ -1,10 +1,12 @@
 #pragma once
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <utility>
 
 #include "actree/blackboard.h"
 #include "actree/clock.h"
@@ -13,10 +15,12 @@
 
 namespace actree {
 class TreeNode;
+class Tree;
+class ActionTreeFactory;
 
 /// Optional, read-only tap notified whenever a node's recorded status changes
 /// (including halt-induced transitions). It is given status values and a const
-/// node reference (for uid()/name()); it must not mutate the tree. Foundation
+/// node reference (for index()/name()); it must not mutate the tree. Foundation
 /// for logging, live visualization, and record/replay.
 class TreeObserver {
  public:
@@ -98,15 +102,27 @@ class TreeNode {
   /// Interrupts a RUNNING node and resets it (and its subtree) to Idle.
   virtual void halt();
 
+  /// The structural category. Implementations must not throw (core spec
+  /// "Node model"); the built-in bases return a constant.
   virtual NodeCategory category() const = 0;
 
   Status status() const { return status_; }
   const std::string& name() const { return name_; }
+  /// Diagnostic, process-local id. Not unique within a tree and not stable
+  /// across rebuilds; identify nodes by index() instead.
   uint16_t uid() const { return uid_; }
+  /// Node index: the pre-order position of this node in the fully expanded
+  /// tree (root = 0), assigned at build time. Same expanded graph -> same
+  /// indices, across processes and rebuilds. 0 for a node outside any tree.
+  size_t index() const noexcept { return index_; }
   const std::string& registrationId() const { return registration_id_; }
   const NodeConfig& config() const { return config_; }
 
-  void setRegistrationId(std::string id) { registration_id_ = std::move(id); }
+  /// Read-only structure traversal: the children in declaration order (which
+  /// is index order). Leaf nodes have none; an out-of-range i yields nullptr.
+  /// Neither allocates nor throws.
+  virtual size_t childCount() const noexcept { return 0; }
+  virtual const TreeNode* child(size_t /*i*/) const noexcept { return nullptr; }
 
   /// Attaches the tree-scoped instrumentation (called by Tree at build time).
   void setInstrumentation(const TreeInstrumentation* instr) { instr_ = instr; }
@@ -159,9 +175,18 @@ class TreeNode {
   const TreeInstrumentation* instrumentation() const { return instr_; }
 
  private:
+  friend class Tree;               // setIndex, at build time
+  friend class ActionTreeFactory;  // setRegistrationId, at build time
+
+  // Build-time setters: the registration id and the index never change after
+  // the tree is built (see core spec "Node model").
+  void setRegistrationId(std::string id) { registration_id_ = std::move(id); }
+  void setIndex(size_t index) noexcept { index_ = index; }
+
   std::string name_;
   Status status_ = Status::Idle;
   uint16_t uid_;
+  size_t index_ = 0;
   std::string registration_id_;
   NodeConfig config_;
   const TreeInstrumentation* instr_ = nullptr;

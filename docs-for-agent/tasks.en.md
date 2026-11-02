@@ -23,6 +23,22 @@ and queued next.
 
 ## Done (recent milestones)
 
+- **Protocol spec v1 + producer** (2026-11-03) - step 1 of the P2 web
+  monitor. `protocol.md` to written: per-tick batched messages (`hello` /
+  `tree` / `tick` / `halt` / `end`), live stream = JSON Lines log, pre-order
+  node index, run lifecycle and exception-tick rules, producer invariants and
+  consumer violation handling, observation-only request envelope (`resync`).
+  Six spec review rounds (6 personas, 14 reviews) resolved every blocker.
+  Additive core.md change: `index()`, `childCount()`/`child(i)`, the
+  `category()` contract, `Tree::tickIndex()`, tick index rules, the thread
+  contract, `uid()` demoted. Implementation: the core extension + the
+  `actree::protocol` producer (`Producer`, `JsonLinesWriter`) + an in-test log
+  validator implementing the spec's consumer rules + the `monitor_log`
+  example. 283 tests (34 new), 4 code reviews (3 blockers resolved),
+  clang-tidy at zero warnings, changed-line coverage leaves only 6 exempt
+  lines (unreachable returns, OOM paths). Remaining constraints are recorded
+  as design-backlog item 10 (synchronous log sink, no rotation/resume). All
+  `.en.md` files re-translated and reviewed separately.
 - **CI expansion + packaging** (2026-10-27) - clang-tidy (zero warnings),
   coverage artifact with the PR changed-lines gate, ASan+UBSan, TSan, Release
   builds, clang-format (pinned 23, whole tree reformatted), header

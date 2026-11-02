@@ -17,15 +17,23 @@
 
 ## Now (in progress)
 
-- **Protocol spec (P2 web monitor, step 1)** - owner: main (local session,
-  2026-11-02). `protocol.md`를 scaffold에서 written으로 올린다: 모니터링
-  스트림(runner -> monitor)과 리플레이용 로그 포맷을 규범화하고, 필요한 core의
-  최소 확장(안정적 노드 인덱스, 구조 순회)을 `core.md`에 먼저 반영한다. 제어
-  명령은 봉투(envelope)만 예약하고 구체 명령은 미결로 남긴다. 인계 노트:
-  [`active/protocol-spec.md`](active/protocol-spec.md).
+- (진행 중인 작업 없음)
 
 ## Done (recent milestones)
 
+- **Protocol spec v1 + producer** (2026-11-03) - P2 웹 모니터의 첫 단계.
+  `protocol.md`를 written으로: 틱 단위 배치 메시지(`hello`/`tree`/`tick`/
+  `halt`/`end`), 라이브 스트림 = JSON Lines 로그, 전위 순회 노드 인덱스, 런
+  수명과 예외 틱 규칙, 생산자 불변식과 소비자 위반 처리, 관찰 전용 요청 봉투
+  (`resync`). 스펙 리뷰 6라운드(페르소나 6종, 14회)로 blocker 전부 해결.
+  core.md 가산 변경: `index()`, `childCount()`/`child(i)`, `category()` 계약,
+  `Tree::tickIndex()`, 틱 인덱스 규칙, 스레드 계약, `uid()` 격하. 구현: 코어
+  확장 + `actree::protocol` 생산자(`Producer`, `JsonLinesWriter`) + 스펙의
+  소비자 규칙을 구현한 테스트 내 로그 검증기 + `monitor_log` 예제. 테스트
+  283개(신규 34개), 코드 리뷰 4회(blocker 3건 해결), clang-tidy 경고 0, 변경
+  줄 커버리지는 면제 줄 6개(도달 불가 return, OOM 경로)만. 남긴 제약은
+  design-backlog 10번(동기 로그 싱크, 로테이션/재개 없음). 모든 `.en.md`
+  재번역 + 별도 리뷰.
 - **CI 확장 + 패키징** (2026-10-27) - clang-tidy(경고 0), 커버리지 아티팩트와
   PR 변경 줄 게이트, ASan+UBSan, TSan, Release 빌드, clang-format(23 고정, 전체
   재포맷), 헤더 독립 컴파일, 문서 링크/한영 쌍 검사, Windows MSVC(경고는 아직
