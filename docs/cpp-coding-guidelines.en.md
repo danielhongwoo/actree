@@ -350,6 +350,15 @@ test-only checks via `tests/.clang-tidy` (e.g. a top-level `using namespace`,
 GoogleTest body complexity, `unchecked-optional-access`, which cannot see past
 an `ASSERT_TRUE(has_value())`); the library keeps the full set.
 
+CodeQL alerts are handled the same way: the rules stay enabled globally, and
+only a site that was reviewed and found intentional is waived, with a comment
+on its own line directly above the flagged line,
+`// codeql[<rule-id>] <reason>` (e.g. `cpp/stack-address-escape` on the `Tree`
+setters that store a non-owning pointer). The reason is mandatory. The CodeQL
+workflow filters the results carrying such a comment, and the code-quality
+(non-security) results under `third_party/`, before upload
+(`scripts/filter_sarif.py`).
+
 `scripts/lint.sh` treats warnings as errors (`--warnings-as-errors='*'`), so
 its exit status is the verdict. clang-tidy is not installed everywhere: locally
 the script runs it only when present (and `scripts/lint_diff.sh` checks only

@@ -329,6 +329,13 @@ uid 카운터(`avoid-non-const-global-variables`), 빌드 컨텍스트 참조
 `using namespace`, GoogleTest 본문 복잡도, `ASSERT_TRUE(has_value())` 뒤를
 보지 못하는 `unchecked-optional-access`). 라이브러리는 전체 집합을 유지한다.
 
+CodeQL 경고도 같은 방식으로 다룬다: 규칙은 전역으로 켜 두고, 검토한 뒤 의도된
+것으로 판단한 지점만 경고가 걸린 줄의 바로 윗줄에 단독 주석
+`// codeql[<rule-id>] <이유>`로 면제한다(예: 소유하지 않는 포인터를 저장하는
+`Tree`의 setter에 대한 `cpp/stack-address-escape`). 이유를 반드시 함께 적는다.
+CodeQL 워크플로는 이 주석이 붙은 결과와 `third_party/` 아래의 품질(비보안)
+결과를 업로드 전에 걸러 낸다(`scripts/filter_sarif.py`).
+
 `scripts/lint.sh`는 경고를 오류로 취급하므로(`--warnings-as-errors='*'`) 종료
 상태가 곧 판정이다. clang-tidy가 모든 곳에 설치되어 있지는 않다: 로컬에서는
 있을 때만 실행하며(`scripts/lint_diff.sh`는 변경된 파일만 검사), 커버리지

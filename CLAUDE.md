@@ -180,7 +180,10 @@ guarantee:
   warnings), a coverage report uploaded as an artifact with the changed-lines
   gate (`scripts/coverage_diff.sh`) on pull requests, and the test suite under
   ASan + UBSan and under TSan. `.github/workflows/codeql.yml` runs CodeQL
-  (security-and-quality) on main, pull requests, and weekly.
+  (security-and-quality) on main, pull requests, and weekly; before upload,
+  `scripts/filter_sarif.py` drops the code-quality (non-security) results
+  under `third_party/` and the results waived in the source with a
+  `// codeql[rule-id]` comment.
 - Tests live in per-topic files under `tests/` sharing `tests/test_helpers.h`;
   all compile into the single `actree_tests` target.
 - The core library is C++17 with one vendored dependency (yyjson, JSON parsing);

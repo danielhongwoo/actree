@@ -30,13 +30,32 @@ jobs:
           languages: c-cpp
           build-mode: manual
           queries: security-and-quality
+          # Marks results waived with a `// codeql[rule-id]` comment on the
+          # line before, so the filter step below can remove them.
+          packs: codeql/cpp-queries:AlertSuppression.ql
       # Only the library and the examples are analyzed; the tests (and the
       # GoogleTest fetch) add noise without covering more library code paths.
       - name: Build
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DACTREE_BUILD_TESTS=OFF
           cmake --build build -j 4
+      # The results are not uploaded directly: the build compiles the vendored
+      # third_party/ sources too, and their code-quality findings would bury
+      # the alerts in project code. scripts/filter_sarif.py removes the
+      # non-security results under third_party/ (security results there stay)
+      # and the results waived in the source, then the filtered SARIF is
+      # uploaded. On a failed run the diagnostics are still uploaded for the
+      # tool status page.
       - name: Analyze
         uses: github/codeql-action/analyze@v4
         with:
+          category: /language:c-cpp
+          output: sarif-results
+          upload: failure-only
+      - name: Filter waived and vendored code-quality alerts
+        run: python3 scripts/filter_sarif.py sarif-results
+      - name: Upload SARIF
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: sarif-results
           category: /language:c-cpp

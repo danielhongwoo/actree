@@ -52,7 +52,11 @@ class Tree {
   }
 
   /// Installs optional instrumentation (off by default). Set before ticking.
+  /// Neither object is owned: the caller keeps it alive for as long as it
+  /// stays installed (nullptr removes it).
+  // codeql[cpp/stack-address-escape] non-owning by design, see above
   void setObserver(TreeObserver* observer) { instr_->observer = observer; }
+  // codeql[cpp/stack-address-escape] non-owning by design, see above
   void setPreTickHook(PreTickHook* hook) { instr_->pre_tick = hook; }
 
   /// Supplies the clock the tick time is read from (not owned); nullptr
@@ -63,6 +67,7 @@ class Tree {
     if (instr_->in_tick) {
       throw LogicError("setClock called from within a tick");
     }
+    // codeql[cpp/stack-address-escape] non-owning by design, see above
     instr_->clock = clock;
     instr_->has_reading = false;  // the next reading is a fresh baseline
   }
