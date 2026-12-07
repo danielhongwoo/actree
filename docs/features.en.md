@@ -212,6 +212,7 @@ classDiagram
     ActionNode <|-- StatefulActionNode
     ActionNode <|-- SimpleActionNode
     ActionNode <|-- ThreadedActionNode
+    ActionNode <|-- SetBlackboardNode
     ConditionNode <|-- SimpleConditionNode
 ```
 
@@ -228,6 +229,9 @@ classDiagram
     ControlNode <|-- ReactiveFallbackNode
     ControlNode <|-- ParallelNode
     ControlNode <|-- ParallelAllNode
+    ControlNode <|-- IfThenElseNode
+    ControlNode <|-- WhileDoElseNode
+    ControlNode <|-- SwitchNode
     ControlNode <|-- TryCatchNode
 ```
 
@@ -246,7 +250,10 @@ classDiagram
     DecoratorNode <|-- RetryNode
     DecoratorNode <|-- TimeoutNode
     DecoratorNode <|-- DelayNode
+    DecoratorNode <|-- SubTreeNode
 ```
+
+`SubTreeNode` is the built-in node that inserts a named tree (see section 7).
 
 The three category bases define the child-count rule (0 / 1 or more / exactly 1)
 and the common halt behavior. To write a custom node you usually inherit one of
@@ -389,6 +396,34 @@ The Parallel thresholds are tuned by input ports (optional):
 - `failure_count` : default `1` (negative is relative to the child count, `-1` =
   all must fail), clamped to `[1, child count]` so both outcomes stay reachable.
 
+### Conditional branching
+
+- **`IfThenElse`** - **2 or 3 children**: child 0 is the condition, child 1 the
+  `then` branch, child 2 the optional `else` branch. If the condition returns
+  `SUCCESS` it runs `then`; on `FAILURE` it runs `else` (`FAILURE` if there is
+  no `else`). The selected branch is **latched**: the condition is not ticked
+  again while the branch is `RUNNING`.
+- **`WhileDoElse`** - the **reactive** version of `IfThenElse` (2 or 3
+  children). It **re-evaluates the condition every tick**; when the condition
+  flips, it halts the running branch and moves to the other one (`FAILURE` if
+  there is no `else`).
+- **`Switch`** - **2 or more children**: `N` case branches followed by one
+  default branch. It compares the value of the `variable` port with
+  `case_1 .. case_N` as strings and ticks the first child that matches, or the
+  last (default) child if none does. It reads `variable` again every tick; if
+  the selection changes while a child is `RUNNING`, it halts that child and
+  ticks the new selection.
+
+```json
+{ "type": "Switch",
+  "ports": { "variable": "{mode}", "case_1": "patrol", "case_2": "charge" },
+  "children": [
+    { "type": "Patrol" },
+    { "type": "GoCharge" },
+    { "type": "Wait" }
+  ] }
+```
+
 ### Error handling
 
 - **`TryCatch`** - **2 or more children**: children `0 .. N-2` are the **try**
@@ -452,6 +487,21 @@ template<class T> bool setOutput(key, value);        // output port: writes to t
   stored as type `T` it is read directly; if stored as a `std::string` it is
   converted via `convertFromString<T>`.
 
+### Writing a value from the tree (`SetBlackboard`)
+
+The built-in action **`SetBlackboard`** writes a value to the blackboard from
+the tree, with no C++ code.
+
+```json
+{ "type": "SetBlackboard", "ports": { "output_key": "mode", "value": "patrol" } }
+```
+
+- `output_key` : the name of the key to write (a literal, not the `{key}` form).
+- `value` : a literal (stored as a string) or `{src}` (copies the current value
+  of `src`, keeping its type).
+- Returns `SUCCESS` after writing. Returns `FAILURE` if a port is missing,
+  `{src}` has no value, or the key cannot be written.
+
 ### String conversion (`convertFromString<T>`)
 
 Used to turn a value that arrived at a port as a string into a type. Built-in
@@ -490,6 +540,45 @@ The top level allows either `{"root": <node>}` or a node object itself.
 > The tree format is standard JSON, parsed by the vendored yyjson library (see
 > [docs/external-libraries.en.md](external-libraries.en.md)): object/array/string/
 > number/boolean/null and the usual escapes (`\n \t \" \\ \uXXXX`).
+
+### Named trees and `SubTree`
+
+A document can hold several **named trees** in a `trees` object and name the
+tree to start from in `root`. The built-in **`SubTree`** node inserts a named
+tree in its place, so the same tree can be reused in several places.
+
+```json
+{
+  "root": "Main",
+  "trees": {
+    "Main": { "type": "Sequence", "children": [
+      { "type": "SubTree", "id": "Fetch", "remap": { "item": "{cup}" } },
+      { "type": "SubTree", "id": "Fetch", "remap": { "item": "blue plate" } }
+    ] },
+    "Fetch": { "type": "Sequence", "children": [ ... ] }
+  }
+}
+```
+
+| Field | Required | Description |
+|---|---|---|
+| `type` | yes | `"SubTree"` |
+| `id` | yes | The name of the tree to insert |
+| `name` | - | Instance name (defaults to `id` if omitted) |
+| `remap` | - | Boundary remapping: a key inside the subtree -> a value outside |
+| `children` | - | Not allowed |
+
+- A subtree is **expanded at build time**. At tick time the `SubTree` node is a
+  passthrough that returns the result of its tree.
+- Each `SubTree` has **its own blackboard scope**. Keys inside the subtree are
+  private by default, and only the keys listed in `remap` cross the boundary:
+  `"item": "{cup}"` is the same entry as the parent's `cup` (read and write),
+  and `"item": "blue plate"` is a read-only literal.
+- The build fails (an error Result) if a `SubTree` names a tree that does not
+  exist, or if a tree reaches itself through `SubTree` (directly or through
+  other trees).
+
+See the `examples/subtree.cpp` example (`./build/actree_ex_subtree`).
 
 ### Splitting a tree across files (`include`)
 
@@ -642,17 +731,88 @@ std::chrono::nanoseconds t = tree.tickTime();  // also node.tickTime()
 
 See the `examples/clock.cpp` example (`./build/actree_ex_clock`).
 
+### Observing and steering a running tree
+
+Two optional hooks can be attached to a tree. Both are off by default.
+
+```cpp
+struct Logger : actree::TreeObserver {
+  void onStatusChange(const actree::TreeNode& node, Status previous, Status next,
+                      uint64_t tick_index) noexcept override { /* log it */ }
+};
+struct FailGrasp : actree::PreTickHook {
+  std::optional<Status> onPreTick(const actree::TreeNode& node,
+                                  uint64_t tick_index) noexcept override {
+    return node.name() == "grasp" ? std::optional<Status>(Status::Failure)
+                                  : std::nullopt;
+  }
+};
+
+Logger logger;
+FailGrasp hook;
+tree.setObserver(&logger);     // not owned; nullptr removes it
+tree.setPreTickHook(&hook);    // not owned; nullptr removes it
+```
+
+- **`TreeObserver`** - called whenever a node's status changes (including the
+  reset caused by a halt). It must only observe; it must not change the tree.
+  Use it for logging, visualization, and recording.
+- **`PreTickHook`** - called right before each node is ticked. If it returns a
+  status, that value becomes the result instead of the node's `tick()`; if it
+  returns `std::nullopt`, the node is ticked as usual. The forced status must
+  be one the node could return (`Idle`, or `RUNNING` for a Condition node, is
+  an error). Use it for fault injection, test substitution, and pausing.
+- The tree owns neither. Keep them alive while the tree can be ticked or
+  halted, or detach them with `nullptr`. Neither may throw (`noexcept`).
+
+See the `examples/instrumentation.cpp` example
+(`./build/actree_ex_instrumentation`).
+
+### Recording a run (monitor log)
+
+`protocol::Producer` turns a tree's execution into the JSON messages of the
+monitor protocol, and `protocol::JsonLinesWriter` writes them to a stream, one
+per line (JSON Lines). The host ticks and halts through the producer instead of
+the tree.
+
+```cpp
+std::ofstream log("run.jsonl");
+actree::protocol::JsonLinesWriter writer(log);
+actree::protocol::Producer producer(tree, writer);   // before the first tick
+
+while (producer.tickOnce() == Status::Running) { /* ... */ }
+producer.halt();     // back to Idle, recorded in the log
+producer.endRun();
+```
+
+- The log starts with `hello` and holds a tree snapshot (`tree`), then the
+  status changes of each tick (`tick`), the halts between ticks (`halt`), and
+  the end of the run (`end`).
+  Applying the changes to the snapshot in order rebuilds the node states at any
+  point.
+- The producer uses the tree's observer slot, so do not call
+  `tree.setObserver` while it is attached. To receive the notifications
+  yourself as well, use `producer.setObserver(&logger)`.
+- The tree and the writer (and the writer's stream) must outlive the producer.
+
+See the `examples/monitor_log.cpp` example (`./build/actree_ex_monitor_log`).
+
 ---
 
 ## 9. Not yet supported (later phases)
 
 This is the P1 (core engine) scope, so the following are **not supported** yet.
 
-- **XML input** and BehaviorTree.CPP-compatible XML import (JSON only for now)
+- **Visualization** (P2: web browser monitor, live status streaming).
+  Recording a run to a log already works (section 8, "Recording a run").
+- **Remote editing and hot-reload** (P3)
+- **Interactive debugger and static analysis** (the validation/debug tools
+  phase)
+
+The following are not planned (non-goals).
+
+- **XML input** and BehaviorTree.CPP-compatible XML import (JSON only)
 - **Scripting and pre/post-conditions** (`_skipIf`, `_failureIf`, etc.) and the
   `SKIPPED` status
-- **Logging/visualization** (P2: web browser monitor, WebSocket status
-  streaming)
-- **Remote editing and hot-reload** (P3)
 
 See [`prd.md`](requirements/prd.en.md) for the full roadmap.

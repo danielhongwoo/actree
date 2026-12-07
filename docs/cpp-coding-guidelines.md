@@ -259,7 +259,7 @@ MISRA C++:2023이 이를 제한하는 이유:
 이 라이브러리에서: `std::any`를 사용하지 않는다. 대신 정적으로 타입이 정해진
 저장소를 사용한다 - 값 타입은 컴파일 시점에 알려져 있다.
 
-### 3.7 Other MISRA-informed rules
+#### 3.7 Other MISRA-informed rules
 
 - **실패할 수 있는 반환에 `[[nodiscard]]`**: `Result<T>`와 모든 bool/status
   "검사" 반환에 `[[nodiscard]]`를 표시하여 호출자가 실패를 조용히 무시할 수 없게

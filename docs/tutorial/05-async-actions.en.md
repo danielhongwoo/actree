@@ -172,7 +172,7 @@ ticking (the node returns `RUNNING` until the worker finishes):
 | Callback | Runs on | Purpose |
 |---|---|---|
 | `onStart()` | the tick thread | read input ports |
-| `work()` | the worker thread | the blocking work; return `SUCCESS`/`FAILURE`. **Must not** touch the blackboard. Check `isHaltRequested()` and return early when it is set. |
+| `work()` | the worker thread | the blocking work; return `SUCCESS`/`FAILURE`. **Must not** touch the blackboard or call `tickTime()` (read what it needs in `onStart()`). Check `isHaltRequested()` and return early when it is set. |
 | `onComplete(result)` | the tick thread | write output ports |
 
 ```cpp

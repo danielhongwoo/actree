@@ -277,7 +277,7 @@ Why MISRA C++:2023 restricts it:
 In this library: do not use `std::any`. Use statically typed storage instead -
 the value types are known at compile time.
 
-### 3.7 Other MISRA-informed rules
+#### 3.7 Other MISRA-informed rules
 
 - **`[[nodiscard]]` on fallible returns**: mark `Result<T>` and any bool/status
   "check" return `[[nodiscard]]`, so a caller cannot silently ignore a failure.

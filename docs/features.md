@@ -200,6 +200,7 @@ classDiagram
     ActionNode <|-- StatefulActionNode
     ActionNode <|-- SimpleActionNode
     ActionNode <|-- ThreadedActionNode
+    ActionNode <|-- SetBlackboardNode
     ConditionNode <|-- SimpleConditionNode
 ```
 
@@ -216,6 +217,9 @@ classDiagram
     ControlNode <|-- ReactiveFallbackNode
     ControlNode <|-- ParallelNode
     ControlNode <|-- ParallelAllNode
+    ControlNode <|-- IfThenElseNode
+    ControlNode <|-- WhileDoElseNode
+    ControlNode <|-- SwitchNode
     ControlNode <|-- TryCatchNode
 ```
 
@@ -234,7 +238,10 @@ classDiagram
     DecoratorNode <|-- RetryNode
     DecoratorNode <|-- TimeoutNode
     DecoratorNode <|-- DelayNode
+    DecoratorNode <|-- SubTreeNode
 ```
+
+`SubTreeNode`는 이름 붙은 트리를 끼워 넣는 내장 노드다(7절 참고).
 
 세 카테고리 베이스는 자식 수 규칙(0 / 1개 이상 / 정확히 1개)과 공통 halt 동작을
 정의한다. 커스텀 노드를 작성하려면 보통 `ActionNode`, `ConditionNode`,
@@ -366,6 +373,31 @@ Parallel 임계는 입력 포트로 조정한다(선택):
 - `failure_count` : 기본 `1`(음수는 자식 수 기준 상대값, `-1` = 전부 실패),
   `[1, child count]`로 클램프되어 두 결과 모두 도달 가능하다.
 
+### Conditional branching
+
+- **`IfThenElse`** - **자식 2개 또는 3개**: 자식 0이 조건, 자식 1이 `then` 분기,
+  자식 2가 선택적 `else` 분기다. 조건이 `SUCCESS`면 `then`을, `FAILURE`면
+  `else`를 실행한다(`else`가 없으면 `FAILURE`). 선택된 분기는 **래치된다**:
+  분기가 `RUNNING`인 동안 조건을 다시 틱하지 않는다.
+- **`WhileDoElse`** - `IfThenElse`의 **reactive** 버전(자식 2개 또는 3개).
+  **매 틱 조건을 다시 평가**하고, 조건이 뒤집히면 실행 중이던 분기를 halt한 뒤
+  다른 분기로 넘어간다(`else`가 없으면 `FAILURE`).
+- **`Switch`** - **자식 2개 이상**: case 분기 `N`개 뒤에 default 분기 하나.
+  포트 `variable`의 값을 `case_1 .. case_N`과 문자열로 비교해 처음 일치하는
+  자식을, 일치하는 것이 없으면 마지막(default) 자식을 틱한다. 매 틱 `variable`을
+  다시 읽으며, 자식이 `RUNNING`인 동안 선택이 바뀌면 그 자식을 halt하고 새
+  선택을 틱한다.
+
+```json
+{ "type": "Switch",
+  "ports": { "variable": "{mode}", "case_1": "patrol", "case_2": "charge" },
+  "children": [
+    { "type": "Patrol" },
+    { "type": "GoCharge" },
+    { "type": "Wait" }
+  ] }
+```
+
 ### Error handling
 
 - **`TryCatch`** - **자식 2개 이상**: 자식 `0 .. N-2`가 **try** 본문
@@ -428,6 +460,20 @@ template<class T> bool setOutput(key, value);        // output port: writes to t
   저장돼 있으면 바로 읽고, `std::string`으로 저장돼 있으면 `convertFromString<T>`
   로 변환한다.
 
+### Writing a value from the tree (`SetBlackboard`)
+
+내장 액션 **`SetBlackboard`**는 C++ 코드 없이 트리에서 블랙보드에 값을 쓴다.
+
+```json
+{ "type": "SetBlackboard", "ports": { "output_key": "mode", "value": "patrol" } }
+```
+
+- `output_key` : 쓸 키의 이름(리터럴, `{key}` 형태가 아님).
+- `value` : 리터럴(문자열로 저장) 또는 `{src}`(`src`의 현재 값을 타입 그대로
+  복사).
+- 쓰고 나면 `SUCCESS`. 포트가 빠졌거나, `{src}`에 값이 없거나, 쓸 수 없는 키면
+  `FAILURE`.
+
 ### String conversion (`convertFromString<T>`)
 
 포트에 문자열로 도착한 값을 타입으로 바꾸는 데 쓴다. 내장 지원: `std::string`,
@@ -466,6 +512,44 @@ template<class T> bool setOutput(key, value);        // output port: writes to t
 > ([docs/external-libraries.md](external-libraries.md) 참고):
 > object/array/string/number/boolean/null과 일반적인 이스케이프
 > (`\n \t \" \\ \uXXXX`).
+
+### Named trees and `SubTree`
+
+문서는 `trees` 객체에 **이름 붙은 트리** 여러 개를 담고, `root`에 시작할 트리의
+이름을 쓸 수 있다. 내장 **`SubTree`** 노드는 그 자리에 이름 붙은 트리를 끼워
+넣으므로, 같은 트리를 여러 곳에서 재사용할 수 있다.
+
+```json
+{
+  "root": "Main",
+  "trees": {
+    "Main": { "type": "Sequence", "children": [
+      { "type": "SubTree", "id": "Fetch", "remap": { "item": "{cup}" } },
+      { "type": "SubTree", "id": "Fetch", "remap": { "item": "blue plate" } }
+    ] },
+    "Fetch": { "type": "Sequence", "children": [ ... ] }
+  }
+}
+```
+
+| Field | Required | Description |
+|---|---|---|
+| `type` | yes | `"SubTree"` |
+| `id` | yes | 끼워 넣을 트리의 이름 |
+| `name` | - | 인스턴스 이름(생략 시 기본값은 `id`) |
+| `remap` | - | 경계 리매핑: 서브트리 안의 키 -> 바깥의 값 |
+| `children` | - | 허용 안 됨 |
+
+- 서브트리는 **빌드 시점에 확장**된다. 틱 시점의 `SubTree`는 자기 트리의 결과를
+  그대로 돌려주는 통과 노드다.
+- 각 `SubTree`는 **자기만의 블랙보드 스코프**를 가진다. 서브트리 안의 키는
+  기본적으로 비공개이고, `remap`에 적은 키만 경계를 넘는다: `"item": "{cup}"`은
+  부모의 `cup`과 같은 항목(읽기/쓰기)이고, `"item": "blue plate"`는 읽기 전용
+  리터럴이다.
+- 없는 트리 이름을 가리키거나, 트리가 `SubTree`를 통해 (직접 또는 다른 트리를
+  거쳐) 자기 자신에 닿으면 빌드가 실패한다(에러 Result).
+
+`examples/subtree.cpp` 예제(`./build/actree_ex_subtree`)를 참고.
 
 ### Splitting a tree across files (`include`)
 
@@ -616,15 +700,80 @@ std::chrono::nanoseconds t = tree.tickTime();  // also node.tickTime()
 
 `examples/clock.cpp` 예제(`./build/actree_ex_clock`)를 보라.
 
+### Observing and steering a running tree
+
+트리에는 선택적인 훅 두 개를 붙일 수 있다. 둘 다 기본으로 꺼져 있다.
+
+```cpp
+struct Logger : actree::TreeObserver {
+  void onStatusChange(const actree::TreeNode& node, Status previous, Status next,
+                      uint64_t tick_index) noexcept override { /* log it */ }
+};
+struct FailGrasp : actree::PreTickHook {
+  std::optional<Status> onPreTick(const actree::TreeNode& node,
+                                  uint64_t tick_index) noexcept override {
+    return node.name() == "grasp" ? std::optional<Status>(Status::Failure)
+                                  : std::nullopt;
+  }
+};
+
+Logger logger;
+FailGrasp hook;
+tree.setObserver(&logger);     // not owned; nullptr removes it
+tree.setPreTickHook(&hook);    // not owned; nullptr removes it
+```
+
+- **`TreeObserver`** - 노드의 status가 바뀔 때마다(halt로 인한 리셋 포함)
+  호출된다. 관찰만 해야 하며 트리를 바꾸면 안 된다. 로깅, 시각화, 기록에 쓴다.
+- **`PreTickHook`** - 각 노드의 틱 직전에 호출된다. status를 반환하면 그 노드의
+  `tick()` 대신 그 값이 결과가 되고, `std::nullopt`를 반환하면 평소대로 틱된다.
+  강제하는 status는 그 노드가 반환할 수 있는 값이어야 한다(`Idle`이나 Condition
+  노드의 `RUNNING`은 에러). 고장 주입, 테스트용 대체, 일시 정지에 쓴다.
+- 트리는 둘을 소유하지 않는다. 트리가 틱되거나 halt될 수 있는 동안 살려 두거나
+  `nullptr`로 떼어 낸다. 둘 다 예외를 던지면 안 된다(`noexcept`).
+
+`examples/instrumentation.cpp` 예제(`./build/actree_ex_instrumentation`)를 참고.
+
+### Recording a run (monitor log)
+
+`protocol::Producer`는 트리의 실행을 모니터 프로토콜의 JSON 메시지로 바꾸고,
+`protocol::JsonLinesWriter`는 그것을 한 줄에 하나씩(JSON Lines) 스트림에 쓴다.
+호스트는 트리 대신 producer를 통해 틱하고 halt한다.
+
+```cpp
+std::ofstream log("run.jsonl");
+actree::protocol::JsonLinesWriter writer(log);
+actree::protocol::Producer producer(tree, writer);   // before the first tick
+
+while (producer.tickOnce() == Status::Running) { /* ... */ }
+producer.halt();     // back to Idle, recorded in the log
+producer.endRun();
+```
+
+- 로그는 `hello`로 시작하고, 트리 스냅샷(`tree`) 뒤에 틱마다의 status
+  변화(`tick`), 틱 사이의 중단(`halt`), 런의 끝(`end`)을 담는다. 스냅샷에 변화를 차례로 적용하면 어느
+  시점의 노드 상태든 다시 만들 수 있다.
+- producer는 트리의 observer 자리를 쓰므로, 붙어 있는 동안 `tree.setObserver`를
+  호출하지 않는다. 직접 observer도 받으려면 `producer.setObserver(&logger)`를
+  쓴다.
+- 트리와 writer(그리고 writer의 스트림)는 producer보다 오래 살아야 한다.
+
+`examples/monitor_log.cpp` 예제(`./build/actree_ex_monitor_log`)를 참고.
+
 ---
 
 ## 9. Not yet supported (later phases)
 
 여기는 P1(코어 엔진) 범위라 다음은 아직 **지원하지 않는다**.
 
-- **XML 입력**과 BehaviorTree.CPP 호환 XML import(현재는 JSON만)
-- **스크립팅과 사전/사후조건**(`_skipIf`, `_failureIf` 등) 및 `SKIPPED` status
-- **로깅/시각화**(P2: 웹 브라우저 모니터, WebSocket status 스트리밍)
+- **시각화**(P2: 웹 브라우저 모니터, 라이브 status 스트리밍). 실행 로그 기록은
+  이미 된다(8절 "Recording a run").
 - **원격 편집과 핫 리로드**(P3)
+- **대화형 디버거와 정적 분석**(검증/디버그 도구 단계)
+
+다음은 계획에 없다(비목표).
+
+- **XML 입력**과 BehaviorTree.CPP 호환 XML import(JSON만 지원)
+- **스크립팅과 사전/사후조건**(`_skipIf`, `_failureIf` 등) 및 `SKIPPED` status
 
 전체 로드맵은 [`prd.md`](requirements/prd.md) 참고.
