@@ -20,8 +20,10 @@ and queued next.
 ## Now (in progress)
 
 - **Repo-wide review and cleanup** - owner: main (local session, 2026-12-08).
-  Review all code and docs; trim meaningless or verbose comments and remove
-  duplication. Notes: [`active/review-cleanup.en.md`](active/review-cleanup.en.md).
+  Reviewed all code and docs; trimmed meaningless or verbose comments and
+  removed duplication. The cleanup is finished as local commits and waits for
+  the user's review (whether to push). The list of findings left unfixed is in
+  the note: [`active/review-cleanup.en.md`](active/review-cleanup.en.md).
 
 ## Done (recent milestones)
 
@@ -75,80 +77,8 @@ and queued next.
   CMake options, allocation-free Parallel (`5098e01`). The v0.1.0 tag was
   created on 2026-10-27 once the user judged the core complete (248 tests
   passing).
-
-- **Injectable clock + tick time** - core.md "Time" spec (`8e6297a`) and
-  implementation (`e6009ad`): Clock / ManualClock, one read per tick
-  accumulated into a non-decreasing tick time, Timeout/Delay on tick time,
-  strict numeric port conversion, `examples/clock.cpp`, docs (+ko).
-
-- **Built-in node: TryCatch** - control node for error handling: children
-  `0..N-2` are the try body (run in order like a `Sequence`), the last child is
-  the catch. All try children succeeding -> `Success` (catch skipped); the first
-  try `Failure` skips the later try children, runs the catch in the same tick as
-  cleanup, and returns `Failure` regardless of the catch's own result. The catch
-  commitment is a run-local latch cleared on a terminal result or `halt()`;
-  re-entry restarts at the try body, and `N >= 2` is enforced at build. Spec
-  (reviewed; 1 blocker resolved - the same-tick failure->catch handoff; a
-  `tree-format.md` JSON-shape entry added), implementation, 14 tests (125 total),
-  diff coverage clean (no exempt lines), and a demo in a new `try_catch` example.
-- **Built-in node: ParallelAll** - control node that ticks all children to
-  completion without halting any early (the predictable sibling of `Parallel`):
-  each tick it ticks every not-yet-completed child once and returns `Running`
-  until all are terminal, even once enough have failed, then returns `Failure`
-  if the number of failed children reaches the failure threshold else `Success`.
-  Port `failure_count` (default 1; negative is relative to the child count, read
-  as the default when absent/non-integer) is clamped to `[1, child count]`; no
-  `success_count`. Spec (reviewed; 2 blockers resolved - port-default and
-  threshold-clamp), implementation, 17 tests (111 total), diff coverage clean
-  (the lone defensive unreachable `Idle` branch exempt), and a demo in the
-  async/parallel example.
-- **Built-in node: RunOnce** - decorator that runs its child to completion once,
-  then latches that terminal result and replays it for the node's lifetime
-  without re-ticking the child. The latch is the node's recorded status, so a
-  pre-tick-forced terminal latches the same; `halt()` on a completed `RunOnce` is
-  a deliberate no-op (the terminal status survives halt), while an in-progress
-  halt resets to Idle and re-runs on re-entry. Spec (reviewed), implementation,
-  7 tests (94 total), diff coverage clean (all added include/src lines covered),
-  and a demo in the decorators example.
-- **Examples suite** - split the single JSON-runner example into standalone
-  concept apps under `examples/` (control flow, async/Parallel, reactive,
-  decorators, time, blackboard, subtree, programmatic build), covering every
-  built-in node family; shared demo leaves in `examples/demo_nodes.h`. Standing
-  rule now in CLAUDE.md: a new major feature ships with an example.
-- **Built-in node: Delay** - decorator that defers its child: on entry it
-  latches `delay_msec` and a start time and returns `Running` without ticking
-  the child until the real-time delay elapses, then ticks the child each tick
-  (the delay is not re-applied) and returns to Idle on a terminal result so a
-  later entry re-waits. An absent/unresolved/non-integer port reads as the
-  default 0 (no wait). Implementation + 9 tests (87 total); code-review loop
-  (no blockers) (`6947fbf` spec).
-- **Built-in node: WhileDoElse** - reactive counterpart of IfThenElse: the
-  condition is re-evaluated every tick (not latched), a de-selected running
-  branch is halted on a condition flip, and a terminal result (or no-else
-  Failure) resets all children incl the condition to Idle. Spec, implementation,
-  and 12 tests (78 total); code-review loop (no blockers) (`3ad801a` spec).
-- **Built-in nodes: IfThenElse, Switch, SetBlackboard** - spec (reviewed) and
-  implementation; a ControlNode child-count range hook; 65 tests (`72b12e2`
-  spec).
-- **yyjson JSON parser** - replaced the hand-rolled parser with vendored yyjson
-  (MIT); dependency policy recorded in `external-libraries.md` (`0ae384b`).
-- **Coverage tooling + standard** - `scripts/coverage.sh`, per-change
-  `scripts/coverage_diff.sh`, and the coverage note in the review checklist
-  (`1acef1a`, `08930a2`).
-- **clang-tidy policy + automation** - curated `.clang-tidy` to a clean
-  zero-warning library baseline (disables/NOLINTs documented in the coding
-  guidelines), a `tests/.clang-tidy` override, and `scripts/lint.sh` /
-  `lint_diff.sh` wired into the pre-commit hook and the code loop.
-- **Tests split by topic** - `tests/test_*.cpp` + `test_helpers.h` (`adee55c`).
-- **Subtree + blackboard scope** - spec (reviewed) and implementation; 38 tests
-  (`ab2e3ff` spec, `3e52cb9` impl).
-- **Observation and instrumentation hooks** - spec and implementation
-  (status-change observer + pre-tick override hook), 45 tests (`90d54b5` spec,
-  `892f711` impl).
-- **Multi-agent review workflow** - `spec-reviewer` and `code-reviewer`
-  subagents plus shared checklists (`233fbb8`, `4afc97b`).
-- **BT.CPP v3/v4 comparison** - reference doc (`022b27a`).
-- **Blackboard storage = bounded `std::variant` + mutex** (`8973957`).
+- Earlier milestones (built-in nodes, the clock, subtrees, the
+  instrumentation hooks, tooling) are in the git history and `decisions.md`.
 
 ## Next (queued, ready to start)
 
