@@ -138,10 +138,9 @@ result: SUCCESS
 
 ## The node registration ID vs. the instance name
 
-`"type": "Succeed"`는 **어떤 종류의 노드**를 만들지 고른다(등록한 ID).
-`"name": "walk-to-door"`는 **이 특정 인스턴스**에 이름표를 붙인다. 등록한 타입
-하나를 여러 인스턴스에 쓸 수 있고, 각 인스턴스는 자기 이름을 가진다 - 몇 줄의
-C++로 이름이 서로 다른 노드 다섯 개를 만든 방법이 이것이다.
+`"type"`은 **어떤 종류의 노드**를 만들지 고른다(등록한 ID). `"name"`은 **이 특정
+인스턴스**에 이름표를 붙인다. 등록한 타입 하나를 여러 인스턴스에 쓸 수 있다 -
+여기서는 등록 두 개(`Succeed`, `Fail`)로 이름이 다른 노드 다섯 개를 만들었다.
 
 ## A variation: SequenceWithMemory
 

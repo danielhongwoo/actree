@@ -155,11 +155,11 @@ mode = charging
 
 ## Types and conversion
 
-`setOutput("level", 23)`은 `int`를 저장한다. `getInput<int>`로 다시 읽으면 그대로
-돌려준다. **문자열**로 저장된 값(예: `SetBlackboard`가 쓴 값이나 리터럴)은 리터럴
-포트와 마찬가지로 읽을 때 변환된다 - 그래서 문자열 `"23"`에 대한
-`getInput<int>`도 `23`을 돌려준다. `int` 항목을 다른 타입(예: `double`)으로 읽으면
-빈 optional이 나온다. 저장된 값은 문자열일 때만 변환된다.
+`setOutput("level", 23)`은 `int`를 저장하고, `getInput<int>`가 그대로 돌려준다.
+**문자열**로 저장된 값(예: `SetBlackboard`가 쓴 값)은 리터럴 포트처럼 읽을 때
+변환되므로 문자열 `"23"`에 대한 `getInput<int>`도 `23`을 돌려준다. `int` 항목을
+다른 타입(예: `double`)으로 읽으면 빈 optional이 나온다. 저장된 값은 문자열일
+때만 변환된다.
 
 ## Branching on data
 

@@ -130,12 +130,11 @@ root status after halt: IDLE
 - cycle 1에서 `to-kitchen`은 `RUNNING`을 반환한다. `Sequence`도 어느 자식이
   실행 중인지 **기억한 채** `RUNNING`을 반환한다.
 - cycle 2-3에서 `Sequence`는 (첫 자식부터 다시 시작하지 않고) 곧바로
-  `to-kitchen`으로 돌아간다. `to-kitchen`의 `onRunning()`이 호출된다.
+  `to-kitchen`으로 돌아가 `onRunning()`을 호출한다.
 - cycle 3에서 `to-kitchen`이 성공하므로, **같은 틱 안에서** `Sequence`가 다음으로
   넘어가 `to-door`를 시작한다.
-- cycle 6에서 `to-door`가 성공하고, `Sequence`가 성공하고, 루프가 끝난다. 그러면
-  `Sequence`는 첫 자식부터 다시 시작할 준비가 된다. 두 번째 실행이 그것을
-  보여 준다.
+- cycle 6에서 `to-door`가 성공하고 `Sequence`도 성공한다. 그러면 `Sequence`는 첫
+  자식부터 다시 시작할 준비가 된다. 두 번째 실행이 그것을 보여 준다.
 
 즉 노드의 status는 `IDLE`(시작 전, 또는 리셋됨), `RUNNING`, `SUCCESS`,
 `FAILURE` 중 하나다. `IDLE`은 틱에서 반환되는 일이 없다. 현재 실행에서 아직

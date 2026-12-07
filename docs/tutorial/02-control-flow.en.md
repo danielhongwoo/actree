@@ -143,10 +143,10 @@ Two new JSON fields appeared:
 
 ## The node registration ID vs. the instance name
 
-`"type": "Succeed"` picks **what kind of node** to create (the ID you
-registered). `"name": "walk-to-door"` labels **this particular instance**. One
-registered type can be used for many instances, each with its own name - that is
-how a few lines of C++ produced five differently named nodes here.
+`"type"` picks **what kind of node** to create (the ID you registered). `"name"`
+labels **this particular instance**. One registered type can be used for many
+instances - here two registrations (`Succeed`, `Fail`) produced five
+differently named nodes.
 
 ## A variation: SequenceWithMemory
 

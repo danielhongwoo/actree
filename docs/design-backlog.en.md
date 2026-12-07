@@ -5,9 +5,6 @@
 A place to keep **candidate features and open questions whose design is not yet
 settled**.
 
-- Once a direction and implementation scope become clear enough, remove the item
-  from here and promote it to the roadmap in [`prd.md`](requirements/prd.en.md) or to the
-  relevant component spec.
 - Roadmap items with a decided direction live in [`prd.md`](requirements/prd.en.md); settled
   decisions live in [`decisions.md`](decisions.en.md) (e.g. replay, fault
   injection).
@@ -154,9 +151,7 @@ widest alternative is `std::string`), and the type set is fixed at compile time.
 (`std::optional<BlackboardValue>`), not a pointer into the map: a pointer read
 outside the lock would be a data race (and could dangle across a concurrent
 write). Returning by copy is what makes the mutex actually sufficient, and it is
-cheap because `BlackboardValue` is a small bounded variant. (With `std::any` the
-former pointer-returning accessor was only safe under the tick-thread-only
-contract; the variant lets us make the store genuinely self-synchronized.)
+cheap because `BlackboardValue` is a small bounded variant.
 
 **Considered and not taken: per-type maps (typed columns)** - one
 `unordered_map<key, T>` per type held in a tuple, dispatching at compile time.

@@ -40,8 +40,7 @@ BT.CPP v3와 v4에 비해 무엇을 다루는지, 그리고 그만큼 중요하�
 - 편의용 **내장 노드**가 이제 대부분 갖춰졌으므로, actree에 아직 없는 것은 주로
   **도구 하위 시스템**(actree가 계획한 웹 모니터 / 원격 편집이 대신하며, 이것이
   프로젝트의 존재 이유다)과 몇 가지 **의도적 비목표**(특히 스크립팅과
-  `SKIPPED`)이고, 사소하거나 큐 기반인 노드 몇 개만이 아직 추가되지 않았거나
-  비목표로 남아 있다.
+  `SKIPPED`)이다.
 
 ## 1. Status model
 
@@ -203,9 +202,5 @@ actree의 코어 스펙에는 치환 메커니즘이 없다. 개념적으로 비
 
 ## Notes
 
-- 코루틴 관련 설명: BT.CPP v3는 `CoroActionNode`(Boost 코루틴)를 제공한다. v4는
-  `CoroActionNode`를 레거시로 유지하지만 주류 비동기는 `ThreadedAction` +
-  `StatefulActionNode` + WakeUp signal이다. actree는 코루틴 변형을 제공하지
-  않으며 나머지 비동기 모델은 다룬다.
 - "roadmap" 행은 features.md 9절과 prd.md를, "non-goal" 행은 decisions.md와 각
   스펙의 Open questions를 따른다.

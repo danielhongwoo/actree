@@ -114,9 +114,7 @@ Sequence
 enum class Status { Idle, Running, Success, Failure };
 ```
 
-`Status`는 **노드가 틱될 때 반환하는 값**이다. `tick()`이 이를 반환하고, 부모
-노드는 자식이 반환한 값(`Success`/`Failure`/`Running`)을 보고 다음에 무엇을 할지
-결정한다. 그래서 `Status`는 자식에서 부모로 위로 흐르는 결과 신호다.
+`Status`는 **노드가 틱될 때 반환하는 값**이며 `tick()`이 이를 반환한다.
 `tree.tickOnce()`의 반환 값은 루트 노드가 반환한 값이며, 관례상 이를 트리 전체의
 결과로 본다. (노드는 마지막으로 반환한 값도 보관하며 `status()`로 얻을 수 있다.)
 
@@ -238,16 +236,9 @@ classDiagram
     DecoratorNode <|-- DelayNode
 ```
 
-- **`TreeNode`**: 모든 노드의 추상 베이스. 공통 인터페이스(`executeTick`,
-  `halt`, `status`, 포트 접근)를 제공하고 `tick()`은 순수 가상이다.
-- **`LeafNode` / `ControlNode` / `DecoratorNode`**: 세 카테고리의 추상 베이스.
-  자식 수 규칙(0 / 1개 이상 / 정확히 1개)과 공통 halt 동작을 정의한다.
-- **`ActionNode` / `ConditionNode`**: leaf 노드의 두 종류. 그 아래에
-  `StatefulActionNode`(비동기 표준)와 `SimpleActionNode` /
-  `SimpleConditionNode`(람다 래퍼)가 있다.
-- **구체 Control / Decorator 노드**: 4절과 5절의 내장 노드들.
-- 커스텀 노드를 작성하려면 보통 `ActionNode`, `ConditionNode`,
-  `StatefulActionNode` 중 하나를 상속한다(3절 참고).
+세 카테고리 베이스는 자식 수 규칙(0 / 1개 이상 / 정확히 1개)과 공통 halt 동작을
+정의한다. 커스텀 노드를 작성하려면 보통 `ActionNode`, `ConditionNode`,
+`StatefulActionNode` 중 하나를 상속한다(3절 참고).
 
 ---
 

@@ -135,10 +135,9 @@ int main() {
 result: FAILURE
 ```
 
-condition은 통과하고, `greet-alice`는 두 포트를 읽어 두 번 인사하며,
-`greet-nobody`는 `"three"`가 `int`가 아니라서 실패한다 - 그래서 `Sequence`
-전체가 실패한다. 잘못된 포트 값은 빌드 에러가 **아니라는** 점에 주목하라. 포트는
-틱하는 동안 읽히므로, 값이 없을 때 그것이 무엇을 뜻하는지는 노드가 정한다.
+`greet-nobody`는 `"three"`가 `int`가 아니라서 실패하고, 그래서 `Sequence` 전체가
+실패한다. 잘못된 포트 값은 빌드 에러가 **아니라는** 점에 주목하라. 포트는 틱하는
+동안 읽히므로, 값이 없을 때 그것이 무엇을 뜻하는지는 노드가 정한다.
 
 ## One instance per node
 

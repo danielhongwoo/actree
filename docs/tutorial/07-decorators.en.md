@@ -248,8 +248,7 @@ children are the "try" body:
 The catch is for **cleanup**, not recovery: it guarantees that something
 happens on the failure path (release the gripper, close the valve), while still
 reporting the failure upwards. To recover instead (try plan B and report
-success), use a `Fallback`. Compare the TryCatch run above: `serve` was skipped,
-`cleanup` ran, and the result is still `FAILURE`.
+success), use a `Fallback`.
 
 Combine them freely: a `Fallback` whose first child is a `TryCatch` gives "try
 plan A with guaranteed cleanup, otherwise plan B".

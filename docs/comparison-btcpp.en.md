@@ -43,8 +43,7 @@ Each actree cell uses one of:
 - With the convenience **built-in nodes** now largely present, what actree still
   lacks is mainly **tooling subsystems** (replaced by actree's planned web monitor
   / remote editing, which is the project's reason to exist) and a few
-  **deliberate non-goals** (notably scripting and `SKIPPED`); only a few minor or
-  queue-based nodes remain unadded or are non-goals.
+  **deliberate non-goals** (notably scripting and `SKIPPED`).
 
 ## 1. Status model
 
@@ -209,9 +208,5 @@ in the core engine today.
 
 ## Notes
 
-- Coroutine clarification: BT.CPP v3 ships `CoroActionNode` (Boost coroutines);
-  v4 retains `CoroActionNode` as legacy but its mainstream async is
-  `ThreadedAction` + `StatefulActionNode` + the WakeUp signal. actree provides no
-  coroutine variant and covers the rest of the async model.
 - "roadmap" rows track features.md section 9 and prd.md; "non-goal" rows track
   decisions.md and the specs' Open questions.

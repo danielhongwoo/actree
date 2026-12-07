@@ -116,10 +116,6 @@ Handle an exception by *where it comes from* - not everything is treated like
 - **`std::bad_alloc` (OOM)**: unrecoverable - let it terminate (see 3.3). Do not
   catch it to thread an error back; recovery would itself need to allocate.
 
-So `std::bad_alloc` and contract violations are allowed to terminate (the former
-is unrecoverable, the latter are bugs); only exceptions from untrusted external
-code are caught and converted.
-
 Isolate untrusted code - catch and convert (this boundary is deliberately not
 `noexcept`, which is why it can catch):
 

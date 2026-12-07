@@ -138,8 +138,7 @@ Output:
 result: FAILURE
 ```
 
-The condition passes, `greet-alice` reads both ports and greets twice, and
-`greet-nobody` fails because `"three"` is not an `int` - which makes the whole
+`greet-nobody` fails because `"three"` is not an `int`, which makes the whole
 `Sequence` fail. Notice that a bad port value is **not** a build error: ports
 are read while ticking, so the node decides what a missing value means.
 

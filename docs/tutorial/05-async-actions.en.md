@@ -133,12 +133,11 @@ root status after halt: IDLE
 - In cycle 1, `to-kitchen` returns `RUNNING`. The `Sequence` returns `RUNNING`
   too, **remembering** which child is running.
 - In cycles 2-3, the `Sequence` goes straight back to `to-kitchen` (it does not
-  restart from the first child). `to-kitchen`'s `onRunning()` is called.
+  restart from the first child) and calls its `onRunning()`.
 - In cycle 3, `to-kitchen` succeeds, so in the **same tick** the `Sequence`
   moves on and starts `to-door`.
-- In cycle 6, `to-door` succeeds, the `Sequence` succeeds, and the loop ends.
-  The `Sequence` is then ready to start over from its first child; the second
-  run shows that.
+- In cycle 6, `to-door` succeeds and so does the `Sequence`. The `Sequence` is
+  then ready to start over from its first child; the second run shows that.
 
 So a node's status is one of `IDLE` (not started, or reset), `RUNNING`,
 `SUCCESS`, or `FAILURE`. `IDLE` is never returned from a tick; it only describes

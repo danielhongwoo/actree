@@ -160,12 +160,11 @@ mode = charging
 
 ## Types and conversion
 
-`setOutput("level", 23)` stores an `int`. Reading it back with
-`getInput<int>` returns it unchanged. A value stored as a **string** (for
-example by `SetBlackboard`, or a literal) is converted on read, just like a
-literal port - so `getInput<int>` on the string `"23"` also yields `23`. Reading
-an `int` entry as a different type (say `double`) gives an empty optional:
-stored values are converted only from strings.
+`setOutput("level", 23)` stores an `int`, and `getInput<int>` returns it
+unchanged. A value stored as a **string** (for example by `SetBlackboard`) is
+converted on read like a literal port, so `getInput<int>` on the string `"23"`
+also yields `23`. Reading an `int` entry as a different type (say `double`)
+gives an empty optional: stored values are converted only from strings.
 
 ## Branching on data
 

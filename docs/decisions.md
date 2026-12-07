@@ -61,9 +61,8 @@
   "Observation and instrumentation" 참조). 내장 노드 후보로 대기열에 올림
   (design-backlog): 이미 계획된
   `IfThenElse`/`WhileDoElse`/`Switch`/`Delay`/`SetBlackboard`에 더해
-  `RunOnce`, `ParallelAll`, `TryCatch`(`IfThenElse`, `WhileDoElse`, `Switch`,
-  `Delay`, `SetBlackboard`, `RunOnce`, `ParallelAll`, `TryCatch`는 그 뒤 모두
-  명세되었다). 비목표로 유지: 사전/사후조건을 가진 스크립팅 언어와 `SKIPPED`
+  `RunOnce`, `ParallelAll`, `TryCatch`(이 여덟 노드는 모두 그 뒤 명세되었다).
+  비목표로 유지: 사전/사후조건을 가진 스크립팅 언어와 `SKIPPED`
   status(단순/명시적 모델에 반함), 큐 기반 포트(`Loop`/`ConsumeQueue`/
   `PopFromQueue` - 경계 있는 variant 블랙보드에 없는 큐 값 타입이 필요함),
   `ManualSelector`(대화형), 그리고 XML. `CoroActionNode`는 기각 상태로

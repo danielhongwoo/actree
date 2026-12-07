@@ -19,15 +19,14 @@ For that use, the design aims for:
 
 - **Predictable memory**: dynamic allocation is front-loaded to tree build and
   initialization; the tick/halt path is designed to run without further
-  allocation - no fragmentation or allocator latency building up over time.
+  allocation, so no fragmentation or allocator latency builds up over time.
 - **Exception safety**: expected failures are returned as values (`Result<T>`)
   rather than thrown; exceptions are not used for control flow and do not cross
   the tick or callback boundaries; a failure from untrusted node code is
   isolated and reported instead of crashing the run.
 - **Simplicity**: a tick-based async model (no coroutines) with an optional
-  thread-backed node for blocking calls, and a near dependency-free C++17 core
-  (only a small vendored JSON parser). The
-  core tick loop stays single-threaded; timing determinism holds unless a
+  thread-backed node for blocking calls, and a near dependency-free C++17 core.
+  The core tick loop stays single-threaded; timing determinism holds unless a
   threaded node is used.
 
 Beyond the baseline (style: Google C++ Style Guide; rules: C++ Core Guidelines,
@@ -52,9 +51,9 @@ scripts/coverage.sh                           # code-coverage report (llvm-cov)
 - Options: `ACTREE_BUILD_EXAMPLES` and `ACTREE_BUILD_TESTS` default to `ON` for
   this checkout and `OFF` when actree is pulled in with `add_subdirectory` /
   `FetchContent`, so a consuming project builds only the library
-- Coverage: `scripts/coverage.sh` builds with `-DACTREE_COVERAGE=ON`, runs the
-  suite, and reports line/region coverage for `include/actree` and `src`
-  (Clang/llvm-cov; `--html` for an annotated report). GCC falls back to gcov.
+- Coverage: `scripts/coverage.sh` builds with `-DACTREE_COVERAGE=ON` and
+  reports line/region coverage for `include/actree` and `src` (Clang/llvm-cov,
+  `--html` for an annotated report; GCC falls back to gcov).
 - Platforms: Linux (GCC, Clang), macOS (Clang), and Windows (MSVC); CMake 3.16
   or newer
 
@@ -105,13 +104,10 @@ if (built) {
 
 ## Examples
 
-The `examples/` directory holds a set of standalone apps, each focused on one
-concept: control flow, async actions and Parallel, reactive nodes, decorators,
-time-based decorators, the blackboard, custom nodes and ports, thread-backed
-actions, subtrees, multi-file trees, building a tree in C++, and observing a
-running tree, and controlling time with a manual clock.
-They build with the project and print each node as it runs, so a run shows the
-tick order.
+The `examples/` directory holds standalone apps, each focused on one concept
+(control flow, async actions, reactive nodes, decorators, the blackboard, ports,
+subtrees, observing a run, a manual clock, and more). They build with the
+project and print each node as it runs, so a run shows the tick order.
 
 ```sh
 ./build/actree_ex_reactive                 # one concept per app

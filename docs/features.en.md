@@ -125,11 +125,9 @@ The three below come up often later. For now just skim them.
 enum class Status { Idle, Running, Success, Failure };
 ```
 
-`Status` is **the value a node returns when ticked**. `tick()` returns it, and a
-parent node uses the value its child returned (`Success`/`Failure`/`Running`) to
-decide what to do next. So `Status` is a result signal that flows up from child
-to parent. The return value of `tree.tickOnce()` is the value returned by the
-root node, and by convention that is taken as the whole tree's result. (A node
+`Status` is **the value a node returns when ticked**; `tick()` returns it. The
+return value of `tree.tickOnce()` is the value returned by the root node, and by
+convention that is taken as the whole tree's result. (A node
 also keeps the last value it returned, available via `status()`.)
 
 | Value | Meaning | Note |
@@ -250,18 +248,9 @@ classDiagram
     DecoratorNode <|-- DelayNode
 ```
 
-- **`TreeNode`**: the abstract base of every node. Provides the common interface
-  (`executeTick`, `halt`, `status`, port access); `tick()` is pure virtual.
-- **`LeafNode` / `ControlNode` / `DecoratorNode`**: the abstract bases of the
-  three categories. They define the child-count rule (0 / 1 or more / exactly 1)
-  and the common halt behavior.
-- **`ActionNode` / `ConditionNode`**: the two kinds of leaf node. Below them are
-  `StatefulActionNode` (the async standard) and `SimpleActionNode` /
-  `SimpleConditionNode` (lambda wrappers).
-- **Concrete Control / Decorator nodes**: the built-in nodes in sections 4 and
-  5.
-- To write a custom node you usually inherit one of `ActionNode`,
-  `ConditionNode`, or `StatefulActionNode` (see section 3).
+The three category bases define the child-count rule (0 / 1 or more / exactly 1)
+and the common halt behavior. To write a custom node you usually inherit one of
+`ActionNode`, `ConditionNode`, or `StatefulActionNode` (see section 3).
 
 ---
 
