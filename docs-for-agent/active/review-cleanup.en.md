@@ -47,6 +47,12 @@ Local commits (on top of `origin/main` = `8146dc1`):
   `registerNodeType<T>()`, the repeated parse/create code goes through two
   helpers, and the protocol writes the `changes` array through one helper (no
   behavior change)
+- `5e63773` specs aligned with settled decisions and the layering rule
+  (normative keyword markers, analyzer, Open questions, decision log; no
+  requirement change)
+- `f35e536` the missing built-in nodes, SubTree, the observation hooks, and
+  recording a run added to `features.en.md`; tutorial 05 and a coding
+  guidelines heading fixed
 
 Verification: 283 tests pass, 16 examples run, 13 headers compile on their own,
 clang-format, clang-tidy with zero warnings, changed-line coverage passes, the
@@ -66,44 +72,63 @@ Confirmed bugs (reproduced with a small program):
 - A duplicate JSON key within one document (a port key, a tree name in
   `trees`) silently keeps the last value. This does not match duplicate tree
   names across documents, which are an error.
-
-Suspected (to be confirmed):
-
-- `registerBuilder("SubTree", ...)` is accepted, but the built-in handling
-  hides it at build time.
+- `registerBuilder("SubTree", ...)` is accepted and `isRegistered("SubTree")`
+  becomes true, but the build uses only the built-in handling and never calls
+  the registered builder.
 - `ports` on a SubTree node, and `id`/`remap` on a non-SubTree node, are
-  silently ignored.
-- `readFile` checks only the open: a read error returns partial text as
-  success.
-- `scripts/format_check.sh` does not look in `/opt/homebrew/opt/llvm/bin`, so
-  on this Mac it silently skips when run without that PATH (`lint.sh` does
-  look there).
-- The 100 ms / 200 ms wall-clock bounds in `tests/test_leaf_nodes.cpp` may be
-  unstable under ASan/TSan.
+  ignored without an error (tree-format.md does not define how unknown fields
+  are handled).
+- `scripts/format_check.sh` prints "skipping" and exits 0 when clang-format is
+  not on PATH. It does not look in `/opt/homebrew/opt/llvm/bin` (`lint.sh`
+  does), so a commit on this Mac without that PATH skips the format check.
+
+Checked and judged low risk:
+
+- `readFile` checks only the open. Given a directory path it yields empty text
+  and fails with `JSON parse error: input length is 0`: not a silent success,
+  but the message does not name the cause (the file cannot be read).
+- The wall-clock bounds (100 ms / 200 ms) in `tests/test_leaf_nodes.cpp`: the
+  `ThreadedAction*` tests ran 300 times with the CPU oversubscribed three
+  times over without a failure, and the ASan/TSan jobs in CI pass. There is no
+  evidence of instability.
+
+Other suspected items (not checked):
+
 - "no hidden allocation" in the `blackboard.h` class comment may mislead,
   given `std::string` values and return by copy.
 - Minor: the repeated `run_active_ = false` in `protocol.cpp`
   `emitEndOnError`, the unused `<stdexcept>` in `convert.h`, and the
   unreachable `return Running` in ReactiveSequence/ReactiveFallback.
 
-Gaps and mismatches in the docs:
+Gaps in the docs (fixed in the follow-up commits):
 
-- `docs/features.en.md` has no IfThenElse, WhileDoElse, Switch, SetBlackboard,
-  and no SubTree section.
-- Only the "3.7" heading in `docs/cpp-coding-guidelines.en.md` is level 3
-  (3.1-3.6 are level 4).
-- `docs/spec/tree-format.md` (Korean) has 0 normative keyword markers while
-  the English file has 4. In protocol "Encoding" the Korean has one (MUST)
-  and the English has two.
-- In `docs/spec/analyzer.en.md` the sentence "subtree support must exist
-  first" and the `analyze(NodeDef ...)` signature are out of date.
-- Layering rule: core.md links the coding guidelines, runner.md mentions
-  `.so` and uWebSockets, and design-backlog items 7/9/10 and decisions.md
-  name implementation items.
-- Items that are already settled remain under Open questions (`lib::Grasp` in
-  tree-format, scripting/SKIPPED in core). XML import is under Open questions
-  in tree-format but is a non-goal in other docs.
-- Tutorial 05 does not say that `work()` must not call `tickTime()`.
+- `docs/features.en.md` gained sections for IfThenElse, WhileDoElse, Switch,
+  SetBlackboard, SubTree, the observation hooks, and recording a run; section
+  9 is split into "not supported yet" and "non-goals".
+- `docs/spec/tree-format.md` gained the four (MUST)/(MAY) markers at the same
+  places as the English file, and the Korean sentence in protocol "Encoding"
+  now carries two (MUST) markers as well.
+- The out-of-date prerequisite sentence and the `analyze(NodeDef ...)`
+  signature in `docs/spec/analyzer.en.md` are fixed (`TreeSet`).
+- Settled items are removed from Open questions: scripting/SKIPPED in core
+  (already under non-goals), and in tree-format `lib::Grasp` (the decision
+  moved to `decisions.en.md`) and XML import (`decisions.en.md` records it as
+  a non-goal).
+- Layering rule: the link to the coding guidelines in core.md and the "actual
+  codebase boundaries" remark in overview.md are removed.
+- The "3.7" heading level in `docs/cpp-coding-guidelines.en.md` is aligned,
+  and tutorial 05 now says that `work()` must not call `tickTime()`.
+
+Left as is in the docs (a judgment):
+
+- The `.so` and uWebSockets mentions in runner.md, design-backlog items
+  7/9/10, and the implementation item names in decisions.md are not what the
+  rule forbids (implementation status, code paths, build/test results, links
+  to implementation notes), and design-backlog is the place to record
+  constraints, so they stay.
+- XML: removed from Open questions following "kept as a non-goal" in
+  `decisions.en.md`. To keep XML import as an open question, change
+  `decisions.en.md` first.
 
 Duplication left in place (behavior-preserving refactoring candidates, not
 touched):

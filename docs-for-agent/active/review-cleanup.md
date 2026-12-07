@@ -38,6 +38,10 @@ fixed)" 가운데 무엇을 태스크로 올릴지 정한다. 그 뒤 이 노트
 - `fd54426` 리팩터링: factory의 내장 노드 등록을 `registerNodeType<T>()`로,
   parse/create 함수의 반복을 헬퍼 둘로, protocol의 `changes` 배열 쓰기를 헬퍼
   하나로(동작 변화 없음)
+- `5e63773` 스펙을 확정된 결정과 계층 규칙에 맞춤(규범 키워드 표기, analyzer,
+  Open questions, 결정 로그; 요구사항 변화 없음)
+- `f35e536` `features.md`에 빠진 내장 노드, SubTree, 관찰 훅, 실행 로그 기록
+  추가; 튜토리얼 05와 코딩 가이드라인 제목 수정
 
 검증: 테스트 283개 통과, 예제 16개 실행, 헤더 13개 독립 컴파일, clang-format,
 clang-tidy 경고 0, 변경 줄 커버리지 통과, 문서 ASCII/링크/한영 쌍 검사 통과.
@@ -54,38 +58,55 @@ clang-tidy 경고 0, 변경 줄 커버리지 통과, 문서 ASCII/링크/한영 
   `0`이 된다(`static_cast<unsigned>` 절단). `unsigned long`도 `"-1"`을 받아들인다.
 - 한 문서 안의 중복 JSON 키(포트 키, `trees`의 트리 이름)는 조용히 마지막 값이
   이긴다. 문서 사이의 중복 트리 이름은 에러인 것과 어긋난다.
+- `registerBuilder("SubTree", ...)`가 받아들여지고 `isRegistered("SubTree")`도
+  참이 되지만, 빌드는 내장 처리만 쓰고 등록한 빌더는 호출되지 않는다.
+- SubTree 노드의 `ports`, SubTree가 아닌 노드의 `id`/`remap`은 에러 없이
+  무시된다(tree-format.md는 알 수 없는 필드의 처리를 정하지 않았다).
+- `scripts/format_check.sh`는 PATH에 clang-format이 없으면 "skipping"을 찍고 0으로
+  끝난다. `/opt/homebrew/opt/llvm/bin`을 찾지 않으므로(`lint.sh`는 찾는다) 이
+  Mac에서 PATH 없이 커밋하면 포맷 검사가 건너뛰어진다.
 
-의심 사항(확인 필요):
+확인했고 위험이 낮다고 본 것:
 
-- `registerBuilder("SubTree", ...)`가 받아들여지지만 빌드 때 내장 처리에 가려진다.
-- SubTree 노드의 `ports`, SubTree가 아닌 노드의 `id`/`remap`이 조용히 무시된다.
-- `readFile`은 열기만 검사한다: 읽기 오류가 부분 텍스트의 성공으로 돌아간다.
-- `scripts/format_check.sh`는 `/opt/homebrew/opt/llvm/bin`을 찾지 않아 이 Mac에서
-  PATH 없이 실행하면 조용히 건너뛴다(`lint.sh`는 찾는다).
-- `tests/test_leaf_nodes.cpp`의 100 ms / 200 ms 벽시계 한도는 ASan/TSan에서
-  흔들릴 수 있다.
+- `readFile`은 열기만 검사한다. 디렉터리 경로를 주면 빈 텍스트가 되어
+  `JSON parse error: input length is 0`으로 실패한다: 조용한 성공은 아니지만
+  원인(파일을 읽을 수 없음)을 알려 주지 않는 메시지다.
+- `tests/test_leaf_nodes.cpp`의 벽시계 한도(100 ms / 200 ms): CPU를 3배로 초과
+  점유한 상태에서 `ThreadedAction*` 테스트를 300회 반복해도 실패가 없었고, CI의
+  ASan/TSan 작업도 통과한다. 흔들린 증거는 없다.
+
+그 밖의 의심 사항(확인하지 않음):
+
 - `blackboard.h` 클래스 주석의 "no hidden allocation"은 `std::string` 값과 복사
   반환 때문에 오해를 살 수 있다.
 - 사소한 것: `protocol.cpp` `emitEndOnError`의 `run_active_ = false` 중복,
   `convert.h`의 쓰지 않는 `<stdexcept>`, ReactiveSequence/ReactiveFallback의
   도달 불가 `return Running`.
 
-문서의 빈틈과 불일치:
+문서의 빈틈(후속 커밋에서 고침):
 
-- `docs/features.md`에 IfThenElse, WhileDoElse, Switch, SetBlackboard와 SubTree
-  절이 없다.
-- `docs/cpp-coding-guidelines.md`의 "3.7" 제목만 수준 3이다(3.1-3.6은 수준 4).
-- `docs/spec/tree-format.md`(한국어)에는 규범 키워드 표기가 0개인데 영어판에는
-  4개다. protocol "Encoding"은 한국어가 (MUST) 하나, 영어가 둘이다.
-- `docs/spec/analyzer.md`의 "서브트리 지원이 먼저 필요" 문장과
-  `analyze(NodeDef ...)` 시그니처가 낡았다.
-- 계층 규칙: core.md가 코딩 가이드라인을 링크하고, runner.md가 `.so`,
-  uWebSockets를 말하며, design-backlog 7/9/10과 decisions.md가 구현 항목을
-  이름으로 든다.
-- 이미 결론이 난 항목이 Open questions에 남아 있다(tree-format의 `lib::Grasp`,
-  core의 스크립팅/SKIPPED). XML import는 tree-format의 Open questions에 있지만
-  다른 문서에서는 비목표다.
-- 튜토리얼 05에 "`work()`는 `tickTime()`을 부르면 안 된다"가 빠져 있다.
+- `docs/features.md`에 IfThenElse, WhileDoElse, Switch, SetBlackboard, SubTree,
+  관찰 훅, 실행 로그 기록 절을 추가했고 9절을 "아직 지원하지 않음"과 "비목표"로
+  나눴다.
+- `docs/spec/tree-format.md`에 영어판과 같은 자리의 (MUST)/(MAY) 4개를 넣었고,
+  protocol "Encoding"의 한국어 문장도 (MUST) 둘로 맞췄다.
+- `docs/spec/analyzer.md`의 낡은 선행 조건 문장과 `analyze(NodeDef ...)`
+  시그니처를 고쳤다(`TreeSet`).
+- 결론이 난 항목을 Open questions에서 뺐다: core의 스크립팅/SKIPPED(비목표에
+  이미 있음), tree-format의 `lib::Grasp`(결정은 `decisions.md`로 옮김)와 XML
+  import(`decisions.md`가 비목표로 기록).
+- 계층 규칙: core.md의 코딩 가이드라인 링크와 overview.md의 "실제 코드베이스
+  경계" 언급을 뺐다.
+- `docs/cpp-coding-guidelines.md`의 "3.7" 제목 수준을 맞췄고, 튜토리얼 05에
+  "`work()`는 `tickTime()`을 부르면 안 된다"를 넣었다.
+
+문서에서 그대로 둔 것(판단):
+
+- runner.md의 `.so`, uWebSockets 언급과 design-backlog 7/9/10, decisions.md의
+  구현 항목 이름은 규칙이 금지한 것(구현 상태, 코드 경로, 빌드/테스트 결과,
+  구현 노트 링크)이 아니고, design-backlog는 제약을 기록하는 곳이라 그대로 뒀다.
+- XML: `decisions.md`의 "비목표로 유지"를 따라 Open questions에서 뺐다. XML
+  import를 아직 열린 문제로 두려면 `decisions.md`부터 고쳐야 한다.
 
 남긴 중복(동작 불변 리팩터링 후보, 손대지 않음):
 
