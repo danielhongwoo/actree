@@ -19,7 +19,9 @@ and queued next.
 
 ## Now (in progress)
 
-- (nothing in progress)
+- **Repo-wide review and cleanup** - owner: main (local session, 2026-12-08).
+  Review all code and docs; trim meaningless or verbose comments and remove
+  duplication. Notes: [`active/review-cleanup.en.md`](active/review-cleanup.en.md).
 
 ## Done (recent milestones)
 
@@ -29,8 +31,9 @@ and queued next.
   `src/protocol.cpp` was missing the `<ostream>` include and only compiled on
   macOS libc++ through a transitive include (fixed in `50e6c31`). After the
   fix all 13 CI jobs (including MSVC, ubuntu:20.04, ASan+UBSan, TSan) and
-  CodeQL pass. Of the 37 CodeQL alerts, 31 are in the vendored yyjson; the 6
-  in project code are not triaged yet.
+  CodeQL pass. All 37 CodeQL alerts are closed: the 31 code-quality alerts
+  in the vendored yyjson by a filter before upload, the 6 in project code by
+  reviewed waiver comments in the source (`8146dc1`).
 - **Protocol spec v1 + producer** (2026-11-03) - step 1 of the P2 web
   monitor. `protocol.md` to written: per-tick batched messages (`hello` /
   `tree` / `tick` / `halt` / `end`), live stream = JSON Lines log, pre-order

@@ -17,7 +17,9 @@
 
 ## Now (in progress)
 
-- (진행 중인 작업 없음)
+- **Repo-wide review and cleanup** - owner: main (local session, 2026-12-08).
+  코드와 문서 전체를 검토해 의미 없는 주석, 장황한 주석, 중복을 정리한다.
+  노트: [`active/review-cleanup.md`](active/review-cleanup.md).
 
 ## Done (recent milestones)
 
@@ -26,8 +28,9 @@
   Linux/Windows 작업 9개와 CodeQL이 실패했다 - `src/protocol.cpp`에 `<ostream>`
   포함이 빠져 있었고 macOS libc++에서만 간접 포함으로 통과하던 것(`50e6c31`로
   수정). 수정 뒤 CI 13개 작업(MSVC, ubuntu:20.04, ASan+UBSan, TSan 포함)과
-  CodeQL이 모두 통과. CodeQL 경고 37건 중 31건은 vendored yyjson이고, 프로젝트
-  코드의 6건은 아직 분류하지 않았다.
+  CodeQL이 모두 통과. CodeQL 경고 37건은 모두 닫았다: vendored yyjson의 품질
+  경고 31건은 업로드 전 필터로, 프로젝트 코드의 6건은 검토 후 소스의 면제
+  주석으로(`8146dc1`).
 - **Protocol spec v1 + producer** (2026-11-03) - P2 웹 모니터의 첫 단계.
   `protocol.md`를 written으로: 틱 단위 배치 메시지(`hello`/`tree`/`tick`/
   `halt`/`end`), 라이브 스트림 = JSON Lines 로그, 전위 순회 노드 인덱스, 런
