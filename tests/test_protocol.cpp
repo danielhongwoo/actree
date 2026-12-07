@@ -1112,7 +1112,6 @@ TEST(Protocol, StringsAreEscapedAndMadeValidUtf8) {
 }
 
 namespace {
-// A stream buffer that rejects every write.
 class FailingBuf : public std::streambuf {
  protected:
   int_type overflow(int_type) override { return traits_type::eof(); }
@@ -1147,7 +1146,6 @@ TEST(Protocol, JsonLinesWriterTerminatesLinesAndStopsAfterAFailure) {
   EXPECT_TRUE(loud_writer.failed());
 }
 
-// A sink can be any MessageSink: the producer hands it whole objects.
 TEST(Protocol, CustomSinkReceivesWholeMessages) {
   struct Collect : MessageSink {
     std::vector<std::string> messages;
@@ -1416,9 +1414,6 @@ TEST(Protocol, PortNamesThatCollideAfterUtf8RepairAreEmittedOnce) {
   EXPECT_EQ(Json::strOf(yyjson_obj_get(ports, "b")), "3");
 }
 
-//--------------------------------------------------------------------
-// More scenarios.
-
 TEST(Protocol, HaltOutsideARunWithALatchedRootSendsTreeThenEmptyHalt) {
   // RunOnce keeps its terminal status across halt: the halt changes nothing,
   // but the mirror is not all Idle, so it is driving outside a run.
@@ -1501,7 +1496,6 @@ TEST(Protocol, ANodeCanChangeSeveralTimesInOneTick) {
 }
 
 namespace {
-// Forces Failure on the node named "target".
 struct ForceFailure : PreTickHook {
   std::optional<Status> onPreTick(const TreeNode& node,
                                   std::uint64_t) noexcept override {

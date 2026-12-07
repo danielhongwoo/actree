@@ -50,14 +50,11 @@ TEST(Decorator, RetryExhausts) {
   EXPECT_EQ(c->calls, 2);  // exhausted after exactly num_attempts tries
 }
 
-// These standalone nodes (not in a Tree) read the default steady clock. A large
-// delay is always still waiting within a test's run time, so the assertions are
-// deterministic without sleeping. The manual-clock tests of Delay and Timeout
-// (elapsed-time behavior) are in test_time.cpp.
+// Standalone nodes read the steady clock; a large delay is always still waiting
+// during a test, so no sleeping is needed. Elapsed-time tests: test_time.cpp.
 constexpr int kLongDelayMsec = 60000;
 
-// delay_msec 0 ends the wait on the entry tick: the child is ticked from the
-// first tick and its status is returned.
+// delay_msec 0 ends the wait on the entry tick.
 TEST(Decorator, DelayZeroTicksChildImmediately) {
   Bag b;
   auto* delay = b.add<DelayNode>("delay", cfgPorts({{"delay_msec", "0"}}));
@@ -109,9 +106,9 @@ TEST(Decorator, DelayWaitsBeforeTickingChild) {
   auto* a = b.add<Scripted>("a", cfg());
   a->script = {Status::Success};
   delay->setChild(a);
-  EXPECT_EQ(delay->executeTick(), Status::Running);  // entry tick
-  EXPECT_EQ(delay->status(), Status::Running);  // recorded status is Running
-  EXPECT_EQ(delay->executeTick(), Status::Running);  // still waiting
+  EXPECT_EQ(delay->executeTick(), Status::Running);
+  EXPECT_EQ(delay->status(), Status::Running);
+  EXPECT_EQ(delay->executeTick(), Status::Running);
   EXPECT_EQ(delay->executeTick(), Status::Running);
   EXPECT_EQ(a->ticks, 0);
 }
@@ -130,8 +127,8 @@ TEST(Decorator, DelayHaltWhileWaitingResetsAndReenters) {
   EXPECT_EQ(delay->status(), Status::Idle);
   EXPECT_EQ(a->ticks, 0);
   EXPECT_EQ(a->halts,
-            0);  // waiting -> child never ticked, so halt() does not halt it
-  EXPECT_EQ(delay->executeTick(), Status::Running);  // re-entry waits again
+            0);  // child never ticked, so not halted
+  EXPECT_EQ(delay->executeTick(), Status::Running);
   EXPECT_EQ(a->ticks, 0);
 }
 
@@ -142,15 +139,14 @@ TEST(Decorator, DelayHaltHaltsRunningChild) {
   auto* a = b.add<Scripted>("a", cfg());
   a->script = {Status::Running};
   delay->setChild(a);
-  EXPECT_EQ(delay->executeTick(), Status::Running);  // delay 0 -> ticks child
+  EXPECT_EQ(delay->executeTick(), Status::Running);
   EXPECT_EQ(a->ticks, 1);
   delay->halt();
   EXPECT_EQ(a->halts, 1);
   EXPECT_EQ(delay->status(), Status::Idle);
 }
 
-// RunOnce ticks its child once to a terminal status, then replays that status
-// on every later tick without ticking the child again.
+// RunOnce replays its child's terminal status without ticking the child again.
 TEST(Decorator, RunOnceRunsChildOnceThenReplaysSuccess) {
   Bag b;
   auto* once = b.add<RunOnceNode>("once", cfg());
@@ -160,9 +156,9 @@ TEST(Decorator, RunOnceRunsChildOnceThenReplaysSuccess) {
   EXPECT_EQ(once->executeTick(), Status::Success);
   EXPECT_EQ(a->ticks, 1);
   EXPECT_EQ(once->status(), Status::Success);
-  EXPECT_EQ(once->executeTick(), Status::Success);  // replay, not re-run
   EXPECT_EQ(once->executeTick(), Status::Success);
-  EXPECT_EQ(a->ticks, 1);  // child ticked exactly once
+  EXPECT_EQ(once->executeTick(), Status::Success);
+  EXPECT_EQ(a->ticks, 1);
 }
 
 // A latched Failure replays as Failure.
@@ -173,12 +169,11 @@ TEST(Decorator, RunOnceLatchesFailure) {
   a->script = {Status::Failure};
   once->setChild(a);
   EXPECT_EQ(once->executeTick(), Status::Failure);
-  EXPECT_EQ(once->executeTick(), Status::Failure);  // replay
+  EXPECT_EQ(once->executeTick(), Status::Failure);
   EXPECT_EQ(a->ticks, 1);
 }
 
-// Running is not "completed": the child keeps being ticked until it returns a
-// terminal status, which is then latched and replayed.
+// Running is not "completed": the child is ticked until it is terminal.
 TEST(Decorator, RunOnceRunsRunningChildToCompletion) {
   Bag b;
   auto* once = b.add<RunOnceNode>("once", cfg());
@@ -189,13 +184,12 @@ TEST(Decorator, RunOnceRunsRunningChildToCompletion) {
   EXPECT_EQ(once->executeTick(), Status::Running);
   EXPECT_EQ(once->executeTick(), Status::Success);  // latches here
   EXPECT_EQ(a->ticks, 3);
-  EXPECT_EQ(once->executeTick(), Status::Success);  // replay
-  EXPECT_EQ(a->ticks, 3);                           // child not ticked again
+  EXPECT_EQ(once->executeTick(), Status::Success);
+  EXPECT_EQ(a->ticks, 3);
 }
 
-// halt() on a completed RunOnce is a no-op: the latched terminal status is kept
-// (not reset to Idle), the child is not halted, and a later tick still replays
-// without re-running the child.
+// halt() on a completed RunOnce is a no-op: the latch is kept (not reset to
+// Idle) and the child is not halted.
 TEST(Decorator, RunOnceCompletedHaltIsNoOp) {
   Bag b;
   auto* once = b.add<RunOnceNode>("once", cfg());
@@ -206,13 +200,13 @@ TEST(Decorator, RunOnceCompletedHaltIsNoOp) {
   EXPECT_EQ(a->ticks, 1);
   once->halt();
   EXPECT_EQ(once->status(), Status::Success);  // still latched, not Idle
-  EXPECT_EQ(a->halts, 0);                      // completed child not halted
-  EXPECT_EQ(once->executeTick(), Status::Success);  // still replays
-  EXPECT_EQ(a->ticks, 1);                           // child never re-run
+  EXPECT_EQ(a->halts, 0);
+  EXPECT_EQ(once->executeTick(), Status::Success);
+  EXPECT_EQ(a->ticks, 1);
 }
 
-// halt() while the first run is still in progress resets the node to Idle and
-// halts the running child; a later entry starts the run over.
+// halt() while the first run is in progress resets the node to Idle and halts
+// the running child; a later entry starts over.
 TEST(Decorator, RunOnceInProgressHaltResetsAndReenters) {
   Bag b;
   auto* once = b.add<RunOnceNode>("once", cfg());
@@ -222,17 +216,14 @@ TEST(Decorator, RunOnceInProgressHaltResetsAndReenters) {
   EXPECT_EQ(once->executeTick(), Status::Running);
   EXPECT_EQ(a->ticks, 1);
   once->halt();
-  EXPECT_EQ(once->status(), Status::Idle);          // in-progress halt resets
-  EXPECT_EQ(a->halts, 1);                           // running child halted
-  EXPECT_EQ(once->executeTick(), Status::Running);  // re-entry runs child again
+  EXPECT_EQ(once->status(), Status::Idle);
+  EXPECT_EQ(a->halts, 1);
+  EXPECT_EQ(once->executeTick(), Status::Running);
   EXPECT_EQ(a->ticks, 2);
 }
 
-// A terminal result forced on the RunOnce node through the pre-tick hook
-// latches the same as a real completion: the hook bypasses tick() (so the child
-// is never reached), and a later tick replays the latched status without
-// ticking the child. This guards the "forced result counts the same" clause
-// against a future refactor that moves the latch out of the recorded status.
+// A terminal result forced through the pre-tick hook latches like a real
+// completion (core spec RunOnce: a forced result counts the same).
 TEST(Decorator, RunOnceForcedTerminalLatches) {
   ActionTreeFactory factory;
   int ticks = 0;
@@ -262,17 +253,15 @@ TEST(Decorator, RunOnceForcedTerminalLatches) {
   hook.target = tree.root();
   tree.setPreTickHook(&hook);
 
-  EXPECT_EQ(tree.tickOnce(), Status::Failure);  // forced terminal, latched
-  EXPECT_EQ(ticks, 0);  // tick() bypassed, child untouched
-  EXPECT_EQ(tree.tickOnce(), Status::Failure);  // replayed from the latch
-  EXPECT_EQ(ticks, 0);                          // child still never ticked
+  EXPECT_EQ(tree.tickOnce(), Status::Failure);
+  EXPECT_EQ(ticks, 0);
+  EXPECT_EQ(tree.tickOnce(), Status::Failure);
+  EXPECT_EQ(ticks, 0);
 }
 
 //--------------------------------------------------------------------
 // Inverter
 
-// A wrong implementation that only maps Success -> Failure (and passes Failure
-// through) fails here.
 TEST(Decorator, InverterFlipsFailureToSuccess) {
   Bag b;
   auto* inv = b.add<InverterNode>("inv", cfg());
@@ -339,8 +328,8 @@ TEST(Decorator, ForceFailurePassesRunningThrough) {
 //--------------------------------------------------------------------
 // KeepRunningUntilFailure
 
-// A succeeding child never completes the node: every tick returns Running and
-// the child is re-ticked (fresh, from Idle) on each tick.
+// A succeeding child never completes the node: each tick returns Running and
+// re-ticks the child from Idle.
 TEST(Decorator, KeepRunningUntilFailureStaysRunningWhileChildSucceeds) {
   Bag b;
   auto* keep = b.add<KeepRunningUntilFailureNode>("keep", cfg());
@@ -350,8 +339,8 @@ TEST(Decorator, KeepRunningUntilFailureStaysRunningWhileChildSucceeds) {
   EXPECT_EQ(keep->executeTick(), Status::Running);
   EXPECT_EQ(keep->executeTick(), Status::Running);
   EXPECT_EQ(keep->executeTick(), Status::Running);
-  EXPECT_EQ(a->ticks, 3);                // re-ticked every tick
-  EXPECT_EQ(a->status(), Status::Idle);  // reset after each success
+  EXPECT_EQ(a->ticks, 3);
+  EXPECT_EQ(a->status(), Status::Idle);
 }
 
 // Succeeds `successes` times (counted across halts), then returns `then`.
@@ -445,8 +434,7 @@ TEST(Decorator, RepeatDefaultsToOneCycle) {
   EXPECT_EQ(a->ticks, 1);
 }
 
-// -1 never completes on success: after 50 successes the node is still going
-// (Running here because the child eventually reports Running).
+// -1 never completes on success: still going after 50 successes.
 TEST(Decorator, RepeatMinusOneIsInfinite) {
   Bag b;
   auto* rep = b.add<RepeatNode>("rep", cfgPorts({{"num_cycles", "-1"}}));
@@ -489,21 +477,17 @@ TEST(Decorator, RetryRunningChildDoesNotConsumeAttempt) {
   auto* a = b.add<Scripted>("a", cfg());
   a->script = {Status::Running, Status::Failure};  // restarts after each halt
   retry->setChild(a);
-  EXPECT_EQ(retry->executeTick(), Status::Running);  // attempt 1 in progress
-  EXPECT_EQ(retry->executeTick(),
-            Status::Running);  // attempt 1 fails, 2 starts
-  EXPECT_EQ(retry->executeTick(),
-            Status::Failure);  // attempt 2 fails: exhausted
+  EXPECT_EQ(retry->executeTick(), Status::Running);
+  EXPECT_EQ(retry->executeTick(), Status::Running);  // attempt 2 starts
+  EXPECT_EQ(retry->executeTick(), Status::Failure);  // exhausted
   EXPECT_EQ(a->ticks, 4);
 }
 
 //--------------------------------------------------------------------
 // RunOnce under a reactive parent
 
-// A reactive parent halts its other children whenever one is Running or the
-// sequence fails. A completed RunOnce keeps its latch across those halts, so
-// when the condition flips back the latched result is replayed and the child
-// does not run again.
+// A completed RunOnce keeps its latch across halts by a reactive parent, so the
+// child does not run again when the condition flips back.
 TEST(Decorator, RunOnceKeepsLatchWhenReactiveParentHalts) {
   Bag b;
   auto* rs = b.add<ReactiveSequenceNode>("rs", cfg());
@@ -533,8 +517,8 @@ TEST(Decorator, RunOnceKeepsLatchWhenReactiveParentHalts) {
 //--------------------------------------------------------------------
 // Delay port parsing
 
-// A value outside the int range reads as 0 (like absent/non-integer), so the
-// child is ticked on the entry tick instead of waiting (or throwing).
+// A value outside the int range reads as 0 (no throw), so the child ticks on
+// entry.
 TEST(Decorator, DelayOutOfRangePortIsDefault) {
   Bag b;
   auto* delay =

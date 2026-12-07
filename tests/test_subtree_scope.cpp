@@ -4,7 +4,6 @@
 
 #include "test_helpers.h"
 
-// Registers leaf nodes used by the subtree tests.
 namespace {
 void registerScopeNodes(ActionTreeFactory& factory) {
   factory.registerSimpleAction("always_ok",
@@ -31,9 +30,8 @@ void registerScopeNodes(ActionTreeFactory& factory) {
 }  // namespace
 
 TEST(Subtree, RemapWritePropagatesToParent) {
-  // write42 runs inside the subtree and writes to the subtree key "inner",
-  // which is remapped to the parent key "outer"; expect42 reads "outer" in the
-  // parent scope and must see the value that crossed the boundary.
+  // write42 writes the subtree key "inner", remapped to the parent key
+  // "outer"; expect42 must see that value in the parent scope.
   const std::string json = R"({
     "root": "Main",
     "trees": {
@@ -53,8 +51,7 @@ TEST(Subtree, RemapWritePropagatesToParent) {
 }
 
 TEST(Subtree, IsolationByDefault) {
-  // "secret" is written inside the subtree but is not remapped, so it stays
-  // private to the child scope and never appears in the parent blackboard.
+  // "secret" is not remapped, so it stays private to the child scope.
   const std::string json = R"({
     "root": "Main",
     "trees": {
@@ -130,8 +127,7 @@ TEST(Subtree, CycleIsBuildError) {
 }
 
 TEST(TreeDepth, ExceedingMaxDepthIsBuildError) {
-  // The build rejects a tree deeper than the depth bound (1000). Build a
-  // decorator chain just past it through the in-memory API.
+  // A decorator chain just past the depth bound (1000), built in memory.
   NodeDef cur;
   cur.type = "always_ok";
   for (int i = 0; i < 1002; ++i) {
@@ -147,8 +143,8 @@ TEST(TreeDepth, ExceedingMaxDepthIsBuildError) {
 }
 
 TEST(Subtree, BoundKeyAbsentReadsAsMissing) {
-  // "inner" is bound to the parent key "outer", which is never written; a read
-  // resolves to the parent slot and finds no value (nullopt), not an error.
+  // "inner" is bound to the never-written parent key "outer": a read finds no
+  // value (nullopt), not an error.
   const std::string json = R"({
     "root": "Main",
     "trees": {
@@ -203,8 +199,8 @@ TEST(Subtree, HaltResetsRunningBody) {
 
 TEST(Subtree, RetickAfterTerminalReenters) {
   // The SubTree adds no latch: re-ticking after a terminal result re-runs the
-  // body (which governs its own re-entry). The body alternates its result, so
-  // a SubTree that replayed its first result would return Success twice.
+  // body. The body alternates its result, so a replayed first result would
+  // fail the second check.
   const std::string json = R"({
     "root": "Main",
     "trees": {
@@ -270,8 +266,7 @@ TEST(Subtree, DeclaredChildrenIsError) {
 }
 
 TEST(Subtree, DepthCountsThroughExpansion) {
-  // A chain of subtrees, each expanding the next, must count toward the depth
-  // limit (expansion increments depth, not just source nesting).
+  // Depth counts through subtree expansion, not just source nesting.
   TreeSet set;
   const int n = 1002;
   for (int i = 0; i < n; ++i) {
@@ -291,8 +286,7 @@ TEST(Subtree, DepthCountsThroughExpansion) {
 }
 
 TEST(SetBlackboard, FailsWritingReadOnlyLiteralBoundKey) {
-  // Inside the subtree, "k" is bound at the boundary to the literal "5", which
-  // is read-only. A SetBlackboard writing "k" must be rejected -> Failure.
+  // "k" is bound to the read-only literal "5": writing it must fail.
   const std::string json = R"({
     "root": "Main",
     "trees": {
@@ -309,10 +303,8 @@ TEST(SetBlackboard, FailsWritingReadOnlyLiteralBoundKey) {
 }
 
 TEST(Subtree, RemapReadSeesParentValue) {
-  // The READ direction of a binding: "outer" is set in the root scope before
-  // the first tick; the subtree reads "{inner}" (bound to "{outer}") and must
-  // see that value. A write-only remap (one that only propagates setOutput
-  // outward) would make expect42 read nullopt -> Failure.
+  // The read direction of a binding: the subtree must see "outer" set in the
+  // root scope before the first tick.
   const std::string json = R"({
     "root": "Main",
     "trees": {
@@ -330,11 +322,8 @@ TEST(Subtree, RemapReadSeesParentValue) {
 }
 
 TEST(Subtree, TwoInstancesHaveIndependentScopes) {
-  // Two instances of the same named tree each run "expect_absent(k) then
-  // write42(k)" on a private key. The second instance must not see the
-  // first's write (independent child scopes), and the parent sees neither.
-  // Sharing one scope between instances (or reusing the parent scope) would
-  // make the second expect_absent fail.
+  // Each instance runs "expect_absent(k) then write42(k)" on a private key:
+  // the second must not see the first's write, and the parent sees neither.
   const std::string json = R"({
     "root": "Main",
     "trees": {
@@ -358,11 +347,8 @@ TEST(Subtree, TwoInstancesHaveIndependentScopes) {
 }
 
 TEST(Subtree, LiteralBoundSourceIsCopiedAsString) {
-  // SetBlackboard copies "{src}" where "src" is bound to the literal "7" at
-  // the boundary: a literal binding reads as a string and is copied as such.
-  // The destination "dst" is bound to the root key "out" so the stored
-  // alternative can be inspected: it must be std::string, not an int (an
-  // implementation that pre-converted the literal would store a number).
+  // A literal binding ("src" = "7") is copied as a string, not pre-converted to
+  // a number; "dst" is bound to the root key "out" to inspect the stored value.
   const std::string json = R"({
     "root": "Main",
     "trees": {
@@ -384,10 +370,8 @@ TEST(Subtree, LiteralBoundSourceIsCopiedAsString) {
 }
 
 TEST(Subtree, TransitiveCycleIsBuildError) {
-  // A -> B -> A: the cycle is only visible transitively. The error must be
-  // the cycle error itself, not a side effect such as the depth bound being
-  // hit by unbounded expansion (which is what skipping the cycle check would
-  // produce).
+  // A -> B -> A: the error must name the cycle, not the depth bound that
+  // unbounded expansion would hit.
   const std::string json = R"({
     "root": "A",
     "trees": {
@@ -404,9 +388,7 @@ TEST(Subtree, TransitiveCycleIsBuildError) {
 }
 
 TEST(Subtree, NameDefaultsToId) {
-  // A SubTree without "name" is named after its "id"; an explicit "name" is
-  // honored. Both instances are visible through tree.nodes(). An
-  // implementation naming the instance "SubTree" (the type) would fail.
+  // A SubTree without "name" is named after its "id"; an explicit "name" wins.
   const std::string json = R"({
     "root": "Main",
     "trees": {
@@ -433,10 +415,8 @@ TEST(Subtree, NameDefaultsToId) {
 }
 
 TEST(Subtree, DeadRemapEntryAndEmptyRemapAreAccepted) {
-  // A remap entry for a key the subtree never references is accepted (a dead
-  // mapping is not an error), and "remap": {} behaves like an absent remap
-  // (full isolation). In both cases "secret" stays private and the dead
-  // target "never" is not created in the parent.
+  // A dead remap entry is accepted, and "remap": {} behaves like an absent
+  // remap: "secret" stays private and "never" is not created in the parent.
   const std::array<const char*, 2> docs = {
       R"({
     "root": "Main",
@@ -477,9 +457,7 @@ TreeNode* findByRegistrationId(const Tree& tree, const std::string& id) {
 }  // namespace
 
 TEST(Subtree, HaltIsNoOpWhenBodyIdle) {
-  // Before any tick the body is Idle: halting the tree must not halt the body
-  // leaf (its halt count stays 0) and the SubTree stays Idle. A SubTree halt
-  // that unconditionally halts its body would bump the count.
+  // Before any tick the body is Idle: halting the tree must not halt it.
   const std::string json = R"({
     "root": "Main",
     "trees": {
@@ -501,10 +479,8 @@ TEST(Subtree, HaltIsNoOpWhenBodyIdle) {
   EXPECT_EQ(built.value().root()->status(), Status::Idle);
 }
 
-// After the body returned a terminal status, a SubTree halt follows the
-// general halt contract (core.md "Subtrees"): the terminal body is halted and
-// both reset to Idle. Only RunOnce retains a result across halt(). Catches:
-// treating a terminal body as "nothing to halt" (the old no-op reading).
+// After the body returned a terminal status, a SubTree halt follows the general
+// halt contract (core.md "Subtrees"): the body is halted, both reset to Idle.
 TEST(Subtree, HaltResetsTerminalBody) {
   const std::string json = R"({
     "root": "Main",
@@ -529,9 +505,8 @@ TEST(Subtree, HaltResetsTerminalBody) {
 }
 
 TEST(Subtree, UnknownNameInSingleTreeFormIsBuildError) {
-  // In a single-tree document there is no "trees" object, so any SubTree
-  // reference is unknown: both the inline-root form and the bare-node form
-  // must fail at build (not silently expand to nothing).
+  // A single-tree document has no "trees": any SubTree reference is unknown,
+  // in both the inline-root and the bare-node form.
   ActionTreeFactory factory;
   registerScopeNodes(factory);
   EXPECT_FALSE(factory
@@ -544,9 +519,8 @@ TEST(Subtree, UnknownNameInSingleTreeFormIsBuildError) {
 }
 
 TEST(Subtree, IllFormedReferencedTreeIsBuildError) {
-  // The root tree is well-formed, but the referenced tree holds an IfThenElse
-  // with a single child (needs 2-3). The referenced tree's nodes are validated
-  // at build like any other, so creation must fail.
+  // The referenced tree's IfThenElse has one child (needs 2-3): referenced
+  // trees are validated at build like any other.
   const std::string json = R"({
     "root": "Main",
     "trees": {

@@ -6,7 +6,6 @@
 
 #include "test_helpers.h"
 
-// A nested tree (Sequence over an Inverter) builds from JSON and ticks.
 TEST(Factory, BuildsAndTicksNestedTreeFromJson) {
   const std::string json = R"({
     "root": {
@@ -51,10 +50,9 @@ TEST(Factory, UnknownNodeTypeReturnsError) {
   EXPECT_FALSE(built.hasValue());
 }
 
-// JSON number and bool port values are readable by type through getInput<T>,
-// including a negative, a real, and the largest unsigned long. The internal
-// string rendering (tree-format: numbers are "kept internally as a string")
-// is not a contract, so it is not asserted.
+// JSON number and bool port values are readable by type through getInput<T>.
+// The internal string rendering (tree-format) is not a contract, so it is not
+// asserted.
 TEST(Factory, NumberAndBoolPortsReadByType) {
   ActionTreeFactory factory;
   std::optional<int> got_int, got_neg;
@@ -69,8 +67,7 @@ TEST(Factory, NumberAndBoolPortsReadByType) {
     got_big = n.getInput<unsigned long>("u");
     return Status::Success;
   });
-  // The largest unsigned long: 64-bit on LP64 (Linux, macOS), 32-bit on
-  // LLP64 (Windows).
+  // 64-bit on LP64 (Linux, macOS), 32-bit on LLP64 (Windows).
   const unsigned long big = std::numeric_limits<unsigned long>::max();
   Result<Tree> built = factory.createTreeFromJson(
       R"({ "root": { "type": "probe",
@@ -86,7 +83,6 @@ TEST(Factory, NumberAndBoolPortsReadByType) {
   EXPECT_EQ(got_big, big);
 }
 
-// A node "name" is honored, and an unsupported port value type is an error.
 TEST(Factory, NameFieldAndInvalidPortType) {
   ActionTreeFactory factory;
   factory.registerSimpleAction("ok", [](TreeNode&) { return Status::Success; });
@@ -96,15 +92,14 @@ TEST(Factory, NameFieldAndInvalidPortType) {
   ASSERT_TRUE(named.hasValue()) << named.error();
   EXPECT_EQ(named.value().root()->name(), "greeter");
 
-  // An object port value is not a string/number/bool -> error Result.
+  // An object port value is not a string/number/bool.
   Result<Tree> bad = factory.createTreeFromJson(R"({
     "root": { "type": "ok", "ports": { "p": { "nested": 1 } } }
   })");
   EXPECT_FALSE(bad.hasValue());
 }
 
-// The factory auto-registers every built-in node type. Their behavior is
-// tested on the nodes directly; this only guards the registration table.
+// Guards the built-in registration table; behavior is tested on the nodes.
 TEST(Factory, BuiltinsAreRegistered) {
   ActionTreeFactory factory;
   for (const char* id : {"Sequence",
@@ -137,8 +132,7 @@ TEST(Factory, ParallelAllBuildsAndReadsFailureCount) {
   factory.registerSimpleAction("ok", [](TreeNode&) { return Status::Success; });
   factory.registerSimpleAction("bad",
                                [](TreeNode&) { return Status::Failure; });
-  // failure_count=2 tolerates a single failing child (the default of 1 would
-  // fail here), so this also checks the port is parsed and applied.
+  // failure_count=2 tolerates one failing child (the default 1 would fail).
   Result<Tree> built = factory.createTreeFromJson(R"({
     "root": { "type": "ParallelAll", "ports": { "failure_count": "2" },
       "children": [ { "type": "ok" }, { "type": "bad" }, { "type": "ok" } ] }
@@ -156,8 +150,7 @@ TEST(SetBlackboard, StoresLiteralAndCopiesReference) {
     return (a && *a == "hi" && b && *b == 7) ? Status::Success
                                              : Status::Failure;
   });
-  // SetBlackboard writes the literal "hi" into "msg"; a second SetBlackboard
-  // copies the int entry "num" (set via a producer) into "copy".
+  // One SetBlackboard writes the literal "hi"; another copies "num" to "copy".
   factory.registerSimpleAction("make_num", [](TreeNode& n) {
     n.setOutput<int>("out", 7);
     return Status::Success;
@@ -176,7 +169,7 @@ TEST(SetBlackboard, StoresLiteralAndCopiesReference) {
 }
 
 TEST(SetBlackboard, FailsWhenMisconfigured) {
-  // Missing the "value" port -> Failure (misconfigured).
+  // Missing the "value" port.
   ActionTreeFactory factory;
   auto built = factory.createTreeFromJson(R"({
     "root": { "type": "SetBlackboard", "ports": { "output_key": "dst" } }
@@ -198,27 +191,25 @@ TEST(SetBlackboard, FailsCopyingAbsentSource) {
 TEST(BuiltinChildCount, RangesAreEnforcedAtBuild) {
   ActionTreeFactory factory;
   factory.registerSimpleAction("ok", [](TreeNode&) { return Status::Success; });
-  // IfThenElse with 1 child (needs 2-3) -> build error.
+  // IfThenElse needs 2-3 children.
   EXPECT_FALSE(factory
                    .createTreeFromJson(R"({
     "root": { "type": "IfThenElse", "children": [ { "type": "ok" } ] }
   })")
                    .hasValue());
-  // IfThenElse with 4 children (max 3) -> build error.
   EXPECT_FALSE(factory
                    .createTreeFromJson(R"({
     "root": { "type": "IfThenElse", "children": [
       { "type": "ok" }, { "type": "ok" }, { "type": "ok" }, { "type": "ok" } ] }
   })")
                    .hasValue());
-  // Switch with 1 child (needs >= 2: a case + default) -> build error.
+  // Switch needs >= 2 children (a case and a default).
   EXPECT_FALSE(factory
                    .createTreeFromJson(R"({
     "root": { "type": "Switch", "children": [ { "type": "ok" } ] }
   })")
                    .hasValue());
-  // WhileDoElse shares IfThenElse's 2-3 range: 1 child and 4 children both
-  // fail.
+  // WhileDoElse shares IfThenElse's 2-3 range.
   EXPECT_FALSE(factory
                    .createTreeFromJson(R"({
     "root": { "type": "WhileDoElse", "children": [ { "type": "ok" } ] }
@@ -230,20 +221,18 @@ TEST(BuiltinChildCount, RangesAreEnforcedAtBuild) {
       { "type": "ok" }, { "type": "ok" }, { "type": "ok" }, { "type": "ok" } ] }
   })")
                    .hasValue());
-  // A valid 2-child WhileDoElse builds.
   EXPECT_TRUE(factory
                   .createTreeFromJson(R"({
     "root": { "type": "WhileDoElse", "children": [
       { "type": "ok" }, { "type": "ok" } ] }
   })")
                   .hasValue());
-  // TryCatch needs >= 2 (at least one try child plus the catch): 1 child fails.
+  // TryCatch needs >= 2 (a try child plus the catch).
   EXPECT_FALSE(factory
                    .createTreeFromJson(R"({
     "root": { "type": "TryCatch", "children": [ { "type": "ok" } ] }
   })")
                    .hasValue());
-  // A valid 2-child TryCatch builds.
   EXPECT_TRUE(factory
                   .createTreeFromJson(R"({
     "root": { "type": "TryCatch", "children": [
@@ -252,9 +241,8 @@ TEST(BuiltinChildCount, RangesAreEnforcedAtBuild) {
                   .hasValue());
 }
 
-// createTreeFromDefinition(TreeSet): a named root plus a SubTree with a
-// boundary remap builds and ticks; the subtree's write crosses into the root
-// scope. A build that ignored the named-tree table could not resolve "Sub".
+// createTreeFromDefinition(TreeSet): a named root plus a SubTree with a remap;
+// the subtree's write crosses into the root scope.
 TEST(Factory, DefinitionTreeSetBuildsAndTicks) {
   ActionTreeFactory factory;
   factory.registerSimpleAction("write42", [](TreeNode& n) {
@@ -290,9 +278,8 @@ TEST(Factory, DefinitionTreeSetBuildsAndTicks) {
   EXPECT_TRUE(built.value().blackboard()->contains("outer"));
 }
 
-// createTreeFromDefinition(NodeDef): a single anonymous tree with ports, built
-// over a caller-supplied blackboard. The literal port and the "{v}" reference
-// must both reach the node, and the supplied blackboard must be the tree's.
+// createTreeFromDefinition(NodeDef) over a caller-supplied blackboard: the
+// literal and "{v}" ports reach the node, and the blackboard is the tree's.
 TEST(Factory, DefinitionNodeDefBuildsWithPorts) {
   ActionTreeFactory factory;
   factory.registerSimpleAction("sum_is_ten", [](TreeNode& n) {
@@ -313,8 +300,7 @@ TEST(Factory, DefinitionNodeDefBuildsWithPorts) {
 }
 
 namespace {
-// A custom node type registered through registerNodeType<T>; counts how many
-// instances the factory constructed.
+// A custom node type for registerNodeType<T>; counts constructed instances.
 class CountingAction : public ActionNode {
  public:
   CountingAction(const std::string& n, const NodeConfig& c) : ActionNode(n, c) {
@@ -329,9 +315,7 @@ int CountingAction::built =
 }  // namespace
 
 // registerNodeType<T> / registerBuilder make an id visible to isRegistered,
-// and createTreeFromJson instantiates nodes through the registered builder:
-// the custom type is constructed and the custom builder runs (its flag is set
-// and the node it returns is ticked).
+// and createTreeFromJson builds nodes through them.
 TEST(Factory, RegisterNodeTypeAndBuilderRoundTrip) {
   ActionTreeFactory factory;
   EXPECT_FALSE(factory.isRegistered("counting"));

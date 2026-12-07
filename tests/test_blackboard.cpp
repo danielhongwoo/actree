@@ -57,9 +57,8 @@ TEST(Blackboard, ContainsAndClear) {
   EXPECT_FALSE(bb->get("a").has_value());
 }
 
-// clear() removes only the local scope's private entries; it does not follow a
-// bound key into the parent scope. A clear that walked the binding chain would
-// erase the parent's "outer".
+// clear() removes only the local scope's private entries; it must not follow a
+// bound key and erase the parent's "outer".
 TEST(Blackboard, ClearDoesNotFollowBoundKeys) {
   auto root = Blackboard::create();
   ASSERT_TRUE(root->set<int>("outer", 1));
@@ -76,9 +75,8 @@ TEST(Blackboard, ClearDoesNotFollowBoundKeys) {
   EXPECT_EQ(std::get<int>(*root->get("outer")), 1);
 }
 
-// A "{key}" lookup returns the entry as-is when it is stored as T, and
-// converts it when it is stored as a string. An implementation that only
-// handled string entries would return nullopt for the double/bool entries.
+// A "{key}" lookup returns the entry as-is when stored as T, and converts it
+// when stored as a string.
 TEST(Blackboard, TypedLookupAsIsOrConvertedFromString) {
   auto bb = Blackboard::create();
   ASSERT_TRUE(bb->set<double>("d", 2.5));

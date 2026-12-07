@@ -2,9 +2,6 @@
 
 #include "test_helpers.h"
 
-//--------------------------------------------------------------------
-// Observation and instrumentation.
-
 namespace {
 struct RecordingObserver : TreeObserver {
   struct Event {
@@ -49,8 +46,7 @@ TEST(Instrumentation, ObserverSeesChangesIncludingHalt) {
   EXPECT_EQ(obs.events[0].tick, 1u);
   EXPECT_EQ(obs.events[1].previous, Status::Running);
   EXPECT_EQ(obs.events[1].next, Status::Idle);
-  // halt does not advance the counter; it carries the current index (2 after
-  // the two ticks above).
+  // halt does not advance the counter: it carries the current index.
   EXPECT_EQ(obs.events[1].tick, 2u);
 }
 
@@ -69,12 +65,10 @@ TEST(Instrumentation, ForcedResultIsAlsoObserved) {
 
   EXPECT_EQ(tree.tickOnce(), Status::Failure);
   ASSERT_EQ(obs.events.size(), 1u);
-  EXPECT_EQ(obs.events[0].next,
-            Status::Failure);  // the forced value is observed
+  EXPECT_EQ(obs.events[0].next, Status::Failure);
 }
 
-// A hook that returns nullopt never overrides: the node ticks normally (the
-// tick index advancing per root tick is covered by ObserverSeesChanges...).
+// A hook that returns nullopt never overrides: the node ticks normally.
 TEST(Instrumentation, NulloptHookLetsTickProceed) {
   int n = 0;
   ActionTreeFactory factory;
@@ -91,7 +85,7 @@ TEST(Instrumentation, NulloptHookLetsTickProceed) {
   struct PassHook : PreTickHook {
     std::optional<Status> onPreTick(const TreeNode&,
                                     uint64_t) noexcept override {
-      return std::nullopt;  // never overrides; the node ticks normally
+      return std::nullopt;
     }
   } pass;
   tree.setPreTickHook(&pass);

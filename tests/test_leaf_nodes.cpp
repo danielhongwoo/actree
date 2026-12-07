@@ -13,16 +13,16 @@ TEST(StatefulAction, OnStartThenOnRunningToSuccess) {
   Bag b;
   auto* node = b.add<RunOnce>("run", cfg());
   EXPECT_EQ(node->status(), Status::Idle);
-  EXPECT_EQ(node->executeTick(), Status::Running);  // onStart
+  EXPECT_EQ(node->executeTick(), Status::Running);
   EXPECT_EQ(node->started, 1);
-  EXPECT_EQ(node->executeTick(), Status::Success);  // onRunning
+  EXPECT_EQ(node->executeTick(), Status::Success);
   EXPECT_EQ(node->ran, 1);
 }
 
 TEST(StatefulAction, HaltTriggersOnHalted) {
   Bag b;
   auto* node = b.add<RunOnce>("run", cfg());
-  node->executeTick();  // Running
+  node->executeTick();
   node->halt();
   EXPECT_EQ(node->halted, 1);
   EXPECT_EQ(node->status(), Status::Idle);
@@ -57,8 +57,7 @@ TEST(ThreadedAction, RunsToSuccess) {
   EXPECT_EQ(node.status(), Status::Success);
 }
 
-// halt() signals cancellation (the worker stops polling well before its 100
-// iterations) and joins (work() has returned by the time halt() returns).
+// halt() cancels the worker early and joins it before returning.
 TEST(ThreadedAction, HaltCancelsAndJoins) {
   NodeConfig cfg;
   SleepyThreaded node("sleepy", cfg);
@@ -108,9 +107,8 @@ class CountingThreaded : public ThreadedActionNode {
   }
 };
 
-// After a completed activation is reset by halt(), the next tick starts a
-// fresh activation: work() runs again and the result is reported anew (a stale
-// halt request or a consumed future would break this).
+// After halt() resets a completed activation, the next tick runs work() again
+// (a stale halt request or a consumed future would break this).
 TEST(ThreadedAction, ReentryAfterCompletionRunsWorkAgain) {
   NodeConfig cfg;
   CountingThreaded node("count", cfg);
@@ -121,8 +119,7 @@ TEST(ThreadedAction, ReentryAfterCompletionRunsWorkAgain) {
   EXPECT_EQ(node.runs, 2);
 }
 
-// halt() on an Idle node (no worker ever started) is a no-op that returns at
-// once: nothing to join, status stays Idle.
+// halt() on an Idle node (no worker started) is a no-op that returns at once.
 TEST(ThreadedAction, HaltWhenIdleIsNoOp) {
   NodeConfig cfg;
   CountingThreaded node("count", cfg);
@@ -159,9 +156,8 @@ class LoggingThreaded : public ThreadedActionNode {
   }
 };
 
-// onStart() runs on the tick thread before the worker starts, the work runs on
-// another thread, and onComplete() runs on the tick thread afterwards with the
-// worker's result.
+// onStart() and onComplete(result) run on the tick thread; work() runs on
+// another thread.
 TEST(ThreadedAction, OnStartThenWorkThenOnCompleteWithResult) {
   NodeConfig cfg;
   LoggingThreaded node("log", cfg);

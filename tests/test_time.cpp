@@ -145,9 +145,9 @@ TEST(Time, ManualClockStartsAtZeroAndIsSetOrAdvanced) {
   EXPECT_EQ(clock.now(), milliseconds(8));
 }
 
-// Three rules in one scenario: tickTime() is 0 before the first tickOnce; the
-// first reading after setClock only sets the baseline (a non-zero origin adds
-// nothing); between ticks tree and node tickTime() return the last tick time.
+// Covers three rules: tickTime() is 0 before the first tick; the first reading
+// after setClock only sets the baseline; between ticks it stays at the last
+// tick time.
 TEST(Time, TickTimeStartsAtZeroAndAccumulatesDeltas) {
   Tree tree;
   auto* probe = own<TimeProbe>(tree, "probe", cfg());
@@ -277,8 +277,6 @@ TEST(Time, SetClockNullptrRestoresTheDefault) {
   tree.tickOnce();
   tree.tickOnce();
   EXPECT_EQ(clock.reads, 1);  // later ticks read the default clock
-  // (The default clock is non-decreasing by construction; `reads == 1` is
-  // the assertion that matters here.)
 }
 
 TEST(Time, TickTimeSaturatesInsteadOfOverflowing) {
@@ -315,8 +313,8 @@ TEST(Time, SetClockAllowedBetweenTicksWhileRunning) {
   EXPECT_EQ(rig.tree.tickOnce(), Status::Running);
 }
 
-// Chosen behavior (the spec leaves a rootless tickOnce undefined): it throws
-// before reading the clock, so a recorder sees no stray reading.
+// The spec leaves a rootless tickOnce undefined; here it throws before reading
+// the clock.
 TEST(Time, TickOnceWithoutRootReadsNoClock) {
   Tree tree;
   ScriptedClock clock({nanoseconds(0)});
@@ -325,8 +323,8 @@ TEST(Time, TickOnceWithoutRootReadsNoClock) {
   EXPECT_EQ(clock.reads, 0);
 }
 
-// Not vacuous: a treeless node that reported 0 or a cached value would fall
-// outside [before, after] (steady_clock is far from 0).
+// A treeless node reporting 0 or a cached value would fall outside
+// [before, after] (the default clock is far from 0).
 TEST(Time, StandaloneNodeReadsTheDefaultClock) {
   Bag b;
   auto* probe = b.add<TimeProbe>("probe", cfg());
@@ -337,9 +335,8 @@ TEST(Time, StandaloneNodeReadsTheDefaultClock) {
   EXPECT_LE(seen, after);
 }
 
-// API guarantee (not a "Time" spec rule): moving a Tree carries its clock and
-// tick time (the instrumentation is heap-held), and the moved-from tree has no
-// root, so ticking it is the usual "no root" LogicError.
+// API guarantee (not a "Time" spec rule): a moved Tree keeps its clock and tick
+// time; the moved-from tree has no root.
 TEST(Time, MovedTreeKeepsTickTimeAndSourceHasNoRoot) {
   ManualClock clock;
   Tree source;
@@ -441,9 +438,8 @@ TEST(Timeout, HaltEndsTheRun) {
   EXPECT_EQ(rig.tree.tickOnce(), Status::Running);  // 40 ms into it
 }
 
-// A forced result on the Timeout node bypasses tick(), so it does not start a
-// run: the limit counts from the first real tick. (The "nor ends" half is
-// covered on Delay, which shares the run logic.)
+// A forced result bypasses tick(), so it does not start a run: the limit counts
+// from the first real tick. (The "nor ends" half is covered on Delay.)
 TEST(Timeout, ForcedResultDoesNotStartARun) {
   TimeoutRig rig(PortsRemapping{{"msec", "50"}});
   ForceStatusOn hook;
@@ -558,19 +554,17 @@ TEST(Delay, ForcedResultNeitherStartsNorEndsARun) {
   EXPECT_EQ(rig.tree.tickOnce(), Status::Success);  // forced terminal at 90 ms
   rig.clock.advance(milliseconds(40));
   hook.forced = std::nullopt;
-  // The discriminating step: an implementation that ended the run on the
-  // forced Success would start a new run here and still be waiting at 140 ms.
-  // This is still the run started at 40 ms (90 ms elapsed), so it waits ...
+  // Still the run started at 40 ms (100 ms not yet reached); a run ended by the
+  // forced Success would start anew and wait longer.
   EXPECT_EQ(rig.tree.tickOnce(), Status::Running);
   EXPECT_EQ(rig.child->ticks, 0);
   rig.clock.advance(milliseconds(10));
-  EXPECT_EQ(rig.tree.tickOnce(), Status::Success);  // ... and ends at 100 ms
+  EXPECT_EQ(rig.tree.tickOnce(), Status::Success);  // ends at 100 ms
   EXPECT_EQ(rig.child->ticks, 1);
 }
 
-// End-to-end "simulator reset" scenario (the tick-time rule itself is tested
-// in Time.BackwardStepCountsAsZero): the wait keeps what it had accumulated
-// and resumes as soon as the clock moves forward again.
+// End-to-end "simulator reset": the wait keeps its accumulated time and resumes
+// when the clock moves forward again (see Time.BackwardStepCountsAsZero).
 TEST(Delay, BackwardStepDoesNotFreezeTheWait) {
   DelayRig rig(PortsRemapping{{"delay_msec", "100"}});
   rig.clock.set(milliseconds(1000));

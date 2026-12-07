@@ -16,7 +16,6 @@
 
 namespace {
 
-// Registers the two constant leaves the fixtures below use.
 void registerLeaves(ActionTreeFactory& factory) {
   factory.registerSimpleAction("AlwaysSuccess",
                                [](TreeNode&) { return Status::Success; });
@@ -73,14 +72,12 @@ TEST(Structure, IndexIsPreOrderOfExpandedTree) {
   ASSERT_TRUE(built.hasValue()) << built.error();
   const Tree& tree = built.value();
 
-  // nodes()[i] has index i, and the root is 0.
   for (size_t i = 0; i < tree.nodes().size(); ++i) {
     EXPECT_EQ(tree.nodes()[i]->index(), i);
   }
   EXPECT_EQ(tree.root()->index(), 0u);
 
-  // The traversal through child(i) visits exactly the nodes() order, so the
-  // index is the pre-order position of the fully expanded graph.
+  // child(i) traversal matches nodes(): the index is the pre-order position.
   std::vector<const TreeNode*> visited;
   preOrder(tree.root(), visited);
   ASSERT_EQ(visited.size(), tree.nodes().size());
@@ -106,7 +103,6 @@ TEST(Structure, IndexIsPreOrderOfExpandedTree) {
   EXPECT_EQ(sub1->child(0)->index(), sub1->index() + 1);
   EXPECT_EQ(sub1->category(), NodeCategory::Decorator);
 
-  // Parents precede children; siblings ascend.
   const TreeNode* main = tree.root();
   ASSERT_EQ(main->childCount(), 4u);
   size_t previous = main->index();
@@ -259,7 +255,6 @@ TEST(Structure, MovingATreeKeepsNodeAddressesAndEmptiesTheSource) {
   // NOLINTNEXTLINE(bugprone-use-after-move,clang-analyzer-cplusplus.Move)
   EXPECT_EQ(source.tickTime(), std::chrono::nanoseconds(0));
 
-  // Move assignment behaves the same way.
   Tree assigned;
   assigned = std::move(moved);
   ASSERT_EQ(assigned.nodes().size(), before.size());
@@ -335,8 +330,7 @@ TEST(TickIndex, AnExceptionTickKeepsTheAdvancedIndexAndTickTime) {
   factory.registerSimpleAction("broken",
                                [](TreeNode&) { return Status::Idle; });
   factory.registerSimpleAction("ok", [](TreeNode&) { return Status::Success; });
-  // A Sequence whose first child misbehaves: the root tick throws after the
-  // first child's contract violation.
+  // The first child violates its contract, so the root tick throws.
   Result<Tree> built = factory.createTreeFromJson(
       R"({ "root": { "type": "Sequence",
                      "children": [ { "type": "broken" }, { "type": "ok" } ] } })");

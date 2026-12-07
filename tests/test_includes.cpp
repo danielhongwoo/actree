@@ -87,8 +87,7 @@ TEST(Include, DuplicateNameAcrossDocumentsIsError) {
   EXPECT_FALSE(built.hasValue());
 }
 
-// A tree name defined by both the entry and an included document also
-// conflicts.
+// The entry and an included document defining the same tree name conflict.
 TEST(Include, DuplicateBetweenEntryAndIncludeIsError) {
   ActionTreeFactory f;
   registerOk(f);
@@ -101,7 +100,6 @@ TEST(Include, DuplicateBetweenEntryAndIncludeIsError) {
   EXPECT_FALSE(f.createTreeFromJson(entry, r).hasValue());
 }
 
-// An include cycle (a -> b -> a) is an error.
 TEST(Include, CycleIsError) {
   ActionTreeFactory f;
   registerOk(f);
@@ -113,7 +111,6 @@ TEST(Include, CycleIsError) {
   EXPECT_FALSE(f.createTreeFromJson(entry, r).hasValue());
 }
 
-// A document that includes itself is a cycle.
 TEST(Include, DirectSelfIncludeIsError) {
   ActionTreeFactory f;
   registerOk(f);
@@ -138,8 +135,8 @@ TEST(Include, IncludedRootIsIgnored) {
   EXPECT_EQ(built.value().tickOnce(), Status::Success);
 }
 
-// A reached document that defines no named trees (a bare single-tree document)
-// contributes nothing and is accepted (a no-op include).
+// A reached document with no named trees (a bare single-tree document) is a
+// no-op include.
 TEST(Include, ReachedDocumentWithoutTreesIsNoOp) {
   ActionTreeFactory f;
   registerOk(f);
@@ -151,7 +148,6 @@ TEST(Include, ReachedDocumentWithoutTreesIsNoOp) {
   EXPECT_EQ(built.value().tickOnce(), Status::Success);
 }
 
-// A reference the resolver cannot supply is an error.
 TEST(Include, UnresolvableReferenceIsError) {
   ActionTreeFactory f;
   registerOk(f);
@@ -210,11 +206,8 @@ TEST(Include, ResolverEmptyIdIsError) {
   EXPECT_FALSE(f.createTreeFromJson(entry, r).hasValue());
 }
 
-// `root`, when present, must be a string or a node object; any other JSON type
-// is an error.
-// `include` must be an array of strings: a non-array value is an error.
-// "include" must be an array of reference strings: neither a bare string nor
-// a non-string entry is accepted.
+// "include" must be an array of reference strings: neither a bare string nor a
+// non-string entry is accepted.
 TEST(Include, MalformedIncludeValueIsError) {
   ActionTreeFactory f;
   registerOk(f);
@@ -252,7 +245,6 @@ TEST(Include, EmptyIncludeAllowedWithoutResolver) {
   EXPECT_EQ(built.value().tickOnce(), Status::Success);
 }
 
-// A non-empty include without a resolver is rejected.
 TEST(Include, NonEmptyIncludeRejectedWithoutResolver) {
   ActionTreeFactory f;
   registerOk(f);
@@ -261,7 +253,6 @@ TEST(Include, NonEmptyIncludeRejectedWithoutResolver) {
           .hasValue());
 }
 
-// parseDefinitionFromJson with a resolver returns the merged named-tree table.
 TEST(Include, ParseWithResolverReturnsMergedSet) {
   SourceResolver r =
       mapResolver({{"lib", R"({ "trees": { "Grasp": { "type": "ok" } } })"}});
@@ -304,7 +295,6 @@ class IncludeFile : public ::testing::Test {
   std::string path(const std::string& rel) { return (dir_ / rel).string(); }
 };
 
-// createTreeFromFile reads the entry file and follows its includes on disk.
 TEST_F(IncludeFile, LoadsAndParsesSplitTreeFromFile) {
   write("lib.json",
         R"({ "trees": { "Grasp": { "type": "Sequence",
@@ -317,8 +307,7 @@ TEST_F(IncludeFile, LoadsAndParsesSplitTreeFromFile) {
   ASSERT_TRUE(built.hasValue()) << built.error();
   EXPECT_EQ(built.value().tickOnce(), Status::Success);
 
-  // The parse-only entry point follows the same includes and returns the
-  // merged named-tree table without building nodes.
+  // The parse-only entry point follows the same includes.
   Result<TreeSet> def =
       ActionTreeFactory::parseDefinitionFromFile(path("main.json"));
   ASSERT_TRUE(def.hasValue()) << def.error();
@@ -369,9 +358,8 @@ TEST_F(IncludeFile, MissingEntryFileIsError) {
   EXPECT_FALSE(f.createTreeFromFile(path("does_not_exist.json")).hasValue());
 }
 
-// A path that routes through a non-directory component (a regular file used
-// as a directory) is a not-found-class failure, for an include reference and
-// for the entry path alike.
+// A path through a regular file used as a directory fails, for an include
+// reference and for the entry path alike.
 TEST_F(IncludeFile, PathThroughNonDirectoryIsError) {
   write("afile.json", R"({ "type": "ok" })");
   write(
@@ -383,10 +371,8 @@ TEST_F(IncludeFile, PathThroughNonDirectoryIsError) {
   EXPECT_FALSE(f.createTreeFromFile(path("afile.json/child.json")).hasValue());
 }
 
-// The same file reached by two different path spellings ("leaf.json" and
-// "./leaf.json") has one canonical identity, so it merges once (not a duplicate
-// error). This pins identity-by-canonical-path, which the in-memory tests
-// (keyed by logical name) cannot.
+// One file reached by two spellings ("leaf.json", "./leaf.json") has one
+// canonical identity and merges once; the in-memory tests cannot pin this.
 TEST_F(IncludeFile, SameFileViaTwoSpellingsMergesOnce) {
   write("leaf.json", R"({ "trees": { "Leaf": { "type": "ok" } } })");
   write("a.json", R"({ "include": ["leaf.json"] })");
@@ -400,9 +386,8 @@ TEST_F(IncludeFile, SameFileViaTwoSpellingsMergesOnce) {
   EXPECT_EQ(built.value().tickOnce(), Status::Success);
 }
 
-// A symlink inside the root that points to a file outside it is rejected by the
-// canonical (symlink-resolved) guard; a lexical-only check would let it
-// through.
+// A symlink inside the root pointing outside it is rejected; a lexical-only
+// check would let it through.
 TEST_F(IncludeFile, SymlinkEscapingRootIsError) {
   std::error_code ec;
   const std::filesystem::path outside =
@@ -421,10 +406,9 @@ TEST_F(IncludeFile, SymlinkEscapingRootIsError) {
   std::filesystem::remove(outside, ec);
 }
 
-// The single-tree form (an inline `root` node, no local `trees`) composes with
-// `include`: its SubTree resolves against the merged set. This is distinct from
-// an inline root alongside a LOCAL `trees` table, which is rejected
-// (Subtree.InlineRootWithTreesIsError).
+// An inline `root` with no local `trees` composes with `include`: its SubTree
+// resolves against the merged set. (An inline root alongside a local `trees`
+// table is rejected: Subtree.RootWithTreesMustNameATree.)
 TEST(Include, InlineRootComposesWithIncludedTrees) {
   ActionTreeFactory f;
   registerOk(f);
@@ -440,9 +424,8 @@ TEST(Include, InlineRootComposesWithIncludedTrees) {
   EXPECT_EQ(built.value().tickOnce(), Status::Success);
 }
 
-// A SubTree cycle spanning two documents (A in "a" references B in "b", which
-// references A) is a subtree cycle error on the merged set. The message must
-// name the cycle, not merely the depth bound hit by unbounded expansion.
+// A SubTree cycle across two documents (A -> B -> A) is an error naming the
+// cycle, not the depth bound.
 TEST(Include, SubtreeCycleAcrossDocumentsIsError) {
   ActionTreeFactory f;
   registerOk(f);
@@ -457,8 +440,8 @@ TEST(Include, SubtreeCycleAcrossDocumentsIsError) {
   EXPECT_NE(built.error().find("cycle"), std::string::npos) << built.error();
 }
 
-// The resolver-less parseDefinitionFromJson rejects a non-empty `include`
-// (and says a resolver is required), instead of silently ignoring it.
+// The resolver-less parseDefinitionFromJson rejects a non-empty `include`,
+// saying a resolver is required.
 TEST(Include, ParseWithoutResolverRejectsNonEmptyInclude) {
   Result<TreeSet> def = ActionTreeFactory::parseDefinitionFromJson(
       R"({ "include": ["x"], "root": { "type": "ok" } })");
@@ -466,12 +449,9 @@ TEST(Include, ParseWithoutResolverRejectsNonEmptyInclude) {
   EXPECT_NE(def.error().find("resolver"), std::string::npos) << def.error();
 }
 
-// On the filesystem path the `from` handed to the resolver is the referring
-// file's canonical path: observed through the resolution-failure message,
-// which identifies the failing reference and its referring document. For the
-// entry's own include that is the entry file; for a nested include it is the
-// intermediate file, not the entry (a loader resolving everything against the
-// entry would name main.json for both).
+// The `from` given to the resolver is the referring file's canonical path,
+// observed through the resolution-failure message: the intermediate file for a
+// nested include, the entry file for the entry's own include.
 TEST_F(IncludeFile, ResolveErrorNamesReferringFileCanonicalPath) {
   write("sub/mid.json", R"({ "include": ["missing.json"] })");
   write("main.json",
