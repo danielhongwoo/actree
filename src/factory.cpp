@@ -19,13 +19,6 @@ namespace {
 // bounds stack use at build and tick time.
 constexpr int kMaxTreeDepth = 1000;
 
-template <typename T>
-ActionTreeFactory::Builder makeBuilder() {
-  return [](const std::string& name, const NodeConfig& config) {
-    return std::make_unique<T>(name, config);
-  };
-}
-
 std::string jsonScalarToString(yyjson_val* v) {
   if (yyjson_is_str(v)) {
     return yyjson_get_str(v);
@@ -353,32 +346,31 @@ SourceResolver makeFilesystemResolver(const fs::path& root_dir) {
 
 ActionTreeFactory::ActionTreeFactory() {
   // Control nodes
-  registerBuilder("Sequence", makeBuilder<SequenceNode>());
-  registerBuilder("SequenceWithMemory", makeBuilder<SequenceWithMemoryNode>());
-  registerBuilder("Fallback", makeBuilder<FallbackNode>());
-  registerBuilder("ReactiveSequence", makeBuilder<ReactiveSequenceNode>());
-  registerBuilder("ReactiveFallback", makeBuilder<ReactiveFallbackNode>());
-  registerBuilder("Parallel", makeBuilder<ParallelNode>());
-  registerBuilder("ParallelAll", makeBuilder<ParallelAllNode>());
-  registerBuilder("IfThenElse", makeBuilder<IfThenElseNode>());
-  registerBuilder("WhileDoElse", makeBuilder<WhileDoElseNode>());
-  registerBuilder("Switch", makeBuilder<SwitchNode>());
-  registerBuilder("TryCatch", makeBuilder<TryCatchNode>());
+  registerNodeType<SequenceNode>("Sequence");
+  registerNodeType<SequenceWithMemoryNode>("SequenceWithMemory");
+  registerNodeType<FallbackNode>("Fallback");
+  registerNodeType<ReactiveSequenceNode>("ReactiveSequence");
+  registerNodeType<ReactiveFallbackNode>("ReactiveFallback");
+  registerNodeType<ParallelNode>("Parallel");
+  registerNodeType<ParallelAllNode>("ParallelAll");
+  registerNodeType<IfThenElseNode>("IfThenElse");
+  registerNodeType<WhileDoElseNode>("WhileDoElse");
+  registerNodeType<SwitchNode>("Switch");
+  registerNodeType<TryCatchNode>("TryCatch");
 
   // Decorator nodes
-  registerBuilder("Inverter", makeBuilder<InverterNode>());
-  registerBuilder("ForceSuccess", makeBuilder<ForceSuccessNode>());
-  registerBuilder("ForceFailure", makeBuilder<ForceFailureNode>());
-  registerBuilder("KeepRunningUntilFailure",
-                  makeBuilder<KeepRunningUntilFailureNode>());
-  registerBuilder("RunOnce", makeBuilder<RunOnceNode>());
-  registerBuilder("Repeat", makeBuilder<RepeatNode>());
-  registerBuilder("RetryUntilSuccessful", makeBuilder<RetryNode>());
-  registerBuilder("Timeout", makeBuilder<TimeoutNode>());
-  registerBuilder("Delay", makeBuilder<DelayNode>());
+  registerNodeType<InverterNode>("Inverter");
+  registerNodeType<ForceSuccessNode>("ForceSuccess");
+  registerNodeType<ForceFailureNode>("ForceFailure");
+  registerNodeType<KeepRunningUntilFailureNode>("KeepRunningUntilFailure");
+  registerNodeType<RunOnceNode>("RunOnce");
+  registerNodeType<RepeatNode>("Repeat");
+  registerNodeType<RetryNode>("RetryUntilSuccessful");
+  registerNodeType<TimeoutNode>("Timeout");
+  registerNodeType<DelayNode>("Delay");
 
   // Action nodes
-  registerBuilder("SetBlackboard", makeBuilder<SetBlackboardNode>());
+  registerNodeType<SetBlackboardNode>("SetBlackboard");
 }
 
 void ActionTreeFactory::registerBuilder(const std::string& id,
@@ -509,22 +501,34 @@ Result<Tree> ActionTreeFactory::createTreeFromDefinition(
   return Result<Tree>(std::move(tree));
 }
 
-Result<TreeSet> ActionTreeFactory::parseDefinitionFromJson(
-    const std::string& json_text) {
+namespace {
+// `resolver` may be null: a document that declares `include` is then rejected.
+Result<TreeSet> parseJsonText(const std::string& json_text,
+                              const SourceResolver* resolver) {
   try {
-    return composeDefinition(json_text, /*entry_id=*/"", /*resolver=*/nullptr);
+    return composeDefinition(json_text, /*entry_id=*/"", resolver);
   } catch (const std::exception& e) {
     return Result<TreeSet>::failure(e.what());
   }
 }
 
+Result<Tree> buildParsed(ActionTreeFactory& factory, const Result<TreeSet>& def,
+                         Blackboard::Ptr blackboard) {
+  if (!def) {
+    return Result<Tree>::failure(def.error());
+  }
+  return factory.createTreeFromDefinition(def.value(), std::move(blackboard));
+}
+}  // namespace
+
+Result<TreeSet> ActionTreeFactory::parseDefinitionFromJson(
+    const std::string& json_text) {
+  return parseJsonText(json_text, /*resolver=*/nullptr);
+}
+
 Result<TreeSet> ActionTreeFactory::parseDefinitionFromJson(
     const std::string& json_text, const SourceResolver& resolver) {
-  try {
-    return composeDefinition(json_text, /*entry_id=*/"", &resolver);
-  } catch (const std::exception& e) {
-    return Result<TreeSet>::failure(e.what());
-  }
+  return parseJsonText(json_text, &resolver);
 }
 
 Result<TreeSet> ActionTreeFactory::parseDefinitionFromFile(
@@ -545,30 +549,21 @@ Result<TreeSet> ActionTreeFactory::parseDefinitionFromFile(
 
 Result<Tree> ActionTreeFactory::createTreeFromJson(const std::string& json_text,
                                                    Blackboard::Ptr blackboard) {
-  Result<TreeSet> def = parseDefinitionFromJson(json_text);
-  if (!def) {
-    return Result<Tree>::failure(def.error());
-  }
-  return createTreeFromDefinition(def.value(), std::move(blackboard));
+  return buildParsed(*this, parseDefinitionFromJson(json_text),
+                     std::move(blackboard));
 }
 
 Result<Tree> ActionTreeFactory::createTreeFromJson(
     const std::string& json_text, const SourceResolver& resolver,
     Blackboard::Ptr blackboard) {
-  Result<TreeSet> def = parseDefinitionFromJson(json_text, resolver);
-  if (!def) {
-    return Result<Tree>::failure(def.error());
-  }
-  return createTreeFromDefinition(def.value(), std::move(blackboard));
+  return buildParsed(*this, parseDefinitionFromJson(json_text, resolver),
+                     std::move(blackboard));
 }
 
 Result<Tree> ActionTreeFactory::createTreeFromFile(const std::string& path,
                                                    Blackboard::Ptr blackboard) {
-  Result<TreeSet> def = parseDefinitionFromFile(path);
-  if (!def) {
-    return Result<Tree>::failure(def.error());
-  }
-  return createTreeFromDefinition(def.value(), std::move(blackboard));
+  return buildParsed(*this, parseDefinitionFromFile(path),
+                     std::move(blackboard));
 }
 
 }  // namespace actree

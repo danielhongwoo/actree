@@ -411,6 +411,14 @@ void addWall(Message& msg, bool enabled) {
     msg.addSint(obj, "nsec", wall->nsec);
   }
 }
+
+template <typename Changes>
+void addChanges(Message& msg, const Changes& changes) {
+  yyjson_mut_val* arr = msg.addArr(msg.root(), "changes");
+  for (const auto& c : changes) {
+    msg.appendChange(arr, c.index, c.previous, c.next);
+  }
+}
 }  // namespace
 
 template <typename Build>
@@ -492,10 +500,7 @@ void Producer::emitTick(Status result) {
     msg.addSint(root, "time_ns", tree_->tickTime().count());
     addWall(msg, options_.wall);
     msg.addStr(root, "result", statusName(result));
-    yyjson_mut_val* changes = msg.addArr(root, "changes");
-    for (const Change& c : changes_) {
-      msg.appendChange(changes, c.index, c.previous, c.next);
-    }
+    addChanges(msg, changes_);
   });
 }
 
@@ -505,10 +510,7 @@ void Producer::emitHalt() {
     msg.addUint(root, "run", run_);
     msg.addUint(root, "tick", tree_->tickIndex());
     addWall(msg, options_.wall);
-    yyjson_mut_val* changes = msg.addArr(root, "changes");
-    for (const Change& c : changes_) {
-      msg.appendChange(changes, c.index, c.previous, c.next);
-    }
+    addChanges(msg, changes_);
   });
 }
 
@@ -529,10 +531,7 @@ void Producer::emitEnd(EndReason reason, const char* message) {
       msg.addText(root, "message", message);
     }
     if (error && !changes_.empty()) {
-      yyjson_mut_val* changes = msg.addArr(root, "changes");
-      for (const Change& c : changes_) {
-        msg.appendChange(changes, c.index, c.previous, c.next);
-      }
+      addChanges(msg, changes_);
     }
   });
 }
