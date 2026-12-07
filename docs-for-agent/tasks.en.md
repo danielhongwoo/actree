@@ -54,20 +54,20 @@ and queued next.
   cross-links were switched; the 15 English-only docs were translated and
   reviewed. The old `ko/` directories and `.ko.md` files are gone.
 - **Unit-test review** - every test checked for a clear intent and necessity
-  (`26fd5df` fixed 4 vacuous tests, dropped 13 duplicates, named intents;
-  `d5b104c` covered the spec rules that had none - ReactiveFallback,
+  (`d83b473` fixed 4 vacuous tests, dropped 13 duplicates, named intents;
+  `976a3aa` covered the spec rules that had none - ReactiveFallback,
   ForceFailure, KeepRunningUntilFailure had zero tests - 248 tests, each
   group mutation-checked). Behavior the tests pinned but the spec never
-  defined was made normative (`a22920c`, +ko); it surfaced one real bug,
-  Switch not resetting its children on a terminal result (`a665f17`, now
+  defined was made normative (`96d5b47`, +ko); it surfaced one real bug,
+  Switch not resetting its children on a terminal result (`8ae2bb7`, now
   matches BT.CPP).
 - **Core wrap-up** - CI (Linux gcc/clang, ubuntu:20.04, macOS), consumer
-  CMake options, allocation-free Parallel (`1f304c3`). The v0.1.0 tag was
+  CMake options, allocation-free Parallel (`5098e01`). The v0.1.0 tag was
   created on 2026-10-27 once the user judged the core complete (248 tests
   passing).
 
-- **Injectable clock + tick time** - core.md "Time" spec (`b76b552`) and
-  implementation (`41c69dd`): Clock / ManualClock, one read per tick
+- **Injectable clock + tick time** - core.md "Time" spec (`8e6297a`) and
+  implementation (`e6009ad`): Clock / ManualClock, one read per tick
   accumulated into a non-decreasing tick time, Timeout/Delay on tick time,
   strict numeric port conversion, `examples/clock.cpp`, docs (+ko).
 
@@ -111,34 +111,34 @@ and queued next.
   (the delay is not re-applied) and returns to Idle on a terminal result so a
   later entry re-waits. An absent/unresolved/non-integer port reads as the
   default 0 (no wait). Implementation + 9 tests (87 total); code-review loop
-  (no blockers) (`1dec6af` spec).
+  (no blockers) (`6947fbf` spec).
 - **Built-in node: WhileDoElse** - reactive counterpart of IfThenElse: the
   condition is re-evaluated every tick (not latched), a de-selected running
   branch is halted on a condition flip, and a terminal result (or no-else
   Failure) resets all children incl the condition to Idle. Spec, implementation,
-  and 12 tests (78 total); code-review loop (no blockers) (`689baf5` spec).
+  and 12 tests (78 total); code-review loop (no blockers) (`3ad801a` spec).
 - **Built-in nodes: IfThenElse, Switch, SetBlackboard** - spec (reviewed) and
-  implementation; a ControlNode child-count range hook; 65 tests (`4ae9c64`
+  implementation; a ControlNode child-count range hook; 65 tests (`72b12e2`
   spec).
 - **yyjson JSON parser** - replaced the hand-rolled parser with vendored yyjson
-  (MIT); dependency policy recorded in `external-libraries.md` (`d75a804`).
+  (MIT); dependency policy recorded in `external-libraries.md` (`0ae384b`).
 - **Coverage tooling + standard** - `scripts/coverage.sh`, per-change
   `scripts/coverage_diff.sh`, and the coverage note in the review checklist
-  (`1b5456f`, `e82ca94`).
+  (`1acef1a`, `08930a2`).
 - **clang-tidy policy + automation** - curated `.clang-tidy` to a clean
   zero-warning library baseline (disables/NOLINTs documented in the coding
   guidelines), a `tests/.clang-tidy` override, and `scripts/lint.sh` /
   `lint_diff.sh` wired into the pre-commit hook and the code loop.
-- **Tests split by topic** - `tests/test_*.cpp` + `test_helpers.h` (`32848ae`).
+- **Tests split by topic** - `tests/test_*.cpp` + `test_helpers.h` (`adee55c`).
 - **Subtree + blackboard scope** - spec (reviewed) and implementation; 38 tests
-  (`8e4821e` spec, `913b2c6` impl).
+  (`ab2e3ff` spec, `3e52cb9` impl).
 - **Observation and instrumentation hooks** - spec and implementation
-  (status-change observer + pre-tick override hook), 45 tests (`1852260` spec,
-  `3a004a6` impl).
+  (status-change observer + pre-tick override hook), 45 tests (`90d54b5` spec,
+  `892f711` impl).
 - **Multi-agent review workflow** - `spec-reviewer` and `code-reviewer`
-  subagents plus shared checklists (`abb5a70`, `09c3ffa`).
-- **BT.CPP v3/v4 comparison** - reference doc (`6425ac6`).
-- **Blackboard storage = bounded `std::variant` + mutex** (`dce6e33`).
+  subagents plus shared checklists (`233fbb8`, `4afc97b`).
+- **BT.CPP v3/v4 comparison** - reference doc (`022b27a`).
+- **Blackboard storage = bounded `std::variant` + mutex** (`8973957`).
 
 ## Next (queued, ready to start)
 

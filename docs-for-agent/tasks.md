@@ -46,18 +46,18 @@
   리뷰어 에이전트, 모든 상호 링크를 전환했고, 영어만 있던 문서 15개를 번역해
   리뷰했다. 옛 `ko/` 디렉터리와 `.ko.md` 파일은 없앴다.
 - **Unit-test review** - 모든 테스트의 의도와 필요성이 분명한지 점검
-  (`26fd5df`: 공허한 테스트 4개 수정, 중복 13개 제거, 의도를 이름에 반영;
-  `d5b104c`: 테스트가 없던 스펙 규칙을 커버 - ReactiveFallback, ForceFailure,
+  (`d83b473`: 공허한 테스트 4개 수정, 중복 13개 제거, 의도를 이름에 반영;
+  `976a3aa`: 테스트가 없던 스펙 규칙을 커버 - ReactiveFallback, ForceFailure,
   KeepRunningUntilFailure는 테스트가 0개였음 - 248개 테스트, 그룹마다 뮤테이션
   검사). 테스트가 고정하고 있었지만 스펙이 정의한 적 없던 동작을 규범으로
-  만들었다(`a22920c`, +ko); 그 과정에서 실제 버그 하나가 드러났다 - Switch가
-  종료 결과에서 자식을 리셋하지 않던 것(`a665f17`, 이제 BT.CPP와 일치).
+  만들었다(`96d5b47`, +ko); 그 과정에서 실제 버그 하나가 드러났다 - Switch가
+  종료 결과에서 자식을 리셋하지 않던 것(`8ae2bb7`, 이제 BT.CPP와 일치).
 - **Core wrap-up** - CI(Linux gcc/clang, ubuntu:20.04, macOS), 소비자 CMake
-  옵션, 할당 없는 Parallel(`1f304c3`). v0.1.0 태그는 사용자가 코어가 완성됐다고
+  옵션, 할당 없는 Parallel(`5098e01`). v0.1.0 태그는 사용자가 코어가 완성됐다고
   판단한 2026-10-27에 만들었다(248개 테스트 통과).
 
-- **Injectable clock + tick time** - core.md "Time" 스펙(`b76b552`)과
-  구현(`41c69dd`): Clock / ManualClock, 틱당 한 번 읽어 감소하지 않는 tick
+- **Injectable clock + tick time** - core.md "Time" 스펙(`8e6297a`)과
+  구현(`e6009ad`): Clock / ManualClock, 틱당 한 번 읽어 감소하지 않는 tick
   time으로 누적, tick time 기반의 Timeout/Delay, 엄격한 숫자 포트 변환,
   `examples/clock.cpp`, 문서(+ko).
 
@@ -97,32 +97,32 @@
   반환하며, 그 뒤에는 매 틱 자식을 틱하고(지연은 다시 적용되지 않음), 종료
   결과에서 Idle로 돌아가 다음 진입 시 다시 기다린다. 없거나/해석되지 않거나/
   정수가 아닌 포트는 기본값 0(대기 없음)으로 읽는다. 구현 + 테스트 9개(총
-  87개); 코드 리뷰 루프(blocker 없음)(`1dec6af` 스펙).
+  87개); 코드 리뷰 루프(blocker 없음)(`6947fbf` 스펙).
 - **Built-in node: WhileDoElse** - IfThenElse의 reactive 대응물: 조건을 매 틱
   재평가하고(래치하지 않음), 조건이 뒤집히면 선택 해제된 실행 중 분기를
   중단하며, 종료 결과(또는 else 없는 Failure)는 조건을 포함한 모든 자식을 Idle로
   리셋한다. 스펙, 구현, 테스트 12개(총 78개); 코드 리뷰 루프(blocker 없음)
-  (`689baf5` 스펙).
+  (`3ad801a` 스펙).
 - **Built-in nodes: IfThenElse, Switch, SetBlackboard** - 스펙(리뷰됨)과 구현;
-  ControlNode 자식 수 범위 훅; 테스트 65개(`4ae9c64` 스펙).
+  ControlNode 자식 수 범위 훅; 테스트 65개(`72b12e2` 스펙).
 - **yyjson JSON parser** - 손으로 짠 파서를 벤더링한 yyjson(MIT)으로 교체;
-  의존성 정책을 `external-libraries.md`에 기록(`d75a804`).
+  의존성 정책을 `external-libraries.md`에 기록(`0ae384b`).
 - **Coverage tooling + standard** - `scripts/coverage.sh`, 변경별
   `scripts/coverage_diff.sh`, 그리고 리뷰 체크리스트의 커버리지 노트
-  (`1b5456f`, `e82ca94`).
+  (`1acef1a`, `08930a2`).
 - **clang-tidy policy + automation** - `.clang-tidy`를 다듬어 경고 0의 깨끗한
   라이브러리 베이스라인 확보(비활성화/NOLINT는 코딩 가이드라인에 문서화),
   `tests/.clang-tidy` 오버라이드, 그리고 pre-commit 훅과 코드 루프에 연결된
   `scripts/lint.sh` / `lint_diff.sh`.
-- **Tests split by topic** - `tests/test_*.cpp` + `test_helpers.h` (`32848ae`).
+- **Tests split by topic** - `tests/test_*.cpp` + `test_helpers.h` (`adee55c`).
 - **Subtree + blackboard scope** - 스펙(리뷰됨)과 구현; 테스트 38개
-  (`8e4821e` 스펙, `913b2c6` 구현).
+  (`ab2e3ff` 스펙, `3e52cb9` 구현).
 - **Observation and instrumentation hooks** - 스펙과 구현(status 변경 옵저버 +
-  틱 전 오버라이드 훅), 테스트 45개(`1852260` 스펙, `3a004a6` 구현).
+  틱 전 오버라이드 훅), 테스트 45개(`90d54b5` 스펙, `892f711` 구현).
 - **Multi-agent review workflow** - `spec-reviewer`와 `code-reviewer`
-  서브에이전트 및 공유 체크리스트(`abb5a70`, `09c3ffa`).
-- **BT.CPP v3/v4 comparison** - 참고 문서(`6425ac6`).
-- **Blackboard storage = bounded `std::variant` + mutex** (`dce6e33`).
+  서브에이전트 및 공유 체크리스트(`233fbb8`, `4afc97b`).
+- **BT.CPP v3/v4 comparison** - 참고 문서(`022b27a`).
+- **Blackboard storage = bounded `std::variant` + mutex** (`8973957`).
 
 ## Next (queued, ready to start)
 
