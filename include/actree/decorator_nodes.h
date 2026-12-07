@@ -122,16 +122,14 @@ class KeepRunningUntilFailureNode : public DecoratorNode {
   }
 };
 
-/// Runs its child to completion once, then latches that terminal result and
-/// replays it for the node's lifetime without ticking the child again. The
-/// latch is the node's own recorded status: a terminal `status()` means the
-/// child already completed, so the child is not ticked again. Unlike the other
-/// decorators, `halt()` on a completed `RunOnce` is a no-op - the latched
-/// terminal status is kept (not reset to `Idle`), so a reactive parent that
-/// halts and re-selects it never re-runs the child. A `halt()` while the first
-/// run is still in progress (child `Running`, nothing latched) resets to `Idle`
-/// as usual, so a later entry starts the run over. (actree has no `SKIPPED`
-/// status, so a completed `RunOnce` replays the child's actual result.)
+/// Runs its child to completion once, then replays that terminal result for the
+/// node's lifetime without ticking the child again (the latch is the node's own
+/// terminal `status()`). Unlike other decorators, `halt()` on a completed
+/// `RunOnce` is a no-op: the status is kept, not reset to `Idle`, so a reactive
+/// parent that halts and re-selects it never re-runs the child. A `halt()`
+/// during the first run resets to `Idle` as usual, so a later entry starts
+/// over. (There is no `SKIPPED` status: a completed `RunOnce` replays the
+/// child's actual result.)
 class RunOnceNode : public DecoratorNode {
  public:
   using DecoratorNode::DecoratorNode;
@@ -145,9 +143,7 @@ class RunOnceNode : public DecoratorNode {
 
  protected:
   Status tick() override {
-    // status() here is the previously recorded status (executeTick records it
-    // after tick). A terminal value means the child already completed once:
-    // replay it without ticking the child again. Otherwise run the child.
+    // status() is the last recorded status; terminal means already completed.
     if (status() == Status::Success || status() == Status::Failure) {
       return status();
     }

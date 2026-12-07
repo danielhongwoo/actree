@@ -15,9 +15,8 @@
 
 namespace actree {
 namespace {
-// Upper bound on the fully expanded tree depth (subtree expansion inlines named
-// trees, so this is checked against the expanded graph, not the source
-// nesting). Bounds stack usage for both build and tick-time traversal.
+// Max depth of the expanded tree (named trees inlined) and of an include chain;
+// bounds stack use at build and tick time.
 constexpr int kMaxTreeDepth = 1000;
 
 template <typename T>
@@ -118,8 +117,7 @@ std::unordered_map<std::string, ScopeBinding> toScopeBindings(
 
 namespace fs = std::filesystem;
 
-// The top-level pieces of one JSON document, extracted independently of the
-// yyjson doc's lifetime (NodeDefs are self-contained copies).
+// The top-level pieces of one JSON document, copied out of the yyjson doc.
 struct RawDocument {
   std::unordered_map<std::string, NodeDef> trees;
   std::vector<std::string> includes;
@@ -133,8 +131,7 @@ struct RawDocument {
 };
 
 RawDocument parseRawDocument(const std::string& text) {
-  // yyjson_read_opts takes a mutable buffer (not modified unless the in-situ
-  // flag is set, which it is not); copy once here at parse time.
+  // yyjson_read_opts takes a mutable buffer (left unmodified without in-situ).
   std::string buffer = text;
   yyjson_read_err err;
   std::unique_ptr<yyjson_doc, void (*)(yyjson_doc*)> doc(
@@ -193,7 +190,7 @@ RawDocument parseRawDocument(const std::string& text) {
 }
 
 // Error-message builders. Kept out of the merge loops so the string
-// concatenation does not run per-iteration (it only runs on the throw path).
+// concatenation runs only on the throw path.
 // codeql[cpp/unused-static-function] false positive: mergeDocument() calls it
 std::string duplicateTreeNameError(const std::string& name) {
   return "duplicate tree name [" + name + "] defined in more than one document";
@@ -243,8 +240,7 @@ void mergeDocument(const std::string& id, const RawDocument& raw,
     }
     const std::string& child_id = resolved.value().id;
     if (child_id.empty()) {
-      // The empty id is reserved for the in-memory entry document; a resolver
-      // must never produce it (see the SourceResolver contract).
+      // The empty id is reserved for the in-memory entry document.
       throw RuntimeError(emptyDocumentIdError(ref));
     }
     if (path.count(child_id) != 0) {
@@ -298,9 +294,8 @@ TreeSet composeDefinition(const std::string& entry_text,
   return set;
 }
 
-// Reads the whole file at `p`, return-based so an unreadable file surfaces as a
-// resolution failure (not an exception) and keeps the same ref/referrer context
-// as the other resolver failures.
+// Return-based, so an unreadable file is a resolver failure (with ref/referrer
+// context), not an exception.
 Result<std::string> readFile(const fs::path& p) {
   std::ifstream in(p, std::ios::binary);
   if (!in) {
@@ -325,12 +320,8 @@ bool isWithin(const fs::path& root, const fs::path& p) {
 // against the root, then weakly canonicalized (symlinks on existing components
 // resolved) to form the identity. A missing target surfaces as a read failure.
 SourceResolver makeFilesystemResolver(const fs::path& root_dir) {
-  // The exceptions that can escape the resolver are an allocation failure
-  // (bad_alloc) or a filesystem OS error from weakly_canonical; all expected
-  // failures are return-based. The resolver is not a noexcept boundary (it is
-  // invoked within composeDefinition's try/catch, which turns such an escape
-  // into a failure Result), so this warning is a false positive here - the same
-  // one tests/.clang-tidy already waives.
+  // Only bad_alloc or a weakly_canonical OS error can escape; the public
+  // parse functions catch it into a failure Result: a false positive.
   // NOLINTNEXTLINE(bugprone-exception-escape)
   return [root_dir](const std::string& ref,
                     const std::string& from) -> Result<ResolvedDocument> {
@@ -345,9 +336,7 @@ SourceResolver makeFilesystemResolver(const fs::path& root_dir) {
       return Result<ResolvedDocument>::failure(
           "include [" + ref + "] escapes the allowed directory");
     }
-    // weakly_canonical throws only on an underlying OS error (not for a missing
-    // leaf); that rare case escapes to the public boundary's catch. A missing
-    // target instead surfaces as the readFile failure below.
+    // Throws only on an OS error; a missing target fails in readFile below.
     fs::path canon = fs::weakly_canonical(normalized);
     if (!isWithin(root_dir, canon)) {
       return Result<ResolvedDocument>::failure(
@@ -508,8 +497,7 @@ Result<Tree> ActionTreeFactory::createTreeFromDefinition(
   }
   Tree tree;
   tree.setBlackboard(blackboard);
-  // buildRecursive throws on invalid input; caught here so the public API is
-  // return-based (see docs/cpp-coding-guidelines.md).
+  // buildRecursive throws on invalid input; the public API is return-based.
   try {
     std::set<std::string> active_subtrees;
     BuildContext ctx{trees.trees, active_subtrees, 0};
@@ -523,8 +511,6 @@ Result<Tree> ActionTreeFactory::createTreeFromDefinition(
 
 Result<TreeSet> ActionTreeFactory::parseDefinitionFromJson(
     const std::string& json_text) {
-  // No resolver: a document that declares a non-empty `include` is rejected
-  // (composeDefinition throws). The entry has the empty in-memory identity.
   try {
     return composeDefinition(json_text, /*entry_id=*/"", /*resolver=*/nullptr);
   } catch (const std::exception& e) {
@@ -544,12 +530,9 @@ Result<TreeSet> ActionTreeFactory::parseDefinitionFromJson(
 Result<TreeSet> ActionTreeFactory::parseDefinitionFromFile(
     const std::string& path) {
   try {
-    // weakly_canonical throws only on an underlying OS error; a missing entry
-    // file instead surfaces as the readFile failure below. Either way the
-    // enclosing try returns a failure Result.
+    // Throws only on an OS error; a missing file fails in readFile below.
     fs::path entry = fs::weakly_canonical(path);
-    Result<std::string> text =
-        readFile(entry);  // missing entry -> read failure
+    Result<std::string> text = readFile(entry);
     if (!text) {
       return Result<TreeSet>::failure(text.error());
     }

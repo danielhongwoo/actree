@@ -28,9 +28,7 @@ class ControlNode : public TreeNode {
     return i < children_.size() ? children_[i] : nullptr;
   }
 
-  // Allowed child-count range, validated at tree build. The generic Control
-  // rule is ">= 1"; nodes with a stricter shape (IfThenElse, WhileDoElse,
-  // Switch) override these.
+  // Allowed child-count range, validated at tree build (default >= 1).
   virtual size_t minChildren() const { return 1; }
   virtual size_t maxChildren() const {
     return std::numeric_limits<size_t>::max();
@@ -330,35 +328,31 @@ class ParallelNode : public ControlNode {
 
   int success_threshold_ = -1;  // default: all children
   int failure_threshold_ = 1;   // default: any one failure
-  // Per-child "finished this round" flags, sized once in addChild() so the tick
-  // path never allocates. A child's own status() cannot stand in for this: a
-  // node may keep a terminal status across halt (RunOnce), yet it must still be
-  // ticked once in the next round.
+  // Per-child "finished this round" flags, sized in addChild() so the tick path
+  // never allocates. A child's status() cannot replace them: RunOnce keeps a
+  // terminal status across halt, yet must still be ticked in the next round.
   std::vector<bool> completed_;
 };
 
 //---------------------------------------------------------------------
 /// Ticks all children to completion without halting any early. Each tick it
-/// ticks every not-yet-completed child once (a completed child's terminal
-/// result is remembered, not re-ticked) and returns Running until every child
-/// is terminal - even once enough have failed to meet the threshold. On the
-/// tick the last child finishes, it resets all children and returns Failure if
-/// the number of failed children reaches the failure threshold, otherwise
-/// Success. A more predictable sibling of Parallel: every child runs exactly
-/// once per round, and a child is stopped early only by halt(), never by a
+/// ticks every not-yet-completed child once (a terminal result is remembered,
+/// not re-ticked) and returns Running until every child is terminal, even once
+/// the failure threshold is met. On the tick the last child finishes, it resets
+/// all children and returns Failure if the failed count reaches the threshold,
+/// otherwise Success. A child is stopped early only by halt(), never by a
 /// verdict.
 ///
 /// The threshold comes from port "failure_count" (default 1; an absent,
-/// unresolved, or non-integer value is read as the default). A negative value
-/// is relative to the child count (-1 == all must fail). The resolved threshold
-/// is clamped to [1, child count] so both outcomes stay reachable.
+/// unresolved, or non-integer value reads as the default). A negative value is
+/// relative to the child count (-1 == all must fail). The result is clamped to
+/// [1, child count] so both outcomes stay reachable.
 class ParallelAllNode : public ControlNode {
  public:
   using ControlNode::ControlNode;
 
   void addChild(TreeNode* child) override {
-    // Grow the flags first: if the second push throws, the extra flag is
-    // harmless (only indices below children_.size() are read).
+    // Flags first, see ParallelNode::addChild().
     completed_.push_back(false);
     ControlNode::addChild(child);
   }
@@ -393,8 +387,8 @@ class ParallelAllNode : public ControlNode {
         case Status::Running:
           break;
         case Status::Idle:
-          // unreachable: executeTick() rejects an Idle result upstream, and a
-          // remembered (already-done) child is terminal by construction.
+          // unreachable: executeTick() rejects Idle, and a remembered child is
+          // terminal.
           throw LogicError("A child must never return Idle");
       }
     }
@@ -411,9 +405,6 @@ class ParallelAllNode : public ControlNode {
   }
 
  private:
-  // Resolve a failure_count value to an absolute threshold: a negative value is
-  // relative to the child count (child count + value + 1), then clamp to
-  // [1, child count] so a verdict always keeps both outcomes reachable.
   size_t resolveFailureThreshold(int failure_count) const {
     const auto count = static_cast<long>(children_.size());
     long th = failure_count;
@@ -425,8 +416,7 @@ class ParallelAllNode : public ControlNode {
     return static_cast<size_t>(th);
   }
 
-  // children_ is protected, so a subclass could add a child without
-  // addChild(); fail fast instead of reading past the flags.
+  // See ParallelNode::checkCompletedSize().
   void checkCompletedSize() const {
     if (completed_.size() != children_.size()) {
       throw LogicError("ParallelAll: children must be added with addChild()");
@@ -484,8 +474,7 @@ class IfThenElseNode : public ControlNode {
   }
 
  private:
-  // Return to the condition-evaluating state, resetting the condition and the
-  // chosen branch to Idle so the next tick re-evaluates child 0 from Idle.
+  // Back to evaluating the condition, with all children Idle.
   void reset() {
     resetChildren();
     branch_ = 0;
@@ -495,19 +484,15 @@ class IfThenElseNode : public ControlNode {
 };
 
 //---------------------------------------------------------------------
-/// Reactive counterpart of IfThenElse (2 or 3 children). Child 0 is the
-/// condition (any node), child 1 the `do` branch, child 2 the optional `else`
-/// branch. Unlike IfThenElse the condition is not latched: it is re-evaluated
-/// every tick, ticked first even while a branch is Running. While the condition
-/// is Running the node returns Running. Otherwise condition Success selects
-/// `do` and Failure selects `else` (or no branch when there is no `else`); a
-/// branch other than the selected one that a previous tick left Running is
-/// halted, so flipping the condition stops the previously running branch. The
-/// selected branch is then ticked and its status returned; on a terminal status
-/// (or Failure with no `else`) all children (the condition included) are
-/// reset to Idle so the next tick re-evaluates the condition from Idle. Holds
-/// no latch state, so the base ControlNode::halt() (halt running children,
-/// reset to Idle) is sufficient.
+/// Reactive counterpart of IfThenElse (2 or 3 children): condition (any node),
+/// `do`, optional `else`. The condition is not latched: it is ticked first on
+/// every tick, even while a branch is Running. A Running condition returns
+/// Running. Otherwise Success selects `do` and Failure selects `else` (or no
+/// branch when there is no `else`); the other branch, if left Running, is
+/// halted, so flipping the condition stops it. The selected branch's status is
+/// returned; on a terminal status (or Failure with no `else`) all children,
+/// the condition included, are reset to Idle. Holds no latch state, so the
+/// base ControlNode::halt() is sufficient.
 class WhileDoElseNode : public ControlNode {
  public:
   using ControlNode::ControlNode;
@@ -519,7 +504,7 @@ class WhileDoElseNode : public ControlNode {
   Status tick() override {
     Status cond = children_[0]->executeTick();
     if (cond == Status::Running) {
-      return Status::Running;  // condition still deciding; defer
+      return Status::Running;
     }
     if (cond == Status::Failure && children_.size() < 3) {
       resetChildren();  // no else: stop a running `do`, reset the condition
@@ -528,16 +513,14 @@ class WhileDoElseNode : public ControlNode {
 
     const size_t selected = (cond == Status::Success) ? 1 : 2;  // do : else
     const size_t other = (selected == 1) ? 2 : 1;
-    // Reactive: a branch left Running that is not the one now selected is
-    // halted before the selected branch runs (index 2 guarded: 2-child form).
+    // Halt the unselected branch (index 2 is absent in the 2-child form).
     if (other < children_.size()) {
       haltChild(other);
     }
 
     Status result = children_[selected]->executeTick();
     if (result != Status::Running) {
-      // Terminal: re-evaluate the condition from Idle next tick.
-      resetChildren();
+      resetChildren();  // re-evaluate the condition from Idle next tick
     }
     return result;
   }
@@ -586,9 +569,8 @@ class SwitchNode : public ControlNode {
     if (result == Status::Running) {
       running_ = selected;
     } else {
-      // A terminal result resets every child, like the other Control nodes, so
-      // a re-selected child runs again from its start instead of replaying a
-      // retained result.
+      // Reset every child so a re-selected child starts over instead of
+      // replaying a retained result.
       resetChildren();
       running_ = kNone;
     }
@@ -611,14 +593,12 @@ class SwitchNode : public ControlNode {
 
 //---------------------------------------------------------------------
 /// 2 or more children: children 0..N-2 are the "try" body and the last child is
-/// the "catch". Runs the try body in order like a Sequence (a Running try child
-/// is remembered and resumed; each Success advances), but a try Failure routes
-/// to the catch instead of resetting. If every try child succeeds, returns
-/// Success and never ticks the catch. On the first try Failure it commits to
-/// the catch and ticks it in the same tick, returning Failure once the catch
-/// reaches a terminal status - regardless of the catch's own result (the catch
-/// is cleanup, not a recovery path); a Running catch keeps the node Running.
-/// The catch commitment is a run-local latch, cleared on a terminal result or
+/// the "catch". Runs the try body like a Sequence (a Running child is resumed;
+/// each Success advances). If every try child succeeds, returns Success and
+/// never ticks the catch. On the first try Failure it latches the catch and
+/// ticks it in the same tick, returning Failure once the catch is terminal,
+/// whatever the catch returns (the catch is cleanup, not recovery); a Running
+/// catch keeps the node Running. The latch is cleared on a terminal result or
 /// halt(), so a later entry restarts at the try body. Not reactive.
 class TryCatchNode : public ControlNode {
  public:
@@ -636,9 +616,6 @@ class TryCatchNode : public ControlNode {
   Status tick() override {
     const size_t catch_idx = children_.size() - 1;
 
-    // Try phase: run children [current_ .. catch_idx) as a sequence. A Running
-    // try child keeps the node Running (resumed next tick); the first Failure
-    // commits to the catch in this same tick.
     if (!in_catch_) {
       while (current_ < catch_idx) {
         const Status child = children_[current_]->executeTick();
@@ -650,7 +627,7 @@ class TryCatchNode : public ControlNode {
           in_catch_ = true;
           break;
         }
-        ++current_;  // Success: advance to the next try child
+        ++current_;  // Success
       }
       if (!in_catch_) {
         reset();
@@ -658,8 +635,7 @@ class TryCatchNode : public ControlNode {
       }
     }
 
-    // Catch phase: run the catch child to completion. The verdict is Failure
-    // regardless of the catch's own result.
+    // Catch phase: Failure whatever the catch returns.
     const Status catch_result = children_[catch_idx]->executeTick();
     if (catch_result == Status::Running) {
       return Status::Running;
@@ -669,8 +645,7 @@ class TryCatchNode : public ControlNode {
   }
 
  private:
-  // Return to the try phase, resetting all children to Idle so a later entry
-  // restarts from the first try child.
+  // Back to the try phase, with all children Idle.
   void reset() {
     resetChildren();
     current_ = 0;

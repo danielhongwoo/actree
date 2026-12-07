@@ -18,9 +18,8 @@ inline T convertFromString(const std::string& str) {
 }
 
 namespace detail {
-// The numeric conversions below must consume the whole string: std::sto*
-// alone accepts a numeric prefix ("1.5" -> 1, "50ms" -> 50), which would turn
-// a malformed port value into a plausible number instead of "not a number".
+// std::sto* accepts a numeric prefix ("1.5" -> 1, "50ms" -> 50); requiring the
+// whole string rejects such malformed port values.
 inline void requireWholeNumber(const std::string& str, std::size_t used) {
   if (used != str.size()) {
     throw RuntimeError("not a number: [" + str + "]");

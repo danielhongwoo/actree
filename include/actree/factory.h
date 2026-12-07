@@ -33,10 +33,10 @@ struct TreeSet {
 };
 
 /// A document resolved from an `include` reference: its stable canonical
-/// identity and its JSON text. Two resolutions denote the same document iff
-/// their `id`s are equal; composition keys dedup and cycle detection on `id`.
-/// `id` MUST be non-empty: the empty id is reserved for the in-memory entry
-/// document (see SourceResolver), so a resolver returning it is an error.
+/// identity and its JSON text. Equal `id`s denote the same document; dedup and
+/// cycle detection key on `id`. `id` MUST be non-empty: the empty id is
+/// reserved for the in-memory entry document (see SourceResolver), so a
+/// resolver returning it is an error.
 struct ResolvedDocument {
   std::string id;
   std::string text;

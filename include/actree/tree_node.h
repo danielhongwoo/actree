@@ -18,10 +18,9 @@ class TreeNode;
 class Tree;
 class ActionTreeFactory;
 
-/// Optional, read-only tap notified whenever a node's recorded status changes
-/// (including halt-induced transitions). It is given status values and a const
-/// node reference (for index()/name()); it must not mutate the tree. Foundation
-/// for logging, live visualization, and record/replay.
+/// Optional, read-only tap notified whenever a node's recorded status changes,
+/// including halt resets. It must not mutate the tree. Used for logging, live
+/// visualization, and record/replay.
 class TreeObserver {
  public:
   TreeObserver() = default;
@@ -30,16 +29,14 @@ class TreeObserver {
   TreeObserver(TreeObserver&&) = delete;
   TreeObserver& operator=(TreeObserver&&) = delete;
   virtual ~TreeObserver() = default;
-  // A noexcept boundary (see coding guidelines 3.3): an observer must not
-  // throw.
+  // A noexcept boundary (coding guidelines 3.3): an observer must not throw.
   virtual void onStatusChange(const TreeNode& node, Status previous,
                               Status next, uint64_t tick_index) noexcept = 0;
 };
 
-/// Optional tap consulted before a node's tick(). Returns a forced status to
-/// override the tick (tick() is then not called), or nullopt to let the node
-/// tick normally. Foundation for fault injection, test substitution, and
-/// pause/breakpoint control.
+/// Optional tap consulted before a node's tick(): returns a status to use
+/// instead of calling tick(), or nullopt to tick normally. Used for fault
+/// injection, test substitution, and pause/breakpoint control.
 class PreTickHook {
  public:
   PreTickHook() = default;
@@ -48,7 +45,7 @@ class PreTickHook {
   PreTickHook(PreTickHook&&) = delete;
   PreTickHook& operator=(PreTickHook&&) = delete;
   virtual ~PreTickHook() = default;
-  // A noexcept boundary (see coding guidelines 3.3): a hook must not throw.
+  // A noexcept boundary (coding guidelines 3.3): a hook must not throw.
   virtual std::optional<Status> onPreTick(const TreeNode& node,
                                           uint64_t tick_index) noexcept = 0;
 };
@@ -204,7 +201,6 @@ inline std::optional<T> TreeNode::getInput(const std::string& key) const {
   const std::string& value = it->second;
 
   if (!isBlackboardPointer(value)) {
-    // Literal: parse from the string.
     try {
       return convertFromString<T>(value);
     } catch (...) {
@@ -212,7 +208,6 @@ inline std::optional<T> TreeNode::getInput(const std::string& key) const {
     }
   }
 
-  // Blackboard pointer "{key}": look up the live entry.
   if (!config_.blackboard) {
     return std::nullopt;
   }
@@ -221,13 +216,13 @@ inline std::optional<T> TreeNode::getInput(const std::string& key) const {
   if (!stored) {
     return std::nullopt;
   }
-  // Exact type match (only when T is a blackboard-storable type).
+  // An exact type match first, then a stored string is converted; anything
+  // else is nullopt.
   if constexpr (is_blackboard_type_v<T>) {
     if (const T* typed = std::get_if<T>(&*stored)) {
       return *typed;
     }
   }
-  // Stored as string -> convert.
   if (const std::string* as_str = std::get_if<std::string>(&*stored)) {
     try {
       return convertFromString<T>(*as_str);

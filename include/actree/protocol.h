@@ -1,14 +1,12 @@
 #pragma once
 
-// Monitor-protocol producer (protocol spec, v1): turns the status changes of
-// one Tree into the messages of the monitoring stream / log format - hello,
-// tree, tick, halt, end - and hands each message, as one compact JSON object
-// text, to a MessageSink.
+// Monitor-protocol producer (protocol spec, v1): turns one Tree's status
+// changes into stream / log messages (hello, tree, tick, halt, end), each
+// handed to a MessageSink as one compact JSON object text.
 //
-// Allocation: the producer serializes every message (and collects the status
-// changes of a tick), so it allocates on the tick path. That is outside the
-// core's allocation-free tick path; a host that needs a hard real-time tick
-// does not attach a producer.
+// Allocation: serializing messages and collecting a tick's changes allocate on
+// the tick path, outside the core's allocation-free guarantee; a host that
+// needs a hard real-time tick does not attach a producer.
 
 #include <chrono>
 #include <cstddef>
@@ -28,13 +26,13 @@ namespace actree::protocol {
 /// The protocol version this producer writes (hello.protocol).
 inline constexpr std::uint64_t kProtocolVersion = 1;
 
-/// Receives the producer's messages in stream order: one complete JSON object
-/// text per call, without a trailing newline. `json` is valid only for the
-/// duration of the call; a sink that defers the text must copy it. Called
-/// synchronously on the tree thread, inside the producer's tickOnce()/halt()/
-/// ..., so a sink that must not delay the tick (protocol spec "Ordering and
-/// delivery") copies the text to a queue and returns. A sink must not call
-/// back into the producer. A noexcept boundary: a sink must not throw.
+/// Receives the producer's messages in stream order, one complete JSON object
+/// text per call without a trailing newline. `json` is valid only during the
+/// call; a sink that defers it must copy it. Called synchronously on the tree
+/// thread inside the producer's operations, so a sink that must not delay the
+/// tick (protocol spec "Ordering and delivery") queues a copy and returns. A
+/// sink must not call back into the producer and must not throw (a noexcept
+/// boundary).
 class MessageSink {
  public:
   MessageSink() = default;
@@ -47,14 +45,13 @@ class MessageSink {
   virtual void onMessage(std::string_view json) noexcept = 0;
 };
 
-/// Log-file binding (JSON Lines): writes each message followed by '\n' and
-/// flushes, synchronously on the tree thread - a convenience for hosts whose
-/// tick period tolerates a local file write; a host that must never delay the
-/// tick puts a queue between the producer and the file instead. The stream is
-/// not owned and must outlive the writer; it should be a fresh file (the spec
-/// forbids appending to an existing log). Once a write
-/// fails the writer stops writing for good ("the log has no gaps": a producer
-/// that cannot continue writing stops writing to that file), and failed()
+/// Log-file binding (JSON Lines): writes each message plus '\n' and flushes,
+/// synchronously on the tree thread. For hosts whose tick tolerates a local
+/// file write; a host that must never delay the tick puts a queue between the
+/// producer and the file instead. The stream is not owned and must outlive the
+/// writer; it should be a fresh file (the spec forbids appending to an
+/// existing log). After the first failed write the writer writes nothing more
+/// (protocol spec "Transport bindings": the log has no gaps), and failed()
 /// reports it.
 class JsonLinesWriter final : public MessageSink {
  public:
@@ -89,34 +86,29 @@ struct ProducerOptions {
 
 /// The producer role for one Tree instance and one stream (protocol spec).
 ///
-/// The host drives the tree through the producer - tickOnce() and halt()
-/// instead of Tree::tickOnce() / Tree::halt() - so the producer knows the tick
-/// boundaries and the root result. The constructor sends hello and installs
-/// the producer as the tree's observer, replacing any observer already
-/// installed on the tree (the core has one observer slot and no getter); the
-/// destructor leaves the slot empty (nullptr), not restored. A host that needs
-/// its own observer installs it with setObserver() here instead, and the
-/// producer forwards (fans out) every notification to it.
+/// The host ticks and halts through the producer's tickOnce()/halt() instead
+/// of the Tree's, so the producer sees the tick boundaries and the root
+/// result. The constructor sends hello and installs the producer as the
+/// tree's observer, replacing any installed one (the core has one observer
+/// slot and no getter); the destructor clears the slot (nullptr), it does not
+/// restore it. A host observer is installed with setObserver() here instead;
+/// the producer forwards every notification to it.
 ///
-/// The producer must be attached before the tree's first tick (precondition:
-/// tree.tickIndex() == 0), so the first run is a new run at tick 0. v1
-/// supports neither log rotation nor resuming a stream after a write failure:
-/// a host that needs a new stream builds a new tree instance and attaches a
-/// new producer to it (a new stream of a new instance).
+/// Precondition: attached before the tree's first tick (tree.tickIndex() ==
+/// 0), so the first run is a new run at tick 0. v1 supports neither log
+/// rotation nor resuming a stream after a write failure: for a new stream,
+/// build a new tree instance and attach a new producer to it.
 ///
 /// Every member function is a tree-thread operation (core spec "Time"): call
 /// it only from the thread that ticks the tree, never concurrently with a tick,
-/// and never re-entrantly from a notification (the host observer) or from the
-/// sink. While a producer is attached, the Tree must not be moved from,
-/// move-assigned, or rebuilt, and nothing else may call Tree::setObserver (a
-/// second producer on the same tree would replace this one in the tree's
-/// single observer slot). Multiple consumers, per-consumer queues, dropping
-/// and resync requests belong to the runner, not to this class: it writes one
-/// complete stream. Serialization allocates; this component sits outside the
-/// core's allocation-free tick path. An allocation failure while emitting
-/// propagates as std::bad_alloc; the producer then stops emitting for good (a
-/// producer that cannot keep writing stops writing), while tickOnce()/halt()
-/// keep driving the tree.
+/// and never re-entrantly from the host observer or the sink. While attached,
+/// the Tree must not be moved from, move-assigned, or rebuilt, and nothing
+/// else may call Tree::setObserver (a second producer would replace this one
+/// in the single observer slot). Multiple consumers, per-consumer queues,
+/// dropping and resync requests belong to the runner; this class writes one
+/// complete stream. An allocation failure while emitting propagates as
+/// std::bad_alloc and the producer stops emitting for good, while
+/// tickOnce()/halt() keep driving the tree.
 ///
 /// Runs: run numbers start at 1. The first run observes a freshly attached
 /// instance (no "continues"); every later run continues the same instance
@@ -207,10 +199,9 @@ class Producer final : public TreeObserver {
   std::vector<const TreeNode*> nodes_;  // index order
   std::vector<std::size_t> parent_;     // kNoParent for the root
   std::vector<Status> mirror_;          // last notified status per node
-  // The status changes of the current tickOnce()/halt(), in notification
-  // order. Reserved at construction (2 x node count) but allowed to grow: the
-  // spec's bounded-buffer clause is conditional, and a complete log must not
-  // drop, so this producer grows rather than drops.
+  // The current tickOnce()/halt()'s changes, in notification order. Reserved
+  // at 2 x node count but may grow: a complete log must not drop, and the
+  // spec's bounded-buffer clause is conditional.
   std::vector<Change> changes_;
   bool collecting_ = false;
   bool broken_ = false;  // a send failed: emit nothing more

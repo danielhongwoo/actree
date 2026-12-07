@@ -134,7 +134,6 @@ class Message {
   yyjson_mut_val* addArr(yyjson_mut_val* obj, const char* key) {
     return check(yyjson_mut_obj_add_arr(doc_.get(), obj, key));
   }
-  // Appends an empty object to `arr` and returns it.
   yyjson_mut_val* appendObj(yyjson_mut_val* arr) {
     return check(yyjson_mut_arr_add_obj(doc_.get(), arr));
   }

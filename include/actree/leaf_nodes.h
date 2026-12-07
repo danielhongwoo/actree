@@ -83,7 +83,7 @@ class StatefulActionNode : public ActionNode {
   virtual Status onStart() = 0;
   /// Called on every tick while the action is Running.
   virtual Status onRunning() = 0;
-  /// Called when halted while Running. Place to do cleanup.
+  /// Called when halted while Running; do cleanup here.
   virtual void onHalted() {}
 
   void halt() final {

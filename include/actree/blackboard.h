@@ -15,7 +15,7 @@ namespace actree {
 using BlackboardValue = std::variant<bool, int, long, unsigned, unsigned long,
                                      float, double, std::string>;
 
-/// Compile-time check: is T one of the BlackboardValue alternatives?
+/// Whether T is one of the alternatives of the std::variant `Variant`.
 template <typename T, typename Variant>
 struct IsVariantAlternative;
 template <typename T, typename... Ts>
@@ -49,8 +49,7 @@ class Blackboard {
 
   static Ptr create() { return std::make_shared<Blackboard>(); }
 
-  /// Creates a child scope whose keys listed in `remap` are bound to the
-  /// parent.
+  /// Creates a child scope of `parent` with the boundary bindings `remap`.
   static Ptr createChild(Ptr parent,
                          std::unordered_map<std::string, ScopeBinding> remap) {
     auto bb = std::make_shared<Blackboard>();
@@ -79,7 +78,7 @@ class Blackboard {
         return true;
       }
       if (rit->second.kind == ScopeBinding::Kind::Literal) {
-        return false;  // read-only literal binding
+        return false;
       }
       parent = parent_;
       resolved = rit->second.value;
