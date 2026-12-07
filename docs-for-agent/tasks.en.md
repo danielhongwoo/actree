@@ -23,6 +23,14 @@ and queued next.
 
 ## Done (recent milestones)
 
+- **Public repository + first CI run** (2026-12-07) - pushed `main` and
+  `v0.1.0` to `github.com/danielhongwoo/actree` (public) and added the MIT
+  license. The first run failed in 9 Linux/Windows jobs and in CodeQL:
+  `src/protocol.cpp` was missing the `<ostream>` include and only compiled on
+  macOS libc++ through a transitive include (fixed in `50e6c31`). After the
+  fix all 13 CI jobs (including MSVC, ubuntu:20.04, ASan+UBSan, TSan) and
+  CodeQL pass. Of the 37 CodeQL alerts, 31 are in the vendored yyjson; the 6
+  in project code are not triaged yet.
 - **Protocol spec v1 + producer** (2026-11-03) - step 1 of the P2 web
   monitor. `protocol.md` to written: per-tick batched messages (`hello` /
   `tree` / `tick` / `halt` / `end`), live stream = JSON Lines log, pre-order
@@ -45,8 +53,7 @@ and queued next.
   self-containment, doc link / Korean-English pair checks, Windows MSVC
   (warnings not yet fatal), CodeQL. `cmake --install` and
   `find_package(actree)` / `actree::actree` support; the consumer test checks
-  both ways. MSVC and CodeQL still need their first run after the repo is
-  pushed to a remote.
+  both ways.
 - **Docs language policy: Korean authoritative** (2026-10-27) - every doc under
   `docs/` and `docs-for-agent/` is now Korean at the default file name with an
   English `.en.md` translation next to it; the ASCII check, the PostToolUse

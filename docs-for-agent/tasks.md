@@ -21,6 +21,13 @@
 
 ## Done (recent milestones)
 
+- **공개 저장소 + 첫 CI 실행** (2026-12-07) - `github.com/danielhongwoo/actree`
+  (public)에 `main`과 `v0.1.0`을 푸시하고 MIT 라이선스를 추가했다. 첫 실행은
+  Linux/Windows 작업 9개와 CodeQL이 실패했다 - `src/protocol.cpp`에 `<ostream>`
+  포함이 빠져 있었고 macOS libc++에서만 간접 포함으로 통과하던 것(`50e6c31`로
+  수정). 수정 뒤 CI 13개 작업(MSVC, ubuntu:20.04, ASan+UBSan, TSan 포함)과
+  CodeQL이 모두 통과. CodeQL 경고 37건 중 31건은 vendored yyjson이고, 프로젝트
+  코드의 6건은 아직 분류하지 않았다.
 - **Protocol spec v1 + producer** (2026-11-03) - P2 웹 모니터의 첫 단계.
   `protocol.md`를 written으로: 틱 단위 배치 메시지(`hello`/`tree`/`tick`/
   `halt`/`end`), 라이브 스트림 = JSON Lines 로그, 전위 순회 노드 인덱스, 런
@@ -38,8 +45,7 @@
   PR 변경 줄 게이트, ASan+UBSan, TSan, Release 빌드, clang-format(23 고정, 전체
   재포맷), 헤더 독립 컴파일, 문서 링크/한영 쌍 검사, Windows MSVC(경고는 아직
   비치명), CodeQL. `cmake --install`과 `find_package(actree)`/`actree::actree`
-  지원, consumer 테스트가 두 방식 모두 검사. MSVC와 CodeQL은 원격 저장소에 푸시한
-  뒤 첫 실행으로 확인해야 한다.
+  지원, consumer 테스트가 두 방식 모두 검사.
 - **문서 언어 정책: 한국어 기준** (2026-10-27) - `docs/`와 `docs-for-agent/`
   아래 모든 문서가 이제 기본 파일 이름의 한국어 문서이고 그 옆에 영어 번역
   `.en.md`가 있다. ASCII 검사, PostToolUse 훅, doc-check 스킬, CLAUDE.md,
