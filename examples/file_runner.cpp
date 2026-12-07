@@ -19,7 +19,6 @@ using namespace actree;
 
 // --- Robot-themed nodes used by trees/sample.json ---
 
-// A simple action that prints its "message" port and succeeds.
 class SaySomething : public ActionNode {
  public:
   using ActionNode::ActionNode;
@@ -74,10 +73,9 @@ int main(int argc, char** argv) {
 
   ActionTreeFactory factory;
 
-  // Reusable demo palette, so this runner can also tick the example trees.
+  // The demo palette lets this runner tick the other examples' trees too.
   actree_demo::registerDemoNodes(factory);
 
-  // Robot-themed nodes for trees/sample.json.
   factory.registerNodeType<SaySomething>("SaySomething");
   factory.registerNodeType<ApproachObject>("ApproachObject");
   factory.registerSimpleCondition("IsBatteryOk", [](TreeNode&) {

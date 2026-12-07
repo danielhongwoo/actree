@@ -2,8 +2,7 @@
 """Check that the English project docs use only ASCII characters.
 
 English docs must stay within printable ASCII (plus tab, newline, carriage
-return). This rejects non-ASCII punctuation that sneaks in from editors: smart
-quotes, em dashes, arrows, bullets, ellipses, etc.
+return): no smart quotes, em dashes, arrows, bullets, ellipses, etc.
 
 Which files are English (see CLAUDE.md "Documentation rules"):
   - under `docs/` and `docs-for-agent/`, Korean is the authoritative language
@@ -15,8 +14,8 @@ Which files are English (see CLAUDE.md "Documentation rules"):
 The classification is applied even to files passed explicitly, so the
 PostToolUse hook (which passes the edited path) skips Korean files too.
 
-This is the single source of truth for the docs ASCII rule (see CLAUDE.md).
-It is used by: the doc-check skill, the PostToolUse hook, manual runs, and CI.
+This is the single implementation of the docs ASCII rule (see CLAUDE.md), used
+by the doc-check skill, the PostToolUse hook, manual runs, and CI.
 
 Usage:
   python3 scripts/check_docs_ascii.py [FILE ...]

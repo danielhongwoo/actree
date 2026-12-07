@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
-# Show which lines ADDED/CHANGED by a diff are left uncovered by the test suite.
-# This is the "why did coverage drop on this change?" routine: instead of a
-# whole-file percentage, it lists the exact new lines no test exercises, so you
-# can decide to cover them (normative / error path) or exempt them (defensive /
-# trivial / vendored). See the coverage note in the code-review checklist.
+# List the lines ADDED/CHANGED by a diff that no test covers, so you can cover
+# them (normative / error path) or exempt them (defensive / trivial / vendored).
+# See the coverage note in the code-review checklist.
 #
 # Usage: scripts/coverage_diff.sh [BASE]
 #   BASE  git ref to diff against (default: HEAD, i.e. uncommitted changes).
@@ -25,7 +23,6 @@ else
   exit 1
 fi
 
-# Build + run instrumented, producing line-level lcov data.
 cmake -S . -B "$BUILD" -DACTREE_COVERAGE=ON -DCMAKE_BUILD_TYPE=Debug >/dev/null
 cmake --build "$BUILD" -j >/dev/null
 LLVM_PROFILE_FILE="$BUILD/actree.profraw" "$BUILD/actree_tests" >/dev/null

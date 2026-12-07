@@ -11,12 +11,10 @@ Two kinds of results are removed before the SARIF is uploaded:
    itself, so they are removed here.
 2. Non-security results in vendored code, as described below.
 
-The CodeQL workflow analyzes whatever the build compiles, which includes the
-vendored third-party sources. Their code-quality findings (commented-out
-code, goto, unused variables, ...) are not ours to fix and bury the alerts in
-project code, so this script removes them from the SARIF before it is
-uploaded. Security findings in vendored code stay: that code parses untrusted
-input and a real vulnerability there must remain visible.
+The CodeQL build also compiles the vendored third-party sources. Their
+code-quality findings (commented-out code, goto, unused variables, ...) are not
+ours to fix and bury the alerts in project code. Security findings in vendored
+code stay: that code parses untrusted input.
 
 A vendored result is removed only when all of these hold:
   - its primary location is under one of the --prefix directories

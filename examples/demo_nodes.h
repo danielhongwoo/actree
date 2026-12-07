@@ -1,12 +1,8 @@
 #pragma once
 
-// Shared demo leaf nodes and small run helpers for the example apps.
-//
-// Each example under examples/ is a standalone app focused on ONE concept (see
-// examples/README.md). The reusable demo leaves and the tick/print helpers live
-// here so each app stays short and centered on the tree it demonstrates. These
-// are teaching nodes, not part of the library; an application supplies its own
-// actions and conditions.
+// Shared demo leaf nodes and run helpers for the example apps, so each app
+// stays centered on the tree it demonstrates (see examples/README.md). These
+// are teaching nodes, not part of the library.
 
 #include <iostream>
 #include <string>
@@ -15,11 +11,9 @@
 
 namespace actree_demo {
 
-// A chunked async action: succeeds on its Nth tick ("ticks", default 2),
-// returning Running on the earlier ticks. Models work spanning several ticks,
-// so Parallel progress and reactive halting are observable. Re-entrant:
-// onStart() re-initializes on every activation; onHalted() reports where it
-// stopped.
+// An async action that succeeds on its Nth tick ("ticks", default 2) and
+// returns Running before that. Re-entrant: onStart() re-initializes it on every
+// activation.
 class RunFor : public actree::StatefulActionNode {
  public:
   using actree::StatefulActionNode::StatefulActionNode;
@@ -53,11 +47,9 @@ class RunFor : public actree::StatefulActionNode {
   int elapsed_ = 0;
 };
 
-// A condition true for its first "ticks" evaluations (default 3), then false. A
-// changing guard, so re-checking it every tick (ReactiveSequence, WhileDoElse)
-// is observable; also gives KeepRunningUntilFailure a child that eventually
-// fails. The count spans the node's lifetime (not reset on halt), so
-// re-entering it does not re-arm the guard.
+// A condition true for its first "ticks" evaluations (default 3), then false: a
+// guard that changes, so per-tick re-checks are visible. The count spans the
+// node's lifetime (not reset on halt), so re-entering it does not re-arm it.
 class TrueForTicks : public actree::ConditionNode {
  public:
   using actree::ConditionNode::ConditionNode;
@@ -77,8 +69,7 @@ class TrueForTicks : public actree::ConditionNode {
 };
 
 // The mirror of TrueForTicks: false for its first "ticks" evaluations
-// (default 3), then true. A guard that recovers, used to show ReactiveFallback
-// halting a running lower-priority child once the primary starts succeeding.
+// (default 3), then true: a guard that recovers.
 class FalseForTicks : public actree::ConditionNode {
  public:
   using actree::ConditionNode::ConditionNode;
@@ -97,9 +88,8 @@ class FalseForTicks : public actree::ConditionNode {
   int count_ = 0;
 };
 
-// Registers the reusable demo palette: the leaves above plus trivial Say /
-// Succeed / Fail actions and a CheckFlag condition (reads a bool "flag" port).
-// An app calls this, then builds a tree referencing the subset it needs.
+// Registers the demo palette: the leaves above plus trivial Say / Succeed /
+// Fail actions and a CheckFlag condition (reads a bool "flag" port).
 inline void registerDemoNodes(actree::ActionTreeFactory& factory) {
   factory.registerNodeType<RunFor>("RunFor");
   factory.registerNodeType<TrueForTicks>("TrueForTicks");
@@ -126,9 +116,9 @@ inline void registerDemoNodes(actree::ActionTreeFactory& factory) {
   });
 }
 
-// Ticks a built tree to completion, printing a concept banner and the result.
-// Returns 0 (the demo ran). The tree's Success/Failure is shown in the output,
-// not encoded in the exit code, because some demos end in Failure by design.
+// Ticks a built tree to completion, printing a banner and the result. Returns 0
+// (the demo ran): some demos end in Failure by design, so the result is
+// printed, not encoded in the exit code.
 inline int runTree(actree::Tree& tree, const std::string& title) {
   std::cout << "=== " << title << " ===\n";
   actree::Status result = tree.tickWhileRunning();
@@ -136,9 +126,8 @@ inline int runTree(actree::Tree& tree, const std::string& title) {
   return 0;
 }
 
-// Builds a tree from inline JSON and ticks it. Returns 2 on a build error
-// (a bug in the demo's JSON), otherwise 0. Chain several with |= to run them
-// in order and surface any build error: `rc |= runJson(...);`.
+// Builds a tree from inline JSON and ticks it. Returns 2 on a build error,
+// otherwise 0; chain calls with `rc |= runJson(...)` to surface any error.
 inline int runJson(actree::ActionTreeFactory& factory, const std::string& title,
                    const std::string& json) {
   actree::Result<actree::Tree> built = factory.createTreeFromJson(json);

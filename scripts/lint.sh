@@ -21,7 +21,6 @@ if [ -z "$CLANG_TIDY" ]; then
   exit 0
 fi
 
-# Ensure a compile database exists.
 if [ ! -f build/compile_commands.json ]; then
   cmake -S . -B build >/dev/null
 fi
