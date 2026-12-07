@@ -611,8 +611,7 @@ status 스트림에 각 틱의 tick time을 더한 것 위에 세워진다("Time
 
 - `ActionTreeFactory`: 내장 노드를 자동 등록한다. `registerNodeType<T>(id)`,
   `registerSimpleAction/Condition`, `registerBuilder`, `isRegistered`.
-- 생성은 **반환 기반**이다(예외가 아님,
-  [../cpp-coding-guidelines.md](../cpp-coding-guidelines.md) 참조):
+- 생성은 **반환 기반**이다(예외가 아님):
   - `createTreeFromJson(text) -> Result<Tree>` (비어 있지 않은 `include`를 선언한
     문서는 거부)
   - `createTreeFromJson(text, resolver) -> Result<Tree>` (`include`를 따라감)
@@ -705,6 +704,3 @@ status 스트림에 각 틱의 tick time을 더한 것 위에 세워진다("Time
   루트/전역 스코프 접근 구문(예: `{@key}`). 기본적으로 격리(명시적 리매핑만)가
   채택된 기준선이며, 이들은 가산적일 것이다. 경계 리매핑 구문은 계약이다 -
   [tree-format.md](tree-format.md)
-- 스크립팅 / 사전-사후조건과 `SKIPPED` status는 **non-goals**다(BT.CPP v4를
-  검토한 후 재확인됨). 결정 로그를 참조하라. 고려되었으나 거부되었음을 기록하기
-  위해서만 여기에 열거한다.

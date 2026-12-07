@@ -12,9 +12,9 @@ behavior before spreading out into implementation.
 
 ## Split criteria
 
-- Split primarily along the **component axis** (matching the actual codebase
-  boundaries): the execution engine (core), the execution host (runner), the
-  web editor (editor), the static analyzer (analyzer).
+- Split primarily along the **component axis**: the execution engine (core),
+  the execution host (runner), the web editor (editor), the static analyzer
+  (analyzer).
 - The **contracts (interfaces)** that connect components are pulled out
   separately: the BT definition format and the runner-editor protocol. This is
   to agree on integration points first.

@@ -137,6 +137,10 @@ changed, update this log.
   and `resync` are defined; the rest is open.
 - **Tree definition format is JSON**. Reason: natural fit for web
   transport and editing (fitness for purpose over handwriting brevity).
+- **Named trees merged through `include` share one flat namespace**.
+  Per-document namespaces and qualified tree names (`lib::Grasp`) were
+  considered and declined. A name clash is resolved by renaming (merged once
+  per document identity, no silent override; tree-format.md "Includes").
 - **Prefer return-based error handling (`Result<T>`) over exceptions**.
 - **Project / library / namespace name = `actree`; brand = Actree (ActionTree)**
   (user decision). The factory class is `ActionTreeFactory`. Node

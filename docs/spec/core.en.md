@@ -674,8 +674,7 @@ needs more from the core (see Open questions).
 
 - `ActionTreeFactory`: auto-registers the built-in nodes. `registerNodeType<T>(id)`,
   `registerSimpleAction/Condition`, `registerBuilder`, `isRegistered`.
-- Creation is **return-based** (not exceptions, see
-  [../cpp-coding-guidelines.en.md](../cpp-coding-guidelines.en.md)):
+- Creation is **return-based** (not exceptions):
   - `createTreeFromJson(text) -> Result<Tree>` (rejects a document declaring a
     non-empty `include`)
   - `createTreeFromJson(text, resolver) -> Result<Tree>` (follows `include`)
@@ -779,6 +778,3 @@ needs more from the core (see Open questions).
   Isolation by default (explicit remapping only) is the adopted baseline; these
   would be additive. Boundary remapping syntax is a contract -
   [tree-format.en.md](tree-format.en.md)
-- Scripting / pre-post-conditions and the `SKIPPED` status are **non-goals**
-  (reaffirmed after reviewing BT.CPP v4); see the decision log. Listed here only
-  to record that they were considered and declined.

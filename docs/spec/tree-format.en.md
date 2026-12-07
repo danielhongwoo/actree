@@ -309,8 +309,3 @@ Additive shorthand candidates that do not break the current schema:
   "factory and tree" defines it as confinement to the entry document's directory
   subtree), e.g. to allow absolute references or a shared library directory above
   the entry document. Non-filesystem loaders are unaffected.
-- Per-document namespacing / qualified tree names (`lib::Grasp`) across `include`
-  were considered and declined in favor of a flat namespace with rename-on-clash
-  (merged once per document identity, no silent override); listed here only to
-  record the decision.
-- Whether to provide BT.CPP XML-compatible import

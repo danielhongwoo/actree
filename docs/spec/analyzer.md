@@ -19,14 +19,16 @@ CI와 웹 에디터(인라인 경고)에 연결된다.
 - 포트 존재 여부/타입 불일치 (error) - 매니페스트 필요
 - 블랙보드 def-use: 읽기만 하고 쓰지 않는 키 = 미초기화 (error); 쓰기만 하고
   읽지 않는 키 = 미사용 (warning) - 매니페스트 필요
-- 서브트리 데이터 흐름 검증 (error) - 서브트리 지원이 먼저 갖춰져야 함
+- 서브트리 경계(`remap`)를 가로지르는 데이터 흐름 검증 (error) - 매니페스트 필요
 - 무한 재시도 패턴 (`-1` 등) (warning, 휴리스틱)
 - 실패 처리 누락 (Fallback 없이 FAILURE가 루트까지 전파됨) (warning, 휴리스틱)
 
 ## Architecture
 
-- 순수 함수: `analyze(NodeDef tree, node registry/manifest) -> diagnostics`.
-- 인스턴스화나 틱이 필요 없다. 이미 파싱된 `NodeDef`를 입력으로 받는다.
+- 순수 함수: `analyze(TreeSet definition, node registry/manifest) ->
+  diagnostics`.
+- 인스턴스화나 틱이 필요 없다. 이미 파싱된 트리 정의(`TreeSet`: 진입 트리와
+  이름 붙은 트리들, core.md "factory and tree")를 입력으로 받는다.
 
 ## Limits
 

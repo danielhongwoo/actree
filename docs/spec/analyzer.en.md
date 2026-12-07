@@ -21,16 +21,19 @@ problems early. Wired into CI and the web editor (inline warnings).
 - Port existence/type mismatch (error) - needs a manifest
 - Blackboard def-use: a key read but never written = uninitialized (error); a
   key written but never read = unused (warning) - needs a manifest
-- Subtree data-flow validation (error) - needs subtree support in place first
+- Data-flow validation across subtree boundaries (`remap`) (error) - needs a
+  manifest
 - Infinite retry patterns (`-1`, etc.) (warning, heuristic)
 - Missing failure handling (FAILURE propagates to the root without a Fallback)
   (warning, heuristic)
 
 ## Architecture
 
-- A pure function: `analyze(NodeDef tree, node registry/manifest) -> diagnostics`.
-- No instantiation or ticking required. Takes an already-parsed `NodeDef` as
-  input.
+- A pure function: `analyze(TreeSet definition, node registry/manifest) ->
+  diagnostics`.
+- No instantiation or ticking required. Takes an already-parsed tree
+  definition as input (`TreeSet`: the entry tree and the named trees, core.md
+  "factory and tree").
 
 ## Limits
 
