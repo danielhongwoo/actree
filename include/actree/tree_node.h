@@ -86,6 +86,8 @@ struct NodeConfig {
 /// Abstract base class for every node in a behavior tree.
 class TreeNode {
  public:
+  // `config` is kept by the node: taken by value, then moved into the member.
+  // codeql[cpp/large-parameter] intentional, see above
   TreeNode(std::string name, NodeConfig config);
   virtual ~TreeNode() = default;
 

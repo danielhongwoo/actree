@@ -194,6 +194,7 @@ RawDocument parseRawDocument(const std::string& text) {
 
 // Error-message builders. Kept out of the merge loops so the string
 // concatenation does not run per-iteration (it only runs on the throw path).
+// codeql[cpp/unused-static-function] false positive: mergeDocument() calls it
 std::string duplicateTreeNameError(const std::string& name) {
   return "duplicate tree name [" + name + "] defined in more than one document";
 }

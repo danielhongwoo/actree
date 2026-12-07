@@ -354,7 +354,9 @@ CodeQL alerts are handled the same way: the rules stay enabled globally, and
 only a site that was reviewed and found intentional is waived, with a comment
 on its own line directly above the flagged line,
 `// codeql[<rule-id>] <reason>` (e.g. `cpp/stack-address-escape` on the `Tree`
-setters that store a non-owning pointer). The reason is mandatory. The CodeQL
+setters that store a non-owning pointer). The reason is mandatory; why the
+code looks the way it does goes, briefly, in a normal comment above the
+waiver line. The CodeQL
 workflow filters the results carrying such a comment, and the code-quality
 (non-security) results under `third_party/`, before upload
 (`scripts/filter_sarif.py`).

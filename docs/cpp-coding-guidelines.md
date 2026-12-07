@@ -332,7 +332,8 @@ uid 카운터(`avoid-non-const-global-variables`), 빌드 컨텍스트 참조
 CodeQL 경고도 같은 방식으로 다룬다: 규칙은 전역으로 켜 두고, 검토한 뒤 의도된
 것으로 판단한 지점만 경고가 걸린 줄의 바로 윗줄에 단독 주석
 `// codeql[<rule-id>] <이유>`로 면제한다(예: 소유하지 않는 포인터를 저장하는
-`Tree`의 setter에 대한 `cpp/stack-address-escape`). 이유를 반드시 함께 적는다.
+`Tree`의 setter에 대한 `cpp/stack-address-escape`). 이유를 반드시 함께 적되,
+코드가 왜 그렇게 생겼는지는 면제 줄 위의 일반 주석에 짧게 적는다.
 CodeQL 워크플로는 이 주석이 붙은 결과와 `third_party/` 아래의 품질(비보안)
 결과를 업로드 전에 걸러 낸다(`scripts/filter_sarif.py`).
 

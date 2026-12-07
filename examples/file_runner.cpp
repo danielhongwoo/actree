@@ -95,6 +95,7 @@ int main(int argc, char** argv) {
 
   std::string json;
   try {
+    // codeql[cpp/path-injection] the user's own file, read with their rights
     json = readFile(path);
   } catch (const std::exception& e) {
     std::cerr << "error: " << e.what() << "\n";
