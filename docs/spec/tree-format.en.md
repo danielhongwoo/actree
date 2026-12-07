@@ -260,8 +260,7 @@ tick-time behavior, scope rules, or the status state machine.
   override) - the same uniqueness rule as within one document, applied to the
   merged set. Because documents are keyed by identity, the **same** document
   reached along more than one include path (a diamond: entry includes B and C,
-  and both include D) is merged once and is not a duplicate; only two
-  **distinct** documents that define the same name conflict.
+  and both include D) is merged once and is not a duplicate.
 - **Includes may be transitive; cycles are an error.** An included document may
   itself declare `include`. A cycle in the include graph (a document reaching
   itself directly or transitively, compared by identity, including a direct
@@ -298,8 +297,6 @@ Additive shorthand candidates that do not break the current schema:
   "OpenFridge" }`)
 - Inline ports: reserve `type`/`name`/`children` and interpret the remaining
   keys as ports (dropping the `ports` wrapper)
-
-These are additive changes that do not break the current schema.
 
 ## Open questions
 

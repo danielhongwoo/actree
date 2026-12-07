@@ -269,10 +269,8 @@ not notify an unchanged status) is a violation.
   `tickOnce`. A result forced by a pre-tick hook is also notified by the core
   as an ordinary status change, so it appears the same way. A node may appear
   several times within one tick (a re-tick of a reactive Control node, a
-  `Repeat` that iterates a synchronous child). The number of items of a tick is
-  proportional to that tick's number of notifications, not to the number of
-  nodes. If a producer collects the changes of one `tick` (or `halt`) into a
-  finite buffer and it overflows, it is treated as a dropped message for that
+  `Repeat` that iterates a synchronous child). If a producer collects the
+  changes of one `tick` (or `halt`) into a finite buffer and it overflows, it is treated as a dropped message for that
   consumer (live, resync needed) and as "cannot continue writing" for a log
   ("Transport bindings").
 - The `time_ns` of consecutive `tick` messages MAY be equal (when the clock
@@ -305,9 +303,8 @@ does not change, so it is not carried.
   `halt` with empty `changes` or omit it; a consumer accepts both. Several `halt`
   messages can arrive with the same tick index.
 - (Informative) On the tree time axis, a `halt` is placed at the tick time of
-  the last tick. Even if it actually happened several seconds later, tick time
-  does not flow in between, so when the halt actually happened can be known
-  only from `wall`.
+  the last tick, so when the halt actually happened can be known only from
+  `wall`.
 
 #### `end`
 

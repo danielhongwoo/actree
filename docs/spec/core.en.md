@@ -112,8 +112,7 @@ enum class Status { Idle, Running, Success, Failure };
 - `SimpleActionNode`/`SimpleConditionNode`: `std::function<Status(TreeNode&)>`
   wrappers.
 - `ThreadedActionNode`: an opt-in action for a genuinely blocking call that
-  cannot be chunked into ticks; it runs the work on a worker thread and reports
-  completion through the tick interface. See "Threaded actions" below.
+  cannot be chunked into ticks. See "Threaded actions" below.
 
 ### Threaded actions (ThreadedActionNode)
 
@@ -158,7 +157,6 @@ Contract (normative):
 - **Terminal result is retained until halt**: once complete, the node keeps its
   terminal status and does not relaunch the worker on later ticks; `halt()`
   resets it to `Idle`, after which the next tick starts a fresh activation.
-  `halt()` on an `Idle` node is a no-op (nothing to cancel or join).
 
 Caveats: the worker operates on the input snapshot and does not see blackboard
 changes made while it runs (no mid-flight reactivity); each activation uses a
@@ -201,16 +199,14 @@ remembered progress).
   `Parallel` it ticks each child **at most once per round** (a round is one
   entry-to-verdict span: from all children `Idle` to the tick that produces a
   verdict and resets them) and **never halts a child early to return a
-  verdict** - it runs every child to completion first, then decides. Each tick, tick every not-yet-completed child once; a child that
-  has reached a terminal status is not ticked again and its result is remembered
+  verdict** - it runs every child to completion first, then decides. Each tick,
+  tick every not-yet-completed child once; a child that has reached a terminal
+  status is not ticked again and its result is remembered
   for the rest of the round. While any child is still `Running`, return
   `Running` - even once enough children have already failed to meet the
-  threshold. There is no early-failure path: unlike `Parallel` (which can fail as
-  soon as its failure threshold is met or its success threshold becomes
-  unreachable), `ParallelAll` always waits for every child before deciding. The
-  verdict is produced on the tick on which the **last** child reaches a terminal
-  status (so an all-synchronous `ParallelAll` decides on its first tick): it
-  resets all children to `Idle` (so a later entry re-runs them all) and returns
+  threshold. The verdict is produced on the tick on which the **last** child
+  reaches a terminal status (so an all-synchronous `ParallelAll` decides on its
+  first tick): it resets all children to `Idle` (so a later entry re-runs them all) and returns
   `Failure` if the number of failed children >= the failure threshold, otherwise
   `Success`. Threshold port: `failure_count` (default 1; an absent, unresolved,
   or non-integer value reads as the default). A negative value counts relative to
@@ -223,8 +219,7 @@ remembered progress).
   no `success_count`. `ParallelAll` takes 1 or more children (the generic
   control-node range); a single-child `ParallelAll` relays that child's terminal
   result. `halt()` is the normal control-node halt (halt any `Running` children,
-  reset to `Idle`); a child is stopped early only by the node's own `halt()`,
-  never by a verdict.
+  reset to `Idle`).
 - `IfThenElse`: **2 or 3 children**. Child 0 is the condition (any node; its
   `Success`/`Failure` selects the branch, `Running` defers the decision), child 1
   the `then` branch, child 2 the optional `else` branch. Tick child 0 first;
@@ -292,9 +287,7 @@ remembered progress).
   the node resets all children to `Idle` and clears the catch latch, so a later
   entry restarts from the try body. Not reactive: a `Running` try child is
   awaited, not re-evaluated. `halt()` halts whichever child is `Running` (a try
-  child or the catch), resets to `Idle`, and clears the catch latch (a no-op
-  when the node is already `Idle`; a terminal `TryCatch` is reset to `Idle` like
-  any other node).
+  child or the catch), resets to `Idle`, and clears the catch latch.
 
 Decorator nodes:
 
@@ -447,8 +440,7 @@ only through the keys it explicitly remaps at its boundary.
   it exists only in that scope and is invisible to the parent and to sibling
   subtrees. Only remapped keys cross the boundary, like function parameters.
 - A tree without subtrees has only the root scope, and all nodes share it,
-  behaving identically to a single flat blackboard. Scope is therefore a
-  backward-compatible superset of the previous (single-blackboard) behavior.
+  behaving identically to a single flat blackboard.
 - The **declaration syntax** for boundary remapping (child key <-> parent key or
   literal) and the subtree representation are a contract defined in
   [tree-format.en.md](tree-format.en.md).
@@ -595,11 +587,9 @@ Notes for hosts (informative):
 
 To support the project's differentiators and validation goals - visualization,
 record/replay, interactive debugging, and fault injection - the core provides
-two optional, passive hooks. Baking these in from the start avoids a painful
-retrofit later: instrumentation that taps every tick is hard to add cleanly after
-the fact. Both are **opt-in and off by default**: with neither registered, a
-tree's results and status sequences MUST be identical to the behavior specified
-elsewhere in this document. They are expressed as observer interfaces (virtual
+two optional, passive hooks. Both are **opt-in and off by default**: with
+neither registered, a tree's results and status sequences MUST be identical to
+the behavior specified elsewhere in this document. They are expressed as observer interfaces (virtual
 dispatch), not type-erased callables, so enabling them adds no hidden allocation.
 
 A single status observer and a single pre-tick hook are **tree-scoped**: set
