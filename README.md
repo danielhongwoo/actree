@@ -143,3 +143,9 @@ Code style follows the **[Google C++ Style Guide](https://google.github.io/style
 See [docs/cpp-coding-guidelines.en.md](docs/cpp-coding-guidelines.en.md) for the project-specific
 rules (most important: **prefer return-based error handling over exceptions**)
 and how they are enforced.
+
+## License
+
+Actree is released under the [MIT License](LICENSE). The vendored yyjson
+library keeps its own MIT license in
+[third_party/yyjson/LICENSE](third_party/yyjson/LICENSE).
