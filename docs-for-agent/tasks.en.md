@@ -19,14 +19,27 @@ and queued next.
 
 ## Now (in progress)
 
-- **Repo-wide review and cleanup** - owner: main (local session, 2026-12-08).
-  Reviewed all code and docs; trimmed meaningless or verbose comments and
-  removed duplication. The cleanup is finished as local commits and waits for
-  the user's review (whether to push). The list of findings left unfixed is in
-  the note: [`active/review-cleanup.en.md`](active/review-cleanup.en.md).
+- (nothing in progress)
 
 ## Done (recent milestones)
 
+- **Repo-wide review and cleanup + six confirmed bug fixes** (2026-12-08) -
+  trimmed meaningless or verbose comments and removed duplication across all
+  code and docs (comment/doc cleanup and behavior-preserving refactoring,
+  `0c5e311`..`f35e536`). Then fixed the six bugs confirmed by the review
+  (`c5783fb` specs, `bad4468` implementation, `5aaeaf6` script): precision
+  loss of a real port value, the `unsigned` conversion accepting negative and
+  out-of-range values, duplicate JSON keys, the unused `SubTree` builder
+  registration, ignored fields, and `format_check.sh` skipping when it could
+  not find clang-format. By user decision tree documents are checked strictly
+  (an undefined field, a misplaced field, a field of the wrong type, and a
+  duplicate key are all errors). Also fixed, found in review: the parser
+  recursing without a depth limit, a missing `SubTree` `id` not caught at
+  parse time, and string values cut at an embedded NUL. 296 tests (13 new),
+  two spec reviews and two code reviews (all blockers resolved), clang-tidy
+  with zero warnings, changed-line coverage passes. Left open: the core.md
+  Open questions (which notations the numeric conversion accepts, values
+  close to zero, the numeric locale) and the Parking lot below.
 - **Public repository + first CI run** (2026-12-07) - pushed `main` and
   `v0.1.0` to `github.com/danielhongwoo/actree` (public) and added the MIT
   license. The first run failed in 9 Linux/Windows jobs and in CodeQL:
@@ -100,6 +113,22 @@ and queued next.
 
 - Google-style PascalCase naming is not applied yet (formatting only, not
   naming) - a large rename, deferred.
+- Left by the 2026-12-08 review (not fixed):
+    - `readFile` checks only the open. Given a directory path it fails with
+      `JSON parse error: input length is 0`, which does not name the cause
+      (the file cannot be read).
+    - Minor suspected items, not checked: the "no hidden allocation" wording
+      in the `blackboard.h` class comment, the repeated `run_active_ = false`
+      in `protocol.cpp` `emitEndOnError`, the unused `<stdexcept>` in
+      `convert.h`, and the unreachable `return Running` in
+      ReactiveSequence/ReactiveFallback.
+    - Behavior-preserving refactoring candidates: the duplication in
+      `control_nodes.h` across Parallel/ParallelAll, the Sequence family,
+      ReactiveSequence/ReactiveFallback, and ForceSuccess/ForceFailure (it
+      changes the structure of public classes); setValue/get/contains in
+      `blackboard.h`, the numeric specializations in `convert.h`,
+      registerSimpleAction/Condition in `factory.h`; the llvm tool lookup and
+      the coverage build steps repeated across the scripts.
 
 ## Workflow
 

@@ -17,14 +17,23 @@
 
 ## Now (in progress)
 
-- **Repo-wide review and cleanup** - owner: main (local session, 2026-12-08).
-  코드와 문서 전체를 검토해 의미 없는 주석, 장황한 주석, 중복을 정리했다.
-  정리는 로컬 커밋으로 끝났고 사용자 검토(푸시 여부)를 기다린다. 고치지 않고
-  남긴 발견 사항 목록은 노트에 있다:
-  [`active/review-cleanup.md`](active/review-cleanup.md).
+- (진행 중인 작업 없음)
 
 ## Done (recent milestones)
 
+- **저장소 전체 검토와 정리 + 확인된 버그 6건 수정** (2026-12-08) - 코드와 문서
+  전체에서 의미 없는 주석, 장황한 주석, 중복을 정리했다(주석/문서 정리와 동작
+  불변 리팩터링, `0c5e311`..`f35e536`). 이어서 검토에서 확인된 버그 6건을
+  고쳤다(`c5783fb` 스펙, `bad4468` 구현, `5aaeaf6` 스크립트): 실수 포트 값의
+  정밀도 손실, `unsigned` 변환의 음수/범위 밖 값 수용, 중복 JSON 키, 쓰이지 않는
+  `SubTree` 빌더 등록, 무시되던 필드, clang-format을 못 찾고 건너뛰던
+  `format_check.sh`. 사용자 결정으로 트리 문서는 엄격하게 검사한다(정의되지
+  않은 필드, 자리가 틀린 필드, 타입이 틀린 필드, 중복 키는 모두 에러). 검토에서
+  나온 파서의 깊이 제한 없는 재귀, 파싱 시점의 `SubTree` `id` 누락, NUL 뒤
+  절단도 함께 고쳤다. 테스트 296개(신규 13개), 스펙 리뷰 2회와 코드 리뷰
+  2회(blocker 전부 해결), clang-tidy 경고 0, 변경 줄 커버리지 통과. 남긴 것은
+  core.md Open questions(숫자 변환의 표기 허용 범위, 0에 가까운 값, 숫자 로캘)와
+  아래 Parking lot.
 - **공개 저장소 + 첫 CI 실행** (2026-12-07) - `github.com/danielhongwoo/actree`
   (public)에 `main`과 `v0.1.0`을 푸시하고 MIT 라이선스를 추가했다. 첫 실행은
   Linux/Windows 작업 9개와 CodeQL이 실패했다 - `src/protocol.cpp`에 `<ostream>`
@@ -88,6 +97,20 @@
 
 - Google 스타일 PascalCase 네이밍은 아직 적용하지 않았다(포매팅만, 네이밍은
   아님) - 대규모 이름 변경이라 미룸.
+- 2026-12-08 검토에서 남긴 것(고치지 않음):
+    - `readFile`은 열기만 검사한다. 디렉터리 경로를 주면
+      `JSON parse error: input length is 0`으로 실패해 원인(파일을 읽을 수
+      없음)을 알려 주지 않는다.
+    - 확인하지 않은 사소한 의심: `blackboard.h` 클래스 주석의 "no hidden
+      allocation" 표현, `protocol.cpp` `emitEndOnError`의 `run_active_ = false`
+      중복, `convert.h`의 쓰지 않는 `<stdexcept>`,
+      ReactiveSequence/ReactiveFallback의 도달 불가 `return Running`.
+    - 동작 불변 리팩터링 후보: `control_nodes.h`의 Parallel/ParallelAll,
+      Sequence 계열, ReactiveSequence/ReactiveFallback, ForceSuccess/
+      ForceFailure의 중복(공개 클래스 구조가 바뀜); `blackboard.h`의
+      setValue/get/contains, `convert.h`의 숫자 특수화, `factory.h`의
+      registerSimpleAction/Condition; 스크립트마다 반복되는 llvm 도구 찾기와
+      커버리지 빌드 단계.
 
 ## Workflow
 
