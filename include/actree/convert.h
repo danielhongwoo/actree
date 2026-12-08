@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <limits>
 #include <stdexcept>
 #include <string>
 
@@ -24,6 +25,18 @@ inline void requireWholeNumber(const std::string& str, std::size_t used) {
   if (used != str.size()) {
     throw RuntimeError("not a number: [" + str + "]");
   }
+}
+
+// std::stoul accepts a minus sign and wraps the value around ("-1" becomes the
+// largest value); an unsigned port value must not be negative.
+inline unsigned long parseUnsigned(const std::string& str) {
+  if (str.find('-') != std::string::npos) {
+    throw RuntimeError("not an unsigned number: [" + str + "]");
+  }
+  std::size_t used = 0;
+  const unsigned long value = std::stoul(str, &used);
+  requireWholeNumber(str, used);
+  return value;
 }
 }  // namespace detail
 
@@ -50,18 +63,16 @@ inline long convertFromString<long>(const std::string& str) {
 
 template <>
 inline unsigned convertFromString<unsigned>(const std::string& str) {
-  std::size_t used = 0;
-  const auto value = static_cast<unsigned>(std::stoul(str, &used));
-  detail::requireWholeNumber(str, used);
-  return value;
+  const unsigned long value = detail::parseUnsigned(str);
+  if (value > std::numeric_limits<unsigned>::max()) {
+    throw RuntimeError("out of range for unsigned: [" + str + "]");
+  }
+  return static_cast<unsigned>(value);
 }
 
 template <>
 inline unsigned long convertFromString<unsigned long>(const std::string& str) {
-  std::size_t used = 0;
-  const unsigned long value = std::stoul(str, &used);
-  detail::requireWholeNumber(str, used);
-  return value;
+  return detail::parseUnsigned(str);
 }
 
 template <>

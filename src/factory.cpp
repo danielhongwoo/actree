@@ -19,38 +19,101 @@ namespace {
 // bounds stack use at build and tick time.
 constexpr int kMaxTreeDepth = 1000;
 
+constexpr const char* kSubTreeId = "SubTree";
+
+// A JSON string or object key, length-aware (it may hold an embedded NUL).
+std::string textOf(yyjson_val* v) {
+  return {yyjson_get_str(v), yyjson_get_len(v)};
+}
+
+// The document is read with YYJSON_READ_NUMBER_AS_RAW, so a number arrives as
+// the text written in the document and is kept as is (no precision loss).
 std::string jsonScalarToString(yyjson_val* v) {
   if (yyjson_is_str(v)) {
-    return yyjson_get_str(v);
+    return textOf(v);
   }
   if (yyjson_is_bool(v)) {
     return yyjson_get_bool(v) ? "true" : "false";
   }
-  // yyjson_is_int is true for both sint and uint; check the specific subtypes
-  // so a value above INT64_MAX is not rendered through the signed accessor.
-  if (yyjson_is_uint(v)) {
-    return std::to_string(yyjson_get_uint(v));
-  }
-  if (yyjson_is_sint(v)) {
-    return std::to_string(yyjson_get_sint(v));
-  }
-  if (yyjson_is_real(v)) {
-    return std::to_string(yyjson_get_real(v));
+  if (yyjson_is_raw(v)) {
+    return {yyjson_get_raw(v), yyjson_get_len(v)};
   }
   throw RuntimeError("port value must be a string, number or bool");
 }
 
-void parsePortMap(yyjson_val* obj, PortsRemapping& out) {
+std::string quoted(const std::string& field) { return '"' + field + '"'; }
+
+// Returns the field's value, or null when the field is absent. A field of the
+// wrong JSON type is an error, never ignored.
+yyjson_val* optionalField(yyjson_val* obj, const char* field,
+                          bool (*is_type)(yyjson_val*), const char* type_name) {
+  yyjson_val* value = yyjson_obj_get(obj, field);
+  if (value != nullptr && !is_type(value)) {
+    throw RuntimeError("field " + quoted(field) + " must be " + type_name);
+  }
+  return value;
+}
+
+void parsePortMap(yyjson_val* obj, const char* field, PortsRemapping& out) {
   size_t idx = 0;
   size_t max = 0;
   yyjson_val* key = nullptr;
   yyjson_val* value = nullptr;
   yyjson_obj_foreach(obj, idx, max, key, value) {
-    out[yyjson_get_str(key)] = jsonScalarToString(value);
+    if (!out.emplace(textOf(key), jsonScalarToString(value)).second) {
+      throw RuntimeError("duplicate key " + quoted(textOf(key)) + " in " +
+                         quoted(field));
+    }
   }
 }
 
-NodeDef jsonToNodeDef(yyjson_val* node) {
+// Rejects a repeated field and a field the format does not define for this
+// kind of node: `id`/`remap` belong to a SubTree node only, `ports`/`children`
+// to every other node.
+void checkNodeFields(yyjson_val* node, const std::string& type) {
+  const bool is_subtree = type == kSubTreeId;
+  std::set<std::string> seen;
+  size_t idx = 0;
+  size_t max = 0;
+  yyjson_val* key = nullptr;
+  yyjson_val* value = nullptr;
+  yyjson_obj_foreach(node, idx, max, key, value) {
+    const std::string field = textOf(key);
+    if (!seen.insert(field).second) {
+      throw RuntimeError("duplicate field " + quoted(field) + " in node [" +
+                         type + "]");
+    }
+    if (field == "type" || field == "name") {
+      continue;
+    }
+    const bool subtree_only = field == "id" || field == "remap";
+    const bool other_only = field == "ports" || field == "children";
+    if (!subtree_only && !other_only) {
+      throw RuntimeError("unknown field " + quoted(field) + " in node [" +
+                         type + "]");
+    }
+    if (subtree_only && !is_subtree) {
+      throw RuntimeError("field " + quoted(field) +
+                         " is only allowed in a SubTree node, not in node [" +
+                         type + "]");
+    }
+    if (other_only && is_subtree) {
+      throw RuntimeError("field " + quoted(field) +
+                         " is not allowed in a SubTree node");
+    }
+  }
+}
+
+std::string maxDepthError() {
+  return "tree exceeds the maximum depth of " + std::to_string(kMaxTreeDepth);
+}
+
+// `depth` is the node's nesting depth within its tree (0 for the tree's root);
+// bounding it here keeps a deeply nested document from exhausting the stack.
+NodeDef jsonToNodeDef(yyjson_val* node, int depth = 0) {
+  if (depth > kMaxTreeDepth) {
+    throw RuntimeError(maxDepthError());
+  }
   if (!yyjson_is_obj(node)) {
     throw RuntimeError("a tree node must be a JSON object");
   }
@@ -63,27 +126,33 @@ NodeDef jsonToNodeDef(yyjson_val* node) {
   if (!yyjson_is_str(type)) {
     throw RuntimeError("a tree node requires a string field \"type\"");
   }
-  def.type = yyjson_get_str(type);
+  def.type = textOf(type);
+  checkNodeFields(node, def.type);
 
-  if (yyjson_val* name = yyjson_obj_get(node, "name"); yyjson_is_str(name)) {
-    def.name = yyjson_get_str(name);
+  if (yyjson_val* name =
+          optionalField(node, "name", yyjson_is_str, "a string")) {
+    def.name = textOf(name);
   }
-  if (yyjson_val* ports = yyjson_obj_get(node, "ports"); yyjson_is_obj(ports)) {
-    parsePortMap(ports, def.ports);
+  if (yyjson_val* ports =
+          optionalField(node, "ports", yyjson_is_obj, "an object")) {
+    parsePortMap(ports, "ports", def.ports);
   }
-  if (yyjson_val* id = yyjson_obj_get(node, "id"); yyjson_is_str(id)) {
-    def.subtree_id = yyjson_get_str(id);
+  if (yyjson_val* id = optionalField(node, "id", yyjson_is_str, "a string")) {
+    def.subtree_id = textOf(id);
+  } else if (def.type == kSubTreeId) {
+    throw RuntimeError("a SubTree node requires a string field \"id\"");
   }
-  if (yyjson_val* remap = yyjson_obj_get(node, "remap"); yyjson_is_obj(remap)) {
-    parsePortMap(remap, def.remap);
+  if (yyjson_val* remap =
+          optionalField(node, "remap", yyjson_is_obj, "an object")) {
+    parsePortMap(remap, "remap", def.remap);
   }
-  if (yyjson_val* children = yyjson_obj_get(node, "children");
-      yyjson_is_arr(children)) {
+  if (yyjson_val* children =
+          optionalField(node, "children", yyjson_is_arr, "an array")) {
     size_t idx = 0;
     size_t max = 0;
     yyjson_val* child = nullptr;
     yyjson_arr_foreach(children, idx, max, child) {
-      def.children.push_back(jsonToNodeDef(child));
+      def.children.push_back(jsonToNodeDef(child, depth + 1));
     }
   }
   return def;
@@ -108,6 +177,27 @@ std::unordered_map<std::string, ScopeBinding> toScopeBindings(
   return bindings;
 }
 
+// Rejects a repeated field and a field other than `root`/`trees`/`include` at
+// the top level of a document.
+void checkDocumentFields(yyjson_val* document) {
+  std::set<std::string> seen;
+  size_t idx = 0;
+  size_t max = 0;
+  yyjson_val* key = nullptr;
+  yyjson_val* value = nullptr;
+  yyjson_obj_foreach(document, idx, max, key, value) {
+    const std::string field = textOf(key);
+    if (!seen.insert(field).second) {
+      throw RuntimeError("duplicate field " + quoted(field) +
+                         " at the document top level");
+    }
+    if (field != "root" && field != "trees" && field != "include") {
+      throw RuntimeError("unknown field " + quoted(field) +
+                         " at the document top level");
+    }
+  }
+}
+
 namespace fs = std::filesystem;
 
 // The top-level pieces of one JSON document, copied out of the yyjson doc.
@@ -128,7 +218,8 @@ RawDocument parseRawDocument(const std::string& text) {
   std::string buffer = text;
   yyjson_read_err err;
   std::unique_ptr<yyjson_doc, void (*)(yyjson_doc*)> doc(
-      yyjson_read_opts(buffer.data(), buffer.size(), 0, nullptr, &err),
+      yyjson_read_opts(buffer.data(), buffer.size(), YYJSON_READ_NUMBER_AS_RAW,
+                       nullptr, &err),
       &yyjson_doc_free);
   if (!doc) {
     throw RuntimeError("JSON parse error: " + std::string(err.msg) +
@@ -137,15 +228,29 @@ RawDocument parseRawDocument(const std::string& text) {
   yyjson_val* document = yyjson_doc_get_root(doc.get());
   RawDocument raw;
 
-  if (yyjson_val* trees = yyjson_obj_get(document, "trees");
-      yyjson_is_obj(trees)) {
+  // Bare single-tree form: a top-level object with none of the document
+  // fields is itself the root node.
+  if (yyjson_obj_get(document, "root") == nullptr &&
+      yyjson_obj_get(document, "trees") == nullptr &&
+      yyjson_obj_get(document, "include") == nullptr) {
+    raw.is_bare_node = true;
+    raw.root_inline = jsonToNodeDef(document);
+    return raw;
+  }
+  checkDocumentFields(document);
+
+  if (yyjson_val* trees =
+          optionalField(document, "trees", yyjson_is_obj, "an object")) {
     raw.has_trees = true;
     size_t idx = 0;
     size_t max = 0;
     yyjson_val* name = nullptr;
     yyjson_val* node = nullptr;
     yyjson_obj_foreach(trees, idx, max, name, node) {
-      raw.trees[yyjson_get_str(name)] = jsonToNodeDef(node);
+      if (!raw.trees.emplace(textOf(name), jsonToNodeDef(node)).second) {
+        throw RuntimeError("duplicate tree name [" + textOf(name) +
+                           "] within one document");
+      }
     }
   }
 
@@ -160,7 +265,7 @@ RawDocument parseRawDocument(const std::string& text) {
       if (!yyjson_is_str(entry)) {
         throw RuntimeError(R"("include" entries must be strings)");
       }
-      raw.includes.emplace_back(yyjson_get_str(entry));
+      raw.includes.push_back(textOf(entry));
     }
   }
 
@@ -168,16 +273,12 @@ RawDocument parseRawDocument(const std::string& text) {
     raw.has_root_key = true;
     if (yyjson_is_str(root)) {
       raw.root_is_string = true;
-      raw.root_string = yyjson_get_str(root);
+      raw.root_string = textOf(root);
     } else if (yyjson_is_obj(root)) {
       raw.root_inline = jsonToNodeDef(root);
     } else {
       throw RuntimeError(R"("root" must be a string naming a tree, or a node)");
     }
-  } else if (!raw.has_trees && raw.includes.empty()) {
-    // Bare single-tree form: the whole document is the root node.
-    raw.is_bare_node = true;
-    raw.root_inline = jsonToNodeDef(document);
   }
   return raw;
 }
@@ -344,6 +445,24 @@ SourceResolver makeFilesystemResolver(const fs::path& root_dir) {
 }
 }  // namespace
 
+namespace {
+// A NodeDef has no "absent field", so a field a SubTree must not have is one
+// with a non-empty value.
+void checkSubTreeDef(const NodeDef& def) {
+  if (def.subtree_id.empty()) {
+    throw RuntimeError("SubTree requires a non-empty \"id\"");
+  }
+  if (!def.children.empty()) {
+    throw RuntimeError("SubTree [" + def.subtree_id +
+                       "] must not declare children");
+  }
+  if (!def.ports.empty()) {
+    throw RuntimeError("SubTree [" + def.subtree_id +
+                       "] must not declare ports");
+  }
+}
+}  // namespace
+
 ActionTreeFactory::ActionTreeFactory() {
   // Control nodes
   registerNodeType<SequenceNode>("Sequence");
@@ -359,6 +478,9 @@ ActionTreeFactory::ActionTreeFactory() {
   registerNodeType<TryCatchNode>("TryCatch");
 
   // Decorator nodes
+  // SubTree is registered so its ID is taken like any built-in (a second
+  // registration is rejected); buildRecursive() expands it without the builder.
+  registerNodeType<SubTreeNode>(kSubTreeId);
   registerNodeType<InverterNode>("Inverter");
   registerNodeType<ForceSuccessNode>("ForceSuccess");
   registerNodeType<ForceFailureNode>("ForceFailure");
@@ -385,20 +507,13 @@ TreeNode* ActionTreeFactory::buildRecursive(const NodeDef& def, Tree& tree,
                                             const Blackboard::Ptr& blackboard,
                                             BuildContext ctx) {
   if (ctx.depth > kMaxTreeDepth) {
-    throw RuntimeError("tree exceeds the maximum depth of " +
-                       std::to_string(kMaxTreeDepth));
+    throw RuntimeError(maxDepthError());
   }
 
   // A SubTree expands a named tree into a fresh child scope and acts as a
   // transparent passthrough over the expanded body.
-  if (def.type == "SubTree") {
-    if (def.subtree_id.empty()) {
-      throw RuntimeError("SubTree requires a non-empty \"id\"");
-    }
-    if (!def.children.empty()) {
-      throw LogicError("SubTree [" + def.subtree_id +
-                       "] must not declare children");
-    }
+  if (def.type == kSubTreeId) {
+    checkSubTreeDef(def);
     auto tree_it = ctx.trees.find(def.subtree_id);
     if (tree_it == ctx.trees.end()) {
       throw RuntimeError("SubTree references unknown tree [" + def.subtree_id +
@@ -416,7 +531,7 @@ TreeNode* ActionTreeFactory::buildRecursive(const NodeDef& def, Tree& tree,
         blackboard;  // the SubTree node lives in the parent scope
     std::string instance_name = def.name.empty() ? def.subtree_id : def.name;
     auto node = std::make_unique<SubTreeNode>(instance_name, config);
-    node->setRegistrationId("SubTree");
+    node->setRegistrationId(kSubTreeId);
     auto* sub = static_cast<SubTreeNode*>(tree.own(std::move(node)));
 
     ctx.active_subtrees.insert(def.subtree_id);
@@ -429,6 +544,11 @@ TreeNode* ActionTreeFactory::buildRecursive(const NodeDef& def, Tree& tree,
   auto it = builders_.find(def.type);
   if (it == builders_.end()) {
     throw RuntimeError("no node type registered with ID [" + def.type + "]");
+  }
+  if (!def.subtree_id.empty() || !def.remap.empty()) {
+    throw RuntimeError("node [" + def.type +
+                       "] is not a SubTree and must not declare a subtree id "
+                       "or a remap");
   }
 
   NodeConfig config;

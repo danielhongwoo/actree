@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <limits>
+
 #include "test_helpers.h"
 
 TEST(Blackboard, PortLiteralAndReferenceResolveViaBlackboard) {
@@ -42,6 +44,66 @@ TEST(Blackboard, NumericPortsRejectTrailingText) {
   EXPECT_FALSE(node->getInput<double>("bad_real").has_value());
   EXPECT_FALSE(node->getInput<float>("bad_real").has_value());
   EXPECT_EQ(node->getInput<int>("neg").value_or(0), -3);
+}
+
+// An unsigned conversion fails on a value the type cannot hold; it does not
+// wrap a negative value around or truncate a too-large one.
+TEST(Blackboard, UnsignedPortsRejectNegativeAndOutOfRangeValues) {
+  const std::string max_unsigned =
+      std::to_string(std::numeric_limits<unsigned>::max());
+  // One above the unsigned maximum: fits unsigned long only where it is wider.
+  const std::string above_unsigned =
+      std::to_string(std::numeric_limits<unsigned>::max() + 1ULL);
+  Bag b;
+  NodeConfig c;
+  c.ports = {{"neg", "-1"},
+             {"neg_zero", "-0"},
+             {"max", max_unsigned},
+             {"above", above_unsigned},
+             {"huge", "99999999999999999999999999"},
+             {"empty", ""}};
+  auto* node = b.add<Scripted>("n", c);
+
+  EXPECT_FALSE(node->getInput<unsigned>("neg").has_value());
+  EXPECT_FALSE(node->getInput<unsigned long>("neg").has_value());
+  EXPECT_FALSE(node->getInput<unsigned>("neg_zero").has_value());
+  EXPECT_FALSE(node->getInput<unsigned long>("neg_zero").has_value());
+  EXPECT_EQ(node->getInput<unsigned>("max"),
+            std::numeric_limits<unsigned>::max());
+  EXPECT_FALSE(node->getInput<unsigned>("above").has_value());
+  EXPECT_FALSE(node->getInput<unsigned>("huge").has_value());
+  EXPECT_FALSE(node->getInput<unsigned long>("huge").has_value());
+  EXPECT_FALSE(node->getInput<unsigned>("empty").has_value());
+  EXPECT_FALSE(node->getInput<int>("empty").has_value());
+}
+
+// An integer port takes decimal integer notation only, and every numeric type
+// fails on a value beyond its range.
+TEST(Blackboard, NumericPortsRejectNonIntegerNotationAndOutOfRangeValues) {
+  Bag b;
+  NodeConfig c;
+  c.ports = {{"dot", "3.0"},
+             {"sci", "1e3"},
+             {"hex", "0x10"},
+             {"inf", "inf"},
+             {"huge", "99999999999999999999999999"},
+             {"neg_huge", "-99999999999999999999999999"},
+             {"huge_real", "1e999"}};
+  auto* node = b.add<Scripted>("n", c);
+
+  for (const char* port : {"dot", "sci", "hex", "inf", "huge"}) {
+    EXPECT_FALSE(node->getInput<int>(port).has_value()) << port;
+    EXPECT_FALSE(node->getInput<long>(port).has_value()) << port;
+    EXPECT_FALSE(node->getInput<unsigned>(port).has_value()) << port;
+    EXPECT_FALSE(node->getInput<unsigned long>(port).has_value()) << port;
+  }
+  EXPECT_FALSE(node->getInput<int>("neg_huge").has_value());
+  EXPECT_FALSE(node->getInput<long>("neg_huge").has_value());
+  EXPECT_FALSE(node->getInput<float>("huge_real").has_value());
+  EXPECT_FALSE(node->getInput<double>("huge_real").has_value());
+  // The same text is a valid value for a floating-point port.
+  EXPECT_EQ(node->getInput<double>("dot"), 3.0);
+  EXPECT_EQ(node->getInput<double>("sci"), 1000.0);
 }
 
 TEST(Blackboard, ContainsAndClear) {
