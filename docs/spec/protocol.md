@@ -168,7 +168,7 @@ v1은 **관찰 방향**(producer -> consumer)을 규범으로 정한다: 라이�
 | `name` | yes | 문자열 | 인스턴스 이름(비어 있지 않음) |
 | `category` | yes | 문자열 | `"Leaf"` / `"Control"` / `"Decorator"` |
 | `status` | yes | 문자열 | 스냅샷 시점의 status |
-| `ports` | no | 객체 | 노드에 설정된 **모든** 포트의 이름 -> 값. 값은 코어가 보관하는 문자열 그대로이며(블랙보드 참조는 `{key}` 표기 그대로; 정의 문서의 number/boolean 리터럴도 보관된 문자열로 실린다) 문자열이 아닌 JSON 값은 나타나서는 안 된다(MUST NOT). 포트가 없으면 생략하거나 빈 객체로 실어도 된다(MAY). `SubTree` 노드는 포트 맵이 비어 있으므로 `ports`를 생략하거나 빈 객체로 싣는다(MUST)(v1에서 경계 리매핑은 싣지 않는다) |
+| `ports` | no | 객체 | 노드에 설정된 **모든** 포트의 이름 -> 값. 값은 코어가 보관하는 문자열 그대로이며(블랙보드 참조는 `{key}` 표기 그대로; 정의 문서의 number/boolean 리터럴도 보관된 문자열로 실린다 - [tree-format.md](tree-format.md) "JSON schema") 문자열이 아닌 JSON 값은 나타나서는 안 된다(MUST NOT). 포트가 없으면 생략하거나 빈 객체로 실어도 된다(MAY). `SubTree` 노드는 포트 맵이 비어 있으므로 `ports`를 생략하거나 빈 객체로 싣는다(MUST)(v1에서 경계 리매핑은 싣지 않는다) |
 
 구조 규칙(생산자가 지켜야 한다(MUST); 소비자는 위반을 "Violations"로 다룬다):
 
@@ -636,8 +636,7 @@ status와 새 status가 같은 항목(코어는 변하지 않은 status를 알�
   경계 알림이 필요하다 - [../design-backlog.md](../design-backlog.md) 8번.
 - **`SubTree`의 참조 트리 이름과 경계 리매핑**을 스냅샷에 실을지(에디터가
   서브트리를 접거나 정의로 이동하고 데이터 흐름을 그리려면 필요; 코어가 이
-  정보를 노출해야 한다). 포트 값 중 number 리터럴의 정규 문자열 형식은
-  [tree-format.md](tree-format.md)가 정해야 한다.
+  정보를 노출해야 한다).
 - **결정적 재실행**에 필요한 추가 메시지(강제된 Leaf 노드의 결과, 블랙보드
   쓰기) - [../design-backlog.md](../design-backlog.md) 8번.
 - **로그 운영**: 파일 명명, 보존과 로테이션 주기, 압축. 규모 참고: 100 Hz로

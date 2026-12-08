@@ -141,6 +141,19 @@ changed, update this log.
   Per-document namespaces and qualified tree names (`lib::Grasp`) were
   considered and declined. A name clash is resolved by renaming (merged once
   per document identity, no silent override; tree-format.md "Includes").
+- **Tree documents are checked strictly** (user decision, 2026-12-08). An
+  undefined field, a misplaced field (`ports` on a `SubTree`, `id`/`remap` on
+  any other node), a field of the wrong type, and a duplicate key in one object
+  are all build errors (tree-format.md "Strict documents"). Reason: a typo in a
+  field name must not silently produce a different tree, and adding a field
+  later (e.g. the on-hold inline ports) must not change the meaning of existing
+  documents. Ignoring unknown fields was considered and declined. If a document
+  needs extra information for tools (e.g. editor layout), a dedicated field is
+  defined at that point.
+- **`SubTree` is a built-in registered ID, and a registered ID cannot be
+  registered again** (`LogicError`). Reason: the build expands `SubTree`
+  itself, so a node a user registers under the same ID is never used. It is
+  rejected at registration instead of being accepted and silently ignored.
 - **Prefer return-based error handling (`Result<T>`) over exceptions**.
 - **Project / library / namespace name = `actree`; brand = Actree (ActionTree)**
   (user decision). The factory class is `ActionTreeFactory`. Node

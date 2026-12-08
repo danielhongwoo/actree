@@ -402,7 +402,40 @@ build-time structural check, returning an error `Result` on violation.
   `getInput<T>` parses a literal via `convertFromString<T>`, and for `{key}`
   looks it up in the node's scope (as-is if stored as T, converted if a string).
 - `convertFromString<T>` built-in support: string, int, long, unsigned, unsigned
-  long, float, double, bool. Extend to custom types with a specialization.
+  long, float, double, bool. Extend to custom types with a specialization. When
+  a conversion fails, `getInput` MUST return an empty `std::optional`.
+- A conversion to a numeric type (int, long, unsigned, unsigned long, float,
+  double) must fail when it is given a value `T` cannot hold, and MUST NOT
+  succeed with a different value that was truncated or wrapped around. (A
+  float/double rounding to the nearest representable value is not such a case.)
+  The following values MUST fail to convert:
+  - The empty string, and a value with other characters after the number
+    (`50ms`).
+  - For an integer type (int, long, unsigned, unsigned long), a value with a
+    fraction or an exponent (`3.0`, `1e3`) and any other value containing a
+    character that is not a decimal digit (`0x10`, `inf`). A sign and
+    whitespace before the number are covered separately below.
+  - A value beyond the range of `T`: for an integer type, a value greater than
+    the maximum or less than the minimum (`4294967296` for `unsigned`, and so
+    on); for float/double, a value that becomes infinity when converted to `T`
+    (`1e999`). The range is that of the platform's `T`.
+  - For an unsigned type (unsigned, unsigned long), a value with a `-` sign
+    (`-1`, `-0`).
+
+  For a numeric type `T`, a value written in the JSON number grammar (a number
+  port value of tree-format.md is kept in this form) MUST be accepted unless it
+  matches a failure condition above or an unsettled case below. The following
+  is not settled (Open questions):
+  - Whether notations outside the JSON number grammar are accepted: whitespace
+    before the number, a `+` sign, leading zeros (`007`), and for float/double
+    hexadecimal notation, `inf`/`nan`, and a decimal point without digits
+    (`1.`, `.5`).
+  - How a value too close to zero to be represented as a normal float/double
+    value (`1e-400`, and so on) is handled.
+  - The behavior when the host process's numeric locale (`LC_NUMERIC`) is not
+    "C". The rules above assume the "C" locale.
+
+  A tree document MUST NOT depend on behavior that is not settled.
 
 ### Scope
 
@@ -482,7 +515,11 @@ Normative behavior:
   inlines each referenced tree, the depth limit MUST be enforced against the
   **fully expanded** node graph (the depth tick-time traversal actually
   descends), not the source nesting; exceeding it is a build-time error `Result`
-  of the same class as the cycle/unknown-name errors.
+  of the same class as the cycle/unknown-name errors. When document text is
+  read, the same limit, counted the same way, MUST also be applied to the
+  source nesting within one tree: a document nested deeper than that is an
+  error `Result` even when that tree is not built. So a very deeply nested
+  document cannot exhaust the reader's resources.
 - **Lifetime.** A `SubTree`'s body and child scope are created when the tree is
   built and live for the tree's lifetime; nothing about a subtree is created or
   expanded on the tick path.
@@ -673,7 +710,12 @@ needs more from the core (see Open questions).
 ## factory and tree
 
 - `ActionTreeFactory`: auto-registers the built-in nodes. `registerNodeType<T>(id)`,
-  `registerSimpleAction/Condition`, `registerBuilder`, `isRegistered`.
+  `registerSimpleAction/Condition`, `registerBuilder`, `isRegistered`. The
+  built-in IDs are registered from the moment the factory is created, and
+  `SubTree` is one of them (`isRegistered("SubTree")` is true). Registering an
+  ID that is already registered is a contract violation and MUST throw
+  `LogicError`. So a user cannot replace a built-in ID, `SubTree` included,
+  with another node.
 - Creation is **return-based** (not exceptions):
   - `createTreeFromJson(text) -> Result<Tree>` (rejects a document declaring a
     non-empty `include`)
@@ -691,6 +733,19 @@ needs more from the core (see Open questions).
   - `NodeDef` is the parsed single-node tree IR (one anonymous tree); `TreeSet`
     is the entry tree plus the named-tree table used to expand `SubTree`
     references.
+  - Every entry point that reads document text (`createTreeFromJson`,
+    `createTreeFromFile`, `parseDefinitionFromJson`, `parseDefinitionFromFile`)
+    MUST return an error Result for a document that violates tree-format.md
+    "Strict documents". This includes a document reached through `include`.
+  - `createTreeFromDefinition` MUST apply the placement rule of "Strict
+    documents" to every `NodeDef` it builds (expands from the root): it returns
+    an error Result when a `NodeDef` of type `SubTree` has ports or children or
+    an empty subtree id, or when a `NodeDef` of another type has a subtree id
+    or a boundary remapping. A `NodeDef` has no "absent field", so the check is
+    on whether a non-empty value is present. A named tree that is not reached
+    from the root is not checked, as with the other build checks (this differs
+    from the document text path, which checks every reached document; the
+    difference is intended).
 - **Multi-document composition (`include`).** A `SourceResolver` resolves an
   `include` reference to a document: `(ref, from) -> Result<ResolvedDocument>`,
   where `ResolvedDocument` is `{ id, text }`. `ref` is the reference string
@@ -757,6 +812,14 @@ needs more from the core (see Open questions).
 
 ## Open questions
 
+- Whether the numeric conversion of `convertFromString` accepts notations
+  outside the JSON number grammar (whitespace before the number, a `+` sign,
+  leading zeros, and for float/double hexadecimal notation, `inf`/`nan`, and a
+  decimal point without digits), whether a value too close to zero to be
+  represented as a normal float/double value is a failure, and whether the
+  conversion is independent of the numeric locale (`LC_NUMERIC`) ("blackboard
+  and port"). Candidate rule: accept only the JSON number grammar, independent
+  of the locale.
 - A pre-tick hook forcing `Running` on a `ThreadedActionNode` with no worker in
   flight launches none; what the next real tick returns is unspecified (after a
   halted activation it may observe that activation's discarded result).

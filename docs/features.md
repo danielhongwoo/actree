@@ -495,6 +495,11 @@ template<class T> bool setOutput(key, value);        // output port: writes to t
 
 최상위는 `{"root": <node>}` 또는 노드 객체 자체를 허용한다.
 
+문서는 엄격하게 검사한다. 정의되지 않은 필드(필드 이름의 오타 포함), 타입이
+틀린 필드, 한 객체 안에 두 번 나온 키가 있으면 트리 생성이 에러를 반환한다.
+number 포트 값은 문서에 적힌 표기 그대로 보관되므로(`1e-7`은 `1e-7`) 정밀도를
+잃지 않는다.
+
 ```json
 {
   "root": {
@@ -539,6 +544,7 @@ template<class T> bool setOutput(key, value);        // output port: writes to t
 | `name` | - | 인스턴스 이름(생략 시 기본값은 `id`) |
 | `remap` | - | 경계 리매핑: 서브트리 안의 키 -> 바깥의 값 |
 | `children` | - | 허용 안 됨 |
+| `ports` | - | 허용 안 됨. 경계를 넘는 데이터는 `remap`으로 준다 |
 
 - 서브트리는 **빌드 시점에 확장**된다. 틱 시점의 `SubTree`는 자기 트리의 결과를
   그대로 돌려주는 통과 노드다.

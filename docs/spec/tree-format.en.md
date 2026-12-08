@@ -26,16 +26,25 @@ A node is a JSON object with the following fields.
 |---|---|---|
 | `type` | yes | registration ID (a built-in ID or a user-registered ID) |
 | `name` | no | instance name (defaults to `type`) |
-| `ports` | no | port name -> value (string/number/boolean, kept internally as a string) |
+| `ports` | no | port name -> value (string/number/boolean, kept as a string) |
 | `children` | no | array of child nodes |
 
-- The top level is either `{"root": <node>}` or a `<node>` object itself. For
+- The top level is either `{"root": <node>}` or a `<node>` object itself. A
+  top-level object that has any of `root`, `trees`, `include` is read as a
+  document; one that has none of them is itself read as a node. For
   reusable/named trees see "Subtrees" below, where `root` may instead name a
   tree defined in a top-level `trees` object.
 - Child count follows the category rules (Control >= 1, Decorator = 1,
   Leaf = 0). A violation makes tree creation return an error Result.
 - A `{key}` port value is a blackboard reference (remapping). Everything else is
   a literal.
+- A port value is kept as a string: a string as is, a boolean as `true` or
+  `false`, and a number in the notation written in the document (`3` is `3`,
+  `0.10` is `0.10`, `1e-7` is `1e-7`). A number MUST NOT be kept in a different
+  notation, so the value loses no precision. The same rule applies to the
+  values of `remap`. The range of a number is not checked at build time: the
+  node that reads the string decides when it converts the value to the port's
+  type (core.md "blackboard and port").
 
 ```json
 {
@@ -52,6 +61,38 @@ A node is a JSON object with the following fields.
 
 The format is standard JSON: object/array/string/number/boolean/null and the
 usual escapes (`\n \t \" \\ \uXXXX`).
+
+### Strict documents
+
+A document is checked strictly. No field is silently ignored. If a document
+matches any of the cases below, every entry point that reads document text
+(tree creation and definition parsing; core.md "factory and tree") MUST return
+an error Result. The same applies to a document reached through `include` (see
+Includes).
+
+- **A top level that is not an object.** The top-level value of a document must
+  be an object.
+- **A missing required field.** A node must have `type`, and a `SubTree` node
+  must also have `id`. So `{}` is an error too (it is read as a node without
+  `type`).
+- **Nesting that is too deep.** Node nesting (`children`) within one tree that
+  exceeds the maximum tree depth (core.md "Subtrees") is an error, even when
+  that tree is not built.
+- **An undefined field.** Each object may have only the fields this spec defines
+  for its place. The top level of a document allows only `root`, `trees`,
+  `include`; a node other than `SubTree` allows only `type`, `name`, `ports`,
+  `children`; a `SubTree` node allows only `type`, `id`, `name`, `remap`. So
+  `ports` and `children` on a `SubTree` node, and `id` and `remap` on any other
+  node, are errors as well. The check is on the presence of the field, so an
+  empty value (`"remap": {}`) is still an error.
+- **A field of the wrong type.** `type`, `name`, `id` must be strings. `ports`
+  and `remap` must be objects whose values are string/number/boolean,
+  `children` an array of nodes, `trees` an object of tree name -> node,
+  `include` an array of strings, and `root` a string or a node.
+- **A duplicate key.** The same key appearing twice in one object is an error.
+  This applies to the document top level, a node, `ports`, `remap`, and `trees`
+  (a later value never silently overrides an earlier one). Keys are compared as
+  the strings they are after escapes are decoded.
 
 ### Built-in node ports
 
@@ -174,6 +215,7 @@ A `SubTree` node expands a named tree in place and creates a child scope for it.
 | `name` | no | instance name (defaults to `id`) |
 | `remap` | no | boundary remapping: subtree key -> value |
 | `children` | - | not allowed; a `SubTree` has no explicit children |
+| `ports` | - | not allowed; data crossing the boundary is given through `remap` |
 
 ### Boundary remapping (`remap`)
 
@@ -225,7 +267,8 @@ tick-time behavior, scope rules, or the status state machine.
 
 - `include` is valid only at the document top level (alongside `root`/`trees`),
   never inside a node. Its value is an array of reference strings; `"include":
-  []` is equivalent to an absent `include` (it references nothing).
+  []` references nothing and is equivalent to a document (in the document form)
+  without `include`.
 - A reference's interpretation belongs to the loader: for the default filesystem
   loader it is a path resolved **relative to the referring document**; another
   loader (an in-memory or network source, e.g. the web editor) may interpret it
@@ -254,7 +297,11 @@ tick-time behavior, scope rules, or the status state machine.
   `include` contributes only its named `trees`; it MAY omit `root`, and any
   `root` it declares is ignored. A reached document that defines no named `trees`
   (for example one in single-tree form) contributes no names; this is accepted (a
-  no-op include), not an error.
+  no-op include), not an error. An ignored `root` and a reached document in
+  single-tree form are still subject to the checks of "Strict documents" (the
+  whole document is checked). They are not built, however, so the build-time
+  checks (an unregistered `type`, child count, an unknown tree name) do not
+  apply to them.
 - **Duplicate names are an error.** A tree name defined by two documents with
   distinct identities makes tree creation return an error Result (no silent
   override) - the same uniqueness rule as within one document, applied to the
@@ -295,8 +342,10 @@ Additive shorthand candidates that do not break the current schema:
 
 - A leaf node with no ports as a string: `"OpenFridge"` (= `{ "type":
   "OpenFridge" }`)
-- Inline ports: reserve `type`/`name`/`children` and interpret the remaining
-  keys as ports (dropping the `ports` wrapper)
+- Inline ports: reserve the node field names (`type`, `name`, `children`,
+  `ports`, `id`, `remap`) and interpret the remaining keys as ports (dropping
+  the `ports` wrapper). Such keys are errors today ("Strict documents"), so the
+  meaning of an existing valid document does not change.
 
 ## Open questions
 

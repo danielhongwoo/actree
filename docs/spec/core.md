@@ -361,7 +361,36 @@ Action 노드:
   리터럴을 `convertFromString<T>`로 파싱하고, `{key}`에 대해서는 노드의
   스코프에서 그것을 조회한다(T로 저장되어 있으면 그대로, 문자열이면 변환).
 - `convertFromString<T>` 내장 지원: string, int, long, unsigned, unsigned
-  long, float, double, bool. 커스텀 타입은 특수화로 확장하라.
+  long, float, double, bool. 커스텀 타입은 특수화로 확장하라. 변환에 실패하면
+  `getInput`은 빈 `std::optional`을 반환해야 한다(MUST).
+- 숫자 타입(int, long, unsigned, unsigned long, float, double)으로의 변환은
+  `T`가 담을 수 없는 값을 받았을 때 실패해야 하며, 잘리거나 한 바퀴 돌아간
+  다른 값으로 성공해서는 안 된다(MUST NOT). (float/double이 가장 가까운 표현
+  가능한 값으로 반올림하는 것은 여기에 해당하지 않는다.) 다음 값은 변환에
+  실패해야 한다(MUST):
+  - 빈 문자열, 그리고 숫자 뒤에 다른 문자가 붙은 값(`50ms`).
+  - 정수 타입(int, long, unsigned, unsigned long)에 대한, 소수점이나 지수가 있는
+    값(`3.0`, `1e3`)과 그 밖에 10진 숫자가 아닌 문자가 든 값(`0x10`, `inf`).
+    숫자 앞의 부호와 공백은 아래에서 따로 다룬다.
+  - `T`의 범위를 넘는 값: 정수 타입은 최댓값보다 크거나 최솟값보다 작은
+    값(`unsigned`에 대한 `4294967296` 등), float/double은 `T`로 바꾸면 무한대가
+    되는 값(`1e999`). 범위는 플랫폼의 `T`가 정한다.
+  - 부호 없는 타입(unsigned, unsigned long)에 대한 `-` 부호가 붙은 값(`-1`,
+    `-0`).
+
+  숫자 타입 `T`에 대해, JSON number 문법으로 적은 값(tree-format.md의 number
+  포트 값이 이 형태로 보관된다)은 위 실패 조건에도 아래의 정해지지 않은 경우에도
+  해당하지 않으면 받아들여야 한다(MUST). 다음은 정해지지 않았다(Open
+  questions):
+  - JSON number 문법 밖의 표기를 받아들이는지: 숫자 앞의 공백, `+` 부호, 앞자리
+    0(`007`), 그리고 float/double에 대한 16진 표기, `inf`/`nan`, 숫자 없는
+    소수점(`1.`, `.5`).
+  - 0에 너무 가까워 float/double의 정규 값으로 표현되지 않는 값(`1e-400` 등)의
+    처리.
+  - 호스트 프로세스의 숫자 로캘(`LC_NUMERIC`)이 "C"가 아닐 때의 동작. 위 규칙은
+    "C" 로캘을 기준으로 한다.
+
+  트리 문서는 정해지지 않은 동작에 의존해서는 안 된다(MUST NOT).
 
 ### Scope
 
@@ -438,7 +467,10 @@ Action 노드:
   인라인하므로, 깊이 제한은 소스 중첩이 아니라 **완전히 확장된** 노드 그래프
   (틱 타임 순회가 실제로 내려가는 깊이)에 대해 강제되어야 한다(MUST). 그것을
   초과하는 것은 사이클/알 수 없는 이름 오류와 같은 부류의 빌드 타임 오류
-  `Result`다.
+  `Result`다. 문서 텍스트를 읽을 때는 한 트리 안의 소스 중첩에도 같은 한계를
+  같은 세는 법으로 적용해야 한다(MUST): 그보다 깊게 중첩된 문서는 그 트리가
+  빌드되지 않더라도 오류 `Result`다. 그래서 아주 깊게 중첩된 문서가 읽는 쪽의
+  자원을 소진하지 못한다.
 - **수명.** `SubTree`의 본문과 자식 스코프는 트리가 빌드될 때 생성되어 트리의
   수명 동안 산다. 서브트리에 관한 어떤 것도 틱 경로에서 생성되거나 확장되지
   않는다.
@@ -610,7 +642,11 @@ status 스트림에 각 틱의 tick time을 더한 것 위에 세워진다("Time
 ## factory and tree
 
 - `ActionTreeFactory`: 내장 노드를 자동 등록한다. `registerNodeType<T>(id)`,
-  `registerSimpleAction/Condition`, `registerBuilder`, `isRegistered`.
+  `registerSimpleAction/Condition`, `registerBuilder`, `isRegistered`. 내장 ID는
+  팩토리가 만들어질 때부터 등록되어 있으며 `SubTree`도 그중 하나다
+  (`isRegistered("SubTree")`는 참이다). 이미 등록된 ID로 다시 등록하는 것은
+  계약 위반이며 `LogicError`를 던져야 한다(MUST). 따라서 `SubTree`를 포함한 내장
+  ID는 사용자가 다른 노드로 바꿀 수 없다.
 - 생성은 **반환 기반**이다(예외가 아님):
   - `createTreeFromJson(text) -> Result<Tree>` (비어 있지 않은 `include`를 선언한
     문서는 거부)
@@ -627,6 +663,18 @@ status 스트림에 각 틱의 tick time을 더한 것 위에 세워진다("Time
     `include`를 따라감)
   - `NodeDef`는 파싱된 단일 노드 트리 IR(익명 트리 하나)이고, `TreeSet`은 진입
     트리와 `SubTree` 참조를 확장하는 데 쓰이는 이름 붙은 트리 테이블이다.
+  - 문서 텍스트를 읽는 진입점(`createTreeFromJson`, `createTreeFromFile`,
+    `parseDefinitionFromJson`, `parseDefinitionFromFile`)은 모두 tree-format.md
+    "Strict documents"를 위반한 문서에 에러 Result를 반환해야 한다(MUST).
+    `include`로 도달한 문서도 포함한다.
+  - `createTreeFromDefinition`은 "Strict documents"의 자리 규칙을 빌드하는
+    (루트에서 확장되는) 모든 `NodeDef`에 적용해야 한다(MUST): 타입이 `SubTree`인
+    `NodeDef`에 포트나 자식이 있거나 서브트리 id가 비어 있으면, 또는 다른 타입의
+    `NodeDef`에 서브트리 id나 경계 리매핑이 있으면 에러 Result를 반환한다.
+    `NodeDef`에는 "필드가 없음"이 따로 없으므로 비어 있지 않은 값이 있는지로
+    판단한다. 루트에서 도달하지 않는 이름 붙은 트리는 다른 빌드 검사와
+    마찬가지로 검사하지 않는다(문서 텍스트 경로가 도달한 문서 전체를 검사하는
+    것과 다르며, 의도된 차이다).
 - **다중 문서 합성(`include`).** `SourceResolver`는 `include` 참조를 문서로
   해석한다: `(ref, from) -> Result<ResolvedDocument>`이며, `ResolvedDocument`는
   `{ id, text }`다. `ref`는 식별자가 `from`인 문서에 적힌 그대로의 참조
@@ -685,6 +733,12 @@ status 스트림에 각 틱의 tick time을 더한 것 위에 세워진다("Time
 
 ## Open questions
 
+- `convertFromString`의 숫자 변환이 JSON number 문법 밖의 표기(숫자 앞의 공백,
+  `+` 부호, 앞자리 0, 그리고 float/double에 대한 16진 표기, `inf`/`nan`, 숫자
+  없는 소수점)를 받아들일지, 0에 너무 가까워 float/double의 정규 값으로
+  표현되지 않는 값을 실패로 볼지, 그리고 숫자 로캘(`LC_NUMERIC`)과 무관하게
+  변환할지("blackboard and port"). 후보 규칙: JSON number 문법만 받아들이고
+  로캘에 의존하지 않는다.
 - 진행 중인 워커가 없는 `ThreadedActionNode`에 pre-tick 훅이 `Running`을
   강제하면 워커를 띄우지 않는다. 다음 실제 틱이 무엇을 반환하는지는 명시되지
   않았다(중단된 활성화 이후라면 그 활성화의 버려진 결과를 관찰할 수도 있다).

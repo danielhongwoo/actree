@@ -524,6 +524,12 @@ A tree is declared in JSON. Each node is an object with the following fields.
 
 The top level allows either `{"root": <node>}` or a node object itself.
 
+A document is checked strictly. An undefined field (including a misspelled
+field name), a field of the wrong type, or a key that appears twice in one
+object makes tree creation return an error. A number port value is kept in the
+notation written in the document (`1e-7` stays `1e-7`), so it loses no
+precision.
+
 ```json
 {
   "root": {
@@ -567,6 +573,7 @@ tree in its place, so the same tree can be reused in several places.
 | `name` | - | Instance name (defaults to `id` if omitted) |
 | `remap` | - | Boundary remapping: a key inside the subtree -> a value outside |
 | `children` | - | Not allowed |
+| `ports` | - | Not allowed. Data crossing the boundary is given through `remap` |
 
 - A subtree is **expanded at build time**. At tick time the `SubTree` node is a
   passthrough that returns the result of its tree.

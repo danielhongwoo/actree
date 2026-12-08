@@ -189,7 +189,7 @@ something different):
 | `name` | yes | string | Instance name (not empty) |
 | `category` | yes | string | `"Leaf"` / `"Control"` / `"Decorator"` |
 | `status` | yes | string | Status at the time of the snapshot |
-| `ports` | no | object | Name -> value of **all** ports set on the node. A value is the string exactly as the core keeps it (a blackboard reference keeps the `{key}` notation; a number/boolean literal of the definition document is also carried as the stored string), and a non-string JSON value MUST NOT appear. It MAY be omitted or carried as an empty object when there are no ports. A `SubTree` node has an empty port map, so it MUST omit `ports` or carry an empty object (in v1 the boundary remapping is not carried) |
+| `ports` | no | object | Name -> value of **all** ports set on the node. A value is the string exactly as the core keeps it (a blackboard reference keeps the `{key}` notation; a number/boolean literal of the definition document is also carried as the stored string - [tree-format.en.md](tree-format.en.md) "JSON schema"), and a non-string JSON value MUST NOT appear. It MAY be omitted or carried as an empty object when there are no ports. A `SubTree` node has an empty port map, so it MUST omit `ports` or carry an empty object (in v1 the boundary remapping is not carried) |
 
 Structure rules (the producer MUST keep them; the consumer handles violations
 as in "Violations"):
@@ -727,8 +727,7 @@ so if the host wants to use its own observer too, the producer must forward
 - Whether to carry the **referenced tree name and boundary remapping of a
   `SubTree`** in the snapshot (needed for the editor to fold a subtree or jump
   to its definition and to draw data flow; the core would have to expose this
-  information). The canonical string form of a number literal among port values
-  must be decided by [tree-format.en.md](tree-format.en.md).
+  information).
 - Additional messages needed for **deterministic replay** (the forced results of
   Leaf nodes, blackboard writes) -
   [../design-backlog.en.md](../design-backlog.en.md) item 8.

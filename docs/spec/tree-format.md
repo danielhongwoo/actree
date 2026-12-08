@@ -23,15 +23,23 @@ runner(로딩), analyzer(검사)가 공유한다. 이 포맷을 고정해 두면
 |---|---|---|
 | `type` | yes | 등록 ID(내장 ID 또는 사용자가 등록한 ID) |
 | `name` | no | 인스턴스 이름(기본값은 `type`) |
-| `ports` | no | 포트 이름 -> 값(string/number/boolean, 내부적으로 문자열로 보관) |
+| `ports` | no | 포트 이름 -> 값(string/number/boolean, 문자열로 보관) |
 | `children` | no | 자식 노드 배열 |
 
-- 최상위는 `{"root": <node>}` 이거나 `<node>` 객체 자체다. 재사용 가능한/이름
-  붙은 트리는 아래 "Subtrees"를 참고하라. 거기서는 `root`가 최상위 `trees`
-  객체에 정의된 트리를 이름으로 가리킬 수도 있다.
+- 최상위는 `{"root": <node>}` 이거나 `<node>` 객체 자체다. 최상위 객체에 `root`,
+  `trees`, `include` 중 하나라도 있으면 문서 형태로 읽고, 하나도 없으면 그 객체
+  자체를 노드로 읽는다. 재사용 가능한/이름 붙은 트리는 아래 "Subtrees"를
+  참고하라. 거기서는 `root`가 최상위 `trees` 객체에 정의된 트리를 이름으로
+  가리킬 수도 있다.
 - 자식 수는 카테고리 규칙을 따른다(Control >= 1, Decorator = 1, Leaf = 0).
   위반 시 트리 생성이 에러 Result를 반환한다.
 - `{key}` 형태의 포트 값은 블랙보드 참조(리매핑)다. 그 외에는 모두 리터럴이다.
+- 포트 값은 문자열로 보관된다: string은 그대로, boolean은 `true` 또는 `false`,
+  number는 문서에 적힌 표기 그대로다(`3`은 `3`, `0.10`은 `0.10`, `1e-7`은
+  `1e-7`). number를 다른 표기로 바꿔 보관해서는 안 된다(MUST NOT). 그래서 값의
+  정밀도를 잃지 않는다. `remap`의 값에도 같은 규칙이 적용된다. number의 값
+  범위는 빌드할 때 검사하지 않는다: 그 문자열을 읽는 노드가 포트 타입에 맞게
+  변환할 때 판단한다(core.md "blackboard and port").
 
 ```json
 {
@@ -48,6 +56,33 @@ runner(로딩), analyzer(검사)가 공유한다. 이 포맷을 고정해 두면
 
 포맷은 표준 JSON이다: object/array/string/number/boolean/null과 일반적인
 이스케이프(`\n \t \" \\ \uXXXX`).
+
+### Strict documents
+
+문서는 엄격하게 검사한다. 조용히 무시되는 필드는 없다. 문서가 아래 중 하나에
+해당하면 문서 텍스트를 읽는 모든 진입점(트리 생성과 정의 파싱; core.md "factory
+and tree")이 에러 Result를 반환해야 한다(MUST). `include`로 도달한 문서에도
+똑같이 적용된다(Includes 참고).
+
+- **object가 아닌 최상위.** 문서의 최상위 값은 object여야 한다.
+- **빠진 필수 필드.** 노드에는 `type`이, `SubTree` 노드에는 `id`도 있어야 한다.
+  그래서 `{}`도 에러다(`type`이 없는 노드로 읽힌다).
+- **너무 깊은 중첩.** 한 트리 안에서 노드의 중첩(`children`)이 최대 트리
+  깊이(core.md "Subtrees")를 넘으면 에러다. 그 트리가 빌드되지 않더라도
+  마찬가지다.
+- **정의되지 않은 필드.** 각 object는 이 스펙이 그 자리에 정의한 필드만 가질 수
+  있다. 문서 형태의 최상위는 `root`, `trees`, `include`만, `SubTree`가 아닌
+  노드는 `type`, `name`, `ports`, `children`만, `SubTree` 노드는 `type`, `id`,
+  `name`, `remap`만 허용한다. 따라서 `SubTree` 노드의 `ports`와 `children`,
+  `SubTree`가 아닌 노드의 `id`와 `remap`도 에러다. 필드가 있는지로 판단하므로
+  값이 비어 있어도(`"remap": {}`) 에러다.
+- **타입이 틀린 필드.** `type`, `name`, `id`는 string이어야 한다. `ports`와
+  `remap`은 값이 string/number/boolean인 object, `children`은 노드의 array,
+  `trees`는 트리 이름 -> 노드의 object, `include`는 string의 array, `root`는
+  string 또는 노드여야 한다.
+- **중복 키.** 한 object 안에 같은 키가 두 번 나오면 에러다. 문서 최상위, 노드,
+  `ports`, `remap`, `trees`에 모두 적용된다(뒤에 나온 값이 앞의 값을 조용히
+  덮어쓰지 않는다). 키는 이스케이프를 해석한 뒤의 문자열로 비교한다.
 
 ### Built-in node ports
 
@@ -170,6 +205,7 @@ runner(로딩), analyzer(검사)가 공유한다. 이 포맷을 고정해 두면
 | `name` | no | 인스턴스 이름(기본값은 `id`) |
 | `remap` | no | 경계 리매핑: 서브트리 키 -> 값 |
 | `children` | - | 허용 안 됨. `SubTree`는 명시적 자식이 없다 |
+| `ports` | - | 허용 안 됨. 경계를 넘는 데이터는 `remap`으로 준다 |
 
 ### Boundary remapping (`remap`)
 
@@ -219,8 +255,8 @@ and tree"에 있다. 합성은 전적으로 트리 빌드 시점에 일어난다
 ```
 
 - `include`는 문서 최상위에서만(즉 `root`/`trees`와 나란히) 유효하며, 노드 안에는
-  둘 수 없다. 값은 참조 문자열의 배열이다. `"include": []`는 `include`가 없는 것과
-  동등하다(아무것도 참조하지 않는다).
+  둘 수 없다. 값은 참조 문자열의 배열이다. `"include": []`는 아무것도 참조하지
+  않으며, `include`가 없는 문서 형태의 문서와 동등하다.
 - 참조를 어떻게 해석할지는 로더의 몫이다. 기본 파일시스템 로더에서는 **참조하는
   문서 기준 상대경로**로 해석되지만, 다른 로더(인메모리나 네트워크 소스, 예를
   들어 웹 에디터)는 다르게 해석할 수 있다. 포맷은 파일시스템을 강제하지 않는다.
@@ -246,7 +282,10 @@ and tree"에 있다. 합성은 전적으로 트리 빌드 시점에 일어난다
   이름 붙은 `trees`만 기여한다. 이런 문서는 `root`를 생략해도 되며(MAY),
   선언하더라도 그 `root`는 무시된다. 이름 붙은 `trees`를 정의하지 않는(예를
   들어 단일 트리 형태인) 도달 문서는 아무 이름도 기여하지 않는다. 이는
-  허용된다(no-op include일 뿐 에러가 아니다).
+  허용된다(no-op include일 뿐 에러가 아니다). 무시되는 `root`와 단일 트리 형태의
+  도달 문서도 "Strict documents"의 검사는 받는다(문서 전체가 검사 대상이다).
+  다만 빌드되지 않으므로 빌드할 때의 검사(등록되지 않은 `type`, 자식 수, 알 수
+  없는 트리 이름)는 받지 않는다.
 - **중복 이름은 에러다.** 서로 다른 식별자를 가진 두 문서가 같은 트리 이름을
   정의하면 트리 생성이 에러 Result를 반환한다(조용한 덮어쓰기 없음) - 한 문서
   안에서의 유일성 규칙을 병합 집합에 적용한 것이다. 문서를 식별자로 키잉하므로,
@@ -282,8 +321,10 @@ and tree"에 있다. 합성은 전적으로 트리 빌드 시점에 일어난다
 현재 스키마를 깨지 않는 추가적 축약 후보:
 
 - 포트 없는 leaf 노드를 문자열로: `"OpenFridge"` (= `{ "type": "OpenFridge" }`)
-- 인라인 포트: `type`/`name`/`children`을 예약어로 두고 나머지 키를 포트로
-  해석(`ports` 래퍼 생략)
+- 인라인 포트: 노드 필드 이름(`type`, `name`, `children`, `ports`, `id`,
+  `remap`)을 예약어로 두고 나머지 키를 포트로 해석(`ports` 래퍼 생략). 지금은
+  그런 키가 에러이므로("Strict documents") 유효한 기존 문서의 의미는 바뀌지
+  않는다.
 
 ## Open questions
 
