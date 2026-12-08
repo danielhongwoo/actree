@@ -20,7 +20,13 @@ if [ "${1:-}" = "--fix" ]; then
   shift
 fi
 
-if ! command -v clang-format >/dev/null 2>&1; then
+# Homebrew's llvm is keg-only (not on PATH), so look there as well.
+CLANG_FORMAT=""
+for c in clang-format /opt/homebrew/opt/llvm/bin/clang-format \
+         /usr/local/opt/llvm/bin/clang-format; do
+  if command -v "$c" >/dev/null 2>&1 || [ -x "$c" ]; then CLANG_FORMAT="$c"; break; fi
+done
+if [ -z "$CLANG_FORMAT" ]; then
   echo "format: clang-format not found; skipping (install LLVM to enable)."
   exit 0
 fi
@@ -36,11 +42,11 @@ if [ "${#files[@]}" -eq 0 ]; then
 fi
 
 if [ "$fix" -eq 1 ]; then
-  clang-format -i "${files[@]}"
+  "$CLANG_FORMAT" -i "${files[@]}"
   exit 0
 fi
 
-if ! clang-format --dry-run -Werror "${files[@]}"; then
+if ! "$CLANG_FORMAT" --dry-run -Werror "${files[@]}"; then
   echo "format: run scripts/format_check.sh --fix to reformat." >&2
   exit 1
 fi
