@@ -35,8 +35,11 @@ quality comes first - this runs before the implementation.
 1. The author (the main agent) drafts or edits the spec under `docs/spec/`,
    following the common template.
 2. Review: spawn the `spec-reviewer` subagent against the shared checklist
-   `docs-for-agent/spec-review-checklist.md` - for a thorough pass, once per
-   lens in parallel. Reviewers are read-only and report blocker/minor findings.
+   `docs-for-agent/spec-review-checklist.md`. One reviewer covering every lens
+   is the default. Run a thorough pass - one reviewer per lens, in parallel -
+   for a new spec and for a change to a contract document (tree-format,
+   protocol), because a defect missed there spreads to every component.
+   Reviewers are read-only and report blocker/minor findings.
 3. **Blocking gate**: the author must resolve or explicitly justify every
    `blocker` finding before the spec is done. Re-review after non-trivial
    changes.
@@ -53,10 +56,13 @@ The same loop applies to code. The order of one code iteration is:
    [examples/README.md](examples/README.md)) in the same change - treat the
    example as part of the feature's definition-of-done.
 2. Code review: spawn the `code-reviewer` subagent against
-   `docs-for-agent/code-review-checklist.md` (once per lens group in parallel
-   for a thorough pass; read-only). The orchestrator provides the build/test
-   results; reviewers judge the code statically. Resolve every blocker (the
-   blocking gate).
+   `docs-for-agent/code-review-checklist.md` (read-only). One reviewer covering
+   every lens is the default. Run a thorough pass - one reviewer per lens
+   group, in parallel - for a new feature or built-in node and for a change to
+   the public headers, the document parser, or threading code, because a
+   defect there is costly to find later. The orchestrator provides the
+   build/test results; reviewers judge the code statically. Resolve every
+   blocker (the blocking gate).
 3. Only once the code is stable (implemented, tested, reviewed) run the two
    heavier checks a **single time** - `scripts/lint_diff.sh` (clang-tidy) and
    `scripts/coverage_diff.sh` (coverage). Do not run these per edit; they do an
@@ -71,8 +77,9 @@ guarantee:
 - **clang-tidy** (`scripts/lint_diff.sh`): the library must stay at a clean
   zero-warning baseline (see the clang-tidy policy in
   [docs/cpp-coding-guidelines.md](docs/cpp-coding-guidelines.md)). Skips cleanly
-  where clang-tidy is not installed; bypass a commit with `git commit
-  --no-verify`.
+  where clang-tidy is not installed. `git commit --no-verify` skips the whole
+  hook, formatting included: use it only when the user asks for it, never to
+  get past a failing check.
 - **coverage** (`scripts/coverage_diff.sh`): all added/changed lines in
   `include/` and `src/` must be covered, or each uncovered line is justified as
   exempt per the coverage note in the checklist (lens F). Bypass with
@@ -105,7 +112,8 @@ guarantee:
   churn does not create throwaway translation work. The English file may
   therefore lag the Korean between updates; the Korean is authoritative
   regardless. A new or updated English translation is reviewed by a separate
-  agent before commit.
+  agent before commit; one reviewer can cover all the translations of a
+  change.
 - **Characters**: English text (the `.en.md` files, README.md, CLAUDE.md,
   examples/README.md, code comments) uses **ASCII characters only**. Non-ASCII
   punctuation (em dash, arrows, bullets, ellipsis, check marks, smart quotes,

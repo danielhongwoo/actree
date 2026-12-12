@@ -1,6 +1,6 @@
 ---
 name: doc-check
-description: Verify the English project docs use only ASCII characters (no smart quotes, em dashes, arrows, bullets, or other non-ASCII punctuation). Use after editing any .md file, or run to scan all docs. Wraps scripts/check_docs_ascii.py.
+description: Verify the English project docs use only ASCII characters (no smart quotes, em dashes, arrows, bullets, or other non-ASCII punctuation). The PostToolUse hook already runs this check on every .md file changed with Write or Edit, so use this skill to scan all docs at once, or to check .md files changed another way (a script, sed, a git operation). Wraps scripts/check_docs_ascii.py.
 ---
 
 # doc-check
@@ -15,8 +15,10 @@ allowed in English text. See CLAUDE.md for the rule.
 
 ## When to use
 
-- After editing a doc (.md) to confirm it follows the rule.
-- To scan all docs at once.
+- To scan all docs at once, for example before a commit.
+- After changing a doc (.md) without the Write or Edit tool (a script, `sed`,
+  a git operation). The PostToolUse hook (`.claude/hooks/sdd_checks.py`) runs
+  the same check after every Write and Edit, so those need no second run.
 
 ## Run
 
